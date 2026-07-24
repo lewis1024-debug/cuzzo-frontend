@@ -1,103 +1,77 @@
-import { useEffect, useState } from "react";
-import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
+import { useState, useEffect } from 'react';
+import Auth from './pages/Auth';
+import Swipe from './pages/Swipe';
+import Matches from './pages/Matches';
+import Chat from './pages/Chat';
+import Profile from './pages/Profile';
+import Logout from './pages/Logout';
 
-// NAVBAR COMPONENT
-function Navbar() {
-  return (
-    <div style={{background: '#1e3a8a', color: 'white', padding: '15px 40px', display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
-      <h2 style={{margin: 0}}>CuzzoApp</h2>
-      <div style={{display: 'flex', gap: '20px'}}>
-        <Link to="/" style={{color: 'white', textDecoration: 'none'}}>Home</Link>
-        <Link to="/dashboard" style={{color: 'white', textDecoration: 'none'}}>Dashboard</Link>
-        <Link to="/about" style={{color: 'white', textDecoration: 'none'}}>About</Link>
-      </div>
-    </div>
-  );
-}
-
-// HOME PAGE
-function Home() {
-  return (
-    <div style={{padding: '80px 40px', textAlign: 'center', background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)', color: 'white', minHeight: '400px'}}>
-      <h1 style={{fontSize: '48px', margin: 0}}>Welcome to CuzzoApp</h1>
-      <p style={{fontSize: '20px', margin: '20px 0'}}>Manage your people the easy way</p>
-      <Link to="/dashboard" style={{background: 'white', color: '#667eea', padding: '15px 30px', borderRadius: '8px', textDecoration: 'none', fontWeight: 'bold', fontSize: '18px'}}>
-        Go to Dashboard
-      </Link>
-    </div>
-  );
-}
-
-// DASHBOARD PAGE - Your people list
-function Dashboard() {
-  const [people, setPeople] = useState([]);
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [page, setPage] = useState('swipe');
+  const [activeChat, setActiveChat] = useState(null);
 
   useEffect(() => {
-    fetch("http://localhost:5500/person")
-      .then(res => res.json())
-      .then(data => setPeople(data))
-      .catch(err => console.log(err))
+    const savedUser = localStorage.getItem('cuzzoUser');
+    if(savedUser) {
+      setUser(JSON.parse(savedUser));
+    }
   }, []);
 
-  return (
-    <div style={{padding: '30px 40px'}}>
-      <div style={{background: 'white', padding: '20px', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)', marginBottom: '30px'}}>
-        <h3 style={{margin: 0, color: '#666', fontSize: '14px'}}>TOTAL PEOPLE</h3>
-        <h1 style={{margin: '10px 0 0 0', fontSize: '40px', color: '#1e3a8a'}}>{people.length}</h1>
-      </div>
+  const handleLogin = (userData) => {
+    setUser(userData);
+    setPage('swipe'); // go to discover after login
+  };
 
-      <h2 style={{color: '#333'}}>All People</h2>
-      <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px', marginTop: '20px'}}>
-        {people.length === 0 ? (
-          <p>Loading...</p>
-        ) : (
-          people.map(person => (
-            <div key={person.id} style={{background: 'white', padding: '25px', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)', borderLeft: '4px solid #3b82f6'}}>
-              <div style={{display: 'flex', alignItems: 'center', gap: '15px'}}>
-                <div style={{width: '50px', height: '50px', borderRadius: '50%', background: '#3b82f6', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 'bold'}}>
-                  {person.full_name.charAt(0)}
-                </div>
-                <div>
-                  <h3 style={{margin: 0, color: '#1e293b'}}>{person.full_name}</h3>
-                  <p style={{margin: '5px 0 0 0', color: '#64748b', fontSize: '14px'}}>ID: {person.id}</p>
-                </div>
-              </div>
-            </div>
-          ))
-        )}
+  const handleLogout = () => {
+    localStorage.removeItem('cuzzoUser');
+    setUser(null);
+    setPage('swipe'); // reset page too
+  };
+
+  // IMPORTANT: If no user, always show Auth and ignore page state
+  if(!user) {
+    return <Auth onLogin={handleLogin} />;
+  }
+
+  return (
+    <div>
+      {/* Hide bottom nav on logout page */}
+      {page !== 'logout' && (
+        <div style={{
+          position: 'fixed',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          background: 'white',
+          display: 'flex',
+          justifyContent: 'space-around',
+          padding: '12px 15px',
+          boxShadow: '0 -4px 15px rgba(0,0,0,0.1)',
+          zIndex: 1000
+        }}>
+          <button onClick={() => setPage('swipe')} style={{border: 'none', background: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', color: page === 'swipe' ? '#2563eb' : '#94a3b8'}}>
+            <span style={{fontSize: '26px'}}>🔥</span>
+            <span style={{fontSize: '11px', fontWeight: '600'}}>Discover</span>
+          </button>
+          <button onClick={() => setPage('matches')} style={{border: 'none', background: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', color: page === 'matches' ? '#2563eb' : '#94a3b8'}}>
+            <span style={{fontSize: '26px'}}>💘</span>
+            <span style={{fontSize: '11px', fontWeight: '600'}}>Matches</span>
+          </button>
+          <button onClick={() => setPage('profile')} style={{border: 'none', background: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', color: page === 'profile' ? '#2563eb' : '#94a3b8'}}>
+            <span style={{fontSize: '26px'}}>👤</span>
+            <span style={{fontSize: '11px', fontWeight: '600'}}>Profile</span>
+          </button>
+        </div>
+      )}
+
+      <div style={{paddingBottom: page !== 'logout' ? '90px' : '0'}}>
+        {page === 'swipe' && <Swipe />}
+        {page === 'matches' && <Matches onChat={(match) => {setActiveChat(match); setPage('chat')}} />}
+        {page === 'chat' && <Chat match={activeChat} onBack={() => setPage('matches')} />}
+        {page === 'profile' && <Profile user={user} onLogout={handleLogout} setPage={setPage} />}
+        {page === 'logout' && <Logout onLogout={handleLogout} setPage={setPage} />}
       </div>
     </div>
   );
 }
-
-// ABOUT PAGE
-function About() {
-  return (
-    <div style={{padding: '60px 40px', maxWidth: '800px', margin: '0 auto'}}>
-      <h1>About CuzzoApp</h1>
-      <p style={{fontSize: '18px', lineHeight: '1.8'}}>
-        This is a fullstack app built with React + FastAPI + SQLite. 
-        We can view, add, and manage people in our database.
-        Built by Cuzzo 🔥
-      </p>
-    </div>
-  );
-}
-
-// MAIN APP WITH ROUTES
-function App() {
-  return (
-    <BrowserRouter>
-      <div style={{background: '#f5f7fa', minHeight: '100vh', fontFamily: 'Segoe UI, Arial'}}>
-        <Navbar />
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/about" element={<About />} />
-        </Routes>
-      </div>
-    </BrowserRouter>
-  );
-}
-
-export default App;
