@@ -1,0 +1,61 @@
+import express from 'express';
+import authMiddleware from '../middleware/auth.js'; // add .js
+import upload from '../middleware/upload.js'; 
+import User from '../models/User.js'; // add .js
+
+const router = express.Router();
+
+// 1. GET current user data for profile page
+router.get('/me', authMiddleware, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).select('-password');
+    res.json(user);
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// 2. UPDATE name, bio, phone, email
+router.put('/update', authMiddleware, async (req, res) => {
+  try {
+    const { name, bio, phone, email } = req.body;
+
+    // check if email is taken by someone else
+    if (email) {
+      const existingUser = await User.findOne({ email });
+      if (existingUser && existingUser._id.toString() !== req.user.id) {
+        return res.status(400).json({ message: 'Email already in use' });
+      }
+    }
+
+    const updatedUser = await User.findByIdAndUpdate(
+      req.user.id,
+      { name, bio, phone, email },
+      { new: true, runValidators: true }
+    ).select('-password');
+
+    res.json(updatedUser);
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// 3. UPLOAD profile pic
+router.post('/upload', authMiddleware, upload.single('profilePic'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
+
+    const updatedUser = await User.findByIdAndUpdate(
+      req.user.id,
+      { profilePic: req.file.path },
+      { new: true }
+    ).select('-password');
+
+    res.json(updatedUser);
+  } catch (err) {
+    console.error("UPLOAD ERROR:", err);
+    res.status(500).json({ message: err.message });
+  }
+});
+
+export default router;

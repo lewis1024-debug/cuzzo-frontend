@@ -1,77 +1,96 @@
-import { useState, useEffect } from 'react';
-import Auth from './pages/Auth';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext'; // MAKE SURE THIS PATH IS CORRECT
+import Login from './pages/Login';
+import Register from './pages/Register';
 import Swipe from './pages/Swipe';
 import Matches from './pages/Matches';
+import LandingPage from './pages/LandingPage';
+import Navbar from './components/Navbar'; // NAVBAR
+import ProtectedRoute from './components/ProtectedRoute';
 import Chat from './pages/Chat';
-import Profile from './pages/Profile';
-import Logout from './pages/Logout';
+import Profile from './pages/Profile'; // ADD THIS
+import './App.css';
 
-export default function App() {
-  const [user, setUser] = useState(null);
-  const [page, setPage] = useState('swipe');
-  const [activeChat, setActiveChat] = useState(null);
-
-  useEffect(() => {
-    const savedUser = localStorage.getItem('cuzzoUser');
-    if(savedUser) {
-      setUser(JSON.parse(savedUser));
-    }
-  }, []);
-
-  const handleLogin = (userData) => {
-    setUser(userData);
-    setPage('swipe'); // go to discover after login
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem('cuzzoUser');
-    setUser(null);
-    setPage('swipe'); // reset page too
-  };
-
-  // IMPORTANT: If no user, always show Auth and ignore page state
-  if(!user) {
-    return <Auth onLogin={handleLogin} />;
-  }
+// Component to show Navbar only on protected pages
+function Layout({ children }) {
+  const location = useLocation();
+  const protectedPaths = ['/swipe', '/matches', '/profile', '/chat']; // ADD /chat HERE
+  const showNavbar = protectedPaths.some(path => location.pathname.startsWith(path));
 
   return (
-    <div>
-      {/* Hide bottom nav on logout page */}
-      {page !== 'logout' && (
-        <div style={{
-          position: 'fixed',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          background: 'white',
-          display: 'flex',
-          justifyContent: 'space-around',
-          padding: '12px 15px',
-          boxShadow: '0 -4px 15px rgba(0,0,0,0.1)',
-          zIndex: 1000
-        }}>
-          <button onClick={() => setPage('swipe')} style={{border: 'none', background: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', color: page === 'swipe' ? '#2563eb' : '#94a3b8'}}>
-            <span style={{fontSize: '26px'}}>🔥</span>
-            <span style={{fontSize: '11px', fontWeight: '600'}}>Discover</span>
-          </button>
-          <button onClick={() => setPage('matches')} style={{border: 'none', background: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', color: page === 'matches' ? '#2563eb' : '#94a3b8'}}>
-            <span style={{fontSize: '26px'}}>💘</span>
-            <span style={{fontSize: '11px', fontWeight: '600'}}>Matches</span>
-          </button>
-          <button onClick={() => setPage('profile')} style={{border: 'none', background: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', color: page === 'profile' ? '#2563eb' : '#94a3b8'}}>
-            <span style={{fontSize: '26px'}}>👤</span>
-            <span style={{fontSize: '11px', fontWeight: '600'}}>Profile</span>
-          </button>
-        </div>
-      )}
-
-      <div style={{paddingBottom: page !== 'logout' ? '90px' : '0'}}>
-        {page === 'swipe' && <Swipe />}
-        {page === 'matches' && <Matches onChat={(match) => {setActiveChat(match); setPage('chat')}} />}
-        {page === 'chat' && <Chat match={activeChat} onBack={() => setPage('matches')} />}
-        {page === 'profile' && <Profile user={user} onLogout={handleLogout} setPage={setPage} />}
-        {page === 'logout' && <Logout onLogout={handleLogout} setPage={setPage} />}
-      </div>
-    </div>
+    <>
+      {showNavbar && <Navbar />}
+      {children}
+    </>
   );
 }
+
+function AppRoutes() {
+  const { user, loading } = useAuth(); // GET USER FROM CONTEXT
+
+  if (loading) return <div style={{textAlign: 'center', marginTop: '200px'}}>Loading Cuzzo...</div>;
+
+  return (
+    <Layout>
+      <Routes>
+        {/* PUBLIC ROUTES */}
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={user ? <Navigate to="/swipe" /> : <Login />} />
+        <Route path="/register" element={user ? <Navigate to="/swipe" /> : <Register />} />
+
+        {/* PROTECTED ROUTES */}
+        <Route 
+          path="/swipe" 
+          element={
+            <ProtectedRoute>
+              <Swipe />
+            </ProtectedRoute>
+          } 
+        />
+
+        <Route 
+          path="/matches" 
+          element={
+            <ProtectedRoute>
+              <Matches />
+            </ProtectedRoute>
+          } 
+        />
+
+        {/* FIXED THIS ONE - NO MORE COMING SOON */}
+        <Route 
+          path="/profile" 
+          element={
+            <ProtectedRoute>
+              <Profile user={user} setUser={() => {}} />
+            </ProtectedRoute>
+          } 
+        />
+
+        <Route 
+          path="/chat/:id" // THIS IS CORRECT - MUST BE :id
+          element={
+            <ProtectedRoute>
+              <Chat />
+            </ProtectedRoute>
+          } 
+        />
+
+        {/* CATCH ALL - redirect to home */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Layout>
+  );
+}
+
+function App() {
+  return (
+    <Router>
+      <AuthProvider> {/* WRAP EVERYTHING HERE */}
+        <AppRoutes />
+      </AuthProvider>
+    </Router>
+  );
+}
+
+export default App;

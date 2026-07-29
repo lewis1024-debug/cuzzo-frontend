@@ -1,32 +1,69 @@
-import { useState } from 'react';
-import api from '../utils/axiosConfig';
+import React, { useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { Link, useNavigate } from 'react-router-dom';
+import axios from 'axios';
+import './Auth.css';
 
-export default function Login() {
+const API_URL = "http://localhost:5000/api";
+
+function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const { login } = useAuth();
+  const navigate = useNavigate();
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    setError('');
     try {
-      const res = await api.post('/auth/login', { email, password });
+      const res = await axios.post(`${API_URL}/auth/login`, { email, password });
+      
+      // SAVE TO LOCALSTORAGE FIRST
       localStorage.setItem('token', res.data.token);
-      localStorage.setItem('cuzzoUser', JSON.stringify(res.data.user));
-      alert('Login successful 🎉');
-      console.log(res.data);
-      // redirect to dashboard here
-      window.location.href = '/swipe'
+      localStorage.setItem('user', JSON.stringify(res.data.user));
+      
+      // THEN UPDATE CONTEXT
+      login(res.data.user, res.data.token); // if your context login accepts these
+      
+      navigate('/matches');
     } catch (err) {
-      alert('Login failed. Check your email or password');
-      console.error(err.response?.data || err.message);
+      setError(err.response?.data?.message || 'Login failed');
     }
   };
 
   return (
-    <form onSubmit={handleLogin} style={{display: 'flex', flexDirection: 'column', gap: '10px', maxWidth: '300px', margin: '50px auto'}}>
-      <h2>Login to Cuzzo</h2>
-      <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-      <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-      <button type="submit">Login</button>
-    </form>
+    <div className="auth-container">
+      <div className="auth-box">
+        <h2>CUZZO'S 💛</h2>
+        <h3>Welcome Back!</h3>
+
+        {error && <p style={{color: 'red', marginBottom: '10px'}}>{error}</p>}
+
+        <form onSubmit={handleLogin}>
+          <input
+            type="email"
+            placeholder="Email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+          <input
+            type="password"
+            placeholder="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+          <button type="submit" className="btn-primary">Login</button>
+        </form>
+
+        <p className="auth-switch">
+          Don't have an account? <Link to="/register">Register here</Link>
+        </p>
+      </div>
+    </div>
   );
 }
+
+export default Login;
