@@ -1,68 +1,39 @@
-import { createContext, useContext, useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom'; // ADD THIS
-import axios from 'axios';
+import { createContext, useContext, useState } from 'react';
 
-const API_URL = 'http://localhost:5000/api';
 const AuthContext = createContext();
 
 export const useAuth = () => useContext(AuthContext);
 
+const readStoredUser = () => {
+  try {
+    const savedUser = localStorage.getItem('user');
+    return savedUser ? JSON.parse(savedUser) : null;
+  } catch {
+    return null;
+  }
+};
+
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
   const [token, setToken] = useState(localStorage.getItem('token'));
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState(readStoredUser);
 
-  useEffect(() => {
-    const storedToken = localStorage.getItem('token');
-    const storedUser = localStorage.getItem('user');
-    if (storedToken && storedUser) {
-      setToken(storedToken);
-      setUser(JSON.parse(storedUser));
-    }
-    setLoading(false);
-  }, []);
-
-  const login = async (email, password) => {
-    try {
-      const res = await axios.post(`${API_URL}/auth/login`, { email, password });
-      
-      localStorage.setItem('token', res.data.token);
-      localStorage.setItem('user', JSON.stringify(res.data.user));
-
-      setToken(res.data.token);
-      setUser(res.data.user);
-
-      // FORCE RELOAD THE PAGE TO GO TO SWIPE
-      window.location.href = '/swipe'; 
-
-    } catch (error) {
-      throw error.response?.data || { message: 'Login failed' };
-    }
-  };
-
-  const register = async (name, email, password, age, location, bio) => {
-    try {
-      const res = await axios.post(`${API_URL}/auth/register`, { name, email, password, age, location, bio });
-      localStorage.setItem('token', res.data.token);
-      localStorage.setItem('user', JSON.stringify(res.data.user));
-      setToken(res.data.token);
-      setUser(res.data.user);
-      window.location.href = '/swipe'; // SAME HERE
-    } catch (error) {
-      throw error.response?.data || { message: 'Registration failed' };
-    }
+  const login = (newUser, newToken) => {
+    localStorage.setItem('token', newToken);
+    localStorage.setItem('user', JSON.stringify(newUser));
+    setToken(newToken);
+    setUser(newUser);
   };
 
   const logout = () => {
-    localStorage.clear();
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
     setToken(null);
     setUser(null);
-    window.location.href = '/login'; // SAME HERE
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, login, register, logout, loading }}>
-      {!loading && children}
+    <AuthContext.Provider value={{ token, user, login, logout, isAuthenticated: !!token }}>
+      {children}
     </AuthContext.Provider>
   );
 };

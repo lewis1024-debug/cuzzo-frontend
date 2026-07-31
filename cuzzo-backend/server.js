@@ -1,165 +1,330 @@
-import 'dotenv/config'
+import path from 'path';
+import { fileURLToPath } from 'url';
 import express from 'express';
 import mongoose from 'mongoose';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
-import http from 'http';
+import { createServer } from 'http';
 import { Server } from 'socket.io';
+import jwt from 'jsonwebtoken';
+
+import User from './models/User.js';
+import Swipe from './models/Swipe.js';
+import Match from './models/Match.js';
+import Chat from './models/Chat.js';
 import Message from './models/Message.js';
 import authRoutes from './routes/auth.js';
-import userRoutes from './routes/user.js';
-import User from './models/User.js';
-import uploadRoutes from './routes/upload.js';
-import profileRoutes from './routes/profile.js'; // add .js
+import profileRoutes from './routes/profile.js';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const uploadsPath = path.join(__dirname, 'uploads');
 
-dotenv.config();
+dotenv.config({ path: path.join(__dirname, '.env') });
 const app = express();
-const PORT = process.env.PORT || 5000;
-const JWT_SECRET = process.env.JWT_SECRET || "cuzzosecretkey";
+const PORT = Number(process.env.PORT) || 5000;
 
-// 1. CREATE HTTP SERVER FOR SOCKET
-const server = http.createServer(app);
-const io = new Server(server, {
-  cors: { origin: "*" }
-});
-
-// MIDDLEWARE
+// 1. MIDDLEWARE
 app.use(cors());
 app.use(express.json());
-app.use('/api/auth', authRoutes);
-app.use('/api/users', userRoutes);
-app.use('/api/upload', uploadRoutes);
-app.use('/api/profile', profileRoutes);
+app.use('/uploads', express.static(uploadsPath));
 
-// 2. VERIFY TOKEN MIDDLEWARE
+app.use((err, req, res, next) => {
+  console.error('Unhandled express error:', err);
+  res.status(500).json({ message: 'Server error' });
+});
 
+// 2. AUTH MIDDLEWARE
 const verifyToken = (req, res, next) => {
-  const token = req.header('Authorization')?.replace('Bearer ', '');
-  if (!token) return res.status(401).json({ message: 'No token, authorization denied' });
-
+  const token = req.headers.authorization?.split(" ")[1];
+  if (!token) return res.status(401).json({ message: "No token" });
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
     req.user = decoded;
     next();
-  } catch (err) {
-    res.status(401).json({ message: 'Invalid token' });
+  } catch {
+    res.status(401).json({ message: "Invalid token" });
   }
 };
 
-// ROUTES
-app.use('/api/auth', authRoutes);
-app.use('/api/users', userRoutes);
-app.use('/api/matches', userRoutes);
+// 3. ROUTES
 
-// 3. GET CURRENT USER
-app.get('/api/auth/me', verifyToken, async (req, res) => {
+// AUTH
+app.use('/api/auth', authRoutes);
+app.use('/api/profile', profileRoutes);
+
+// GET ALL USERS TO SWIPE
+app.get('/api/users', verifyToken, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select('-password');
-    res.json(user);
+    const myId = req.user.id;
+    const swiped = await Swipe.find({ swiper: myId }).select('swiped');
+    const swipedIds = swiped.map(s => s.swiped);
+
+    const users = await User.find({
+      _id: { $ne: myId, $nin: swipedIds }
+    }).select('-password');
+    res.json(users);
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
   }
 });
 
-// 4. GET USER BY ID
-app.get('/api/users/:id', verifyToken, async (req, res) => {
+// GET SINGLE USER FOR CHAT HEADER
+app.get('/api/users/all/:id', verifyToken, async (req, res) => {
   try {
     const user = await User.findById(req.params.id).select('-password');
-    if (!user) return res.status(404).json({ message: 'User not found' });
     res.json(user);
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
   }
 });
 
-// 5. GET OLD MESSAGES
-app.get('/api/messages/:roomId', verifyToken, async (req, res) => {
+// POST SWIPE + CHECK FOR MATCH
+app.post('/api/swipe', verifyToken, async (req, res) => {
   try {
-    const messages = await Message.find({ room: req.params.roomId }).sort('createdAt');
+    const { likedUserId, type } = req.body;
+    const myId = req.user.id;
+
+    if (myId === likedUserId) return res.status(400).json({ message: "Can't swipe yourself" });
+
+    await Swipe.findOneAndUpdate(
+      { swiper: myId, swiped: likedUserId },
+      { type },
+      { upsert: true, new: true }
+    );
+
+    if (type === 'like') {
+      const mutualSwipe = await Swipe.findOne({
+        swiper: likedUserId,
+        swiped: myId,
+        type: 'like'
+      });
+
+      if (mutualSwipe) {
+        let match = await Match.findOne({ users: { $all: [myId, likedUserId] } });
+        if (!match) {
+          match = await Match.create({ users: [myId, likedUserId] });
+        }
+        const matchedUser = await User.findById(likedUserId).select('-password');
+        return res.status(200).json({
+          match: true,
+          message: "It's a Match!",
+          matchedUser
+        });
+      }
+    }
+    res.status(200).json({ match: false, message: "Swipe saved" });
+
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// GET ALL MATCHES
+app.get('/api/matches', verifyToken, async (req, res) => {
+  try {
+    const myId = req.user.id;
+    const matches = await Match.find({ users: myId }).populate('users', '-password');
+    const matchedUsers = matches.map(match =>
+      match.users.find(user => user._id.toString()!== myId)
+    );
+    res.json(matchedUsers);
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// START CHAT / CREATE CHAT HISTORY
+app.post('/api/chats/start', verifyToken, async (req, res) => {
+  try {
+    const { otherUserId } = req.body;
+    const myId = req.user.id;
+
+    let chat = await Chat.findOne({ participants: { $all: [myId, otherUserId] } });
+    if(!chat){
+      chat = await Chat.create({ participants: [myId, otherUserId] });
+    }
+    res.json(chat);
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// GET ALL CHATS FOR NAVBAR
+app.get('/api/chats', verifyToken, async (req, res) => {
+  try {
+    const chats = await Chat.find({ participants: req.user.id })
+   .populate('participants', '-password')
+   .sort({ lastMessageTime: -1 });
+
+    const formattedChats = chats.map(chat => {
+      const otherUser = chat.participants.find(p => p._id.toString()!== req.user.id);
+      return {
+        _id: otherUser._id,
+        name: otherUser.name,
+        profilePic: otherUser.profilePic,
+        lastMessage: chat.lastMessage || "It's a Match! Say hi 👋",
+        lastMessageTime: chat.lastMessageTime
+      }
+    });
+    res.json(formattedChats);
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// GET MESSAGES FOR A CHAT
+app.get('/api/messages/:userId', verifyToken, async (req, res) => {
+  try {
+    const myId = req.user.id;
+    const otherId = req.params.userId;
+    const roomId = [myId, otherId].sort().join('_');
+    const messages = await Message.find({ room: roomId }).sort({ createdAt: 1 });
     res.json(messages);
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
   }
 });
 
-// 6. TEMP SEED ROUTE
-app.get('/api/seed', async (req, res) => {
-  await User.deleteMany();
-  await User.create([
-    { name: "Ada", email: "ada@test.com", password: await bcrypt.hash("1234", 10), age: 23, bio: "I love jollof", location: "Lagos" },
-    { name: "Chike", email: "chike@test.com", password: await bcrypt.hash("1234", 10), age: 26, bio: "Gym rat", location: "Abuja" },
-    { name: "Blessing", email: "blessing@test.com", password: await bcrypt.hash("1234", 10), age: 22, bio: "Content creator", location: "PH" },
-  ]);
-  res.send("Users seeded!");
+// RESET SWIPES
+app.post('/api/users/reset-swipes', verifyToken, async (req, res) => {
+  try {
+    await Swipe.deleteMany({ swiper: req.user.id });
+    res.json({ message: "Swipes reset" });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
 });
 
-// 7. TEST ROUTE
 app.get('/', (req, res) => {
-  res.send("Cuzzo API is running 🚀");
+  res.send('Cuzzo API is running 🔥');
 });
 
-// 8. SOCKET.IO LOGIC - FINAL VERSION
-const onlineUsers = new Map();
+// 4. SOCKET.IO SETUP
+const httpServer = createServer(app);
+httpServer.setMaxListeners(0);
+const io = new Server(httpServer, {
+  cors: { origin: "*" }
+});
 
 io.on('connection', (socket) => {
-  console.log('✅ User connected:', socket.id);
-
-  socket.on('user-online', async (userId) => {
-    socket.userId = userId; // SAVE USERID TO SOCKET
-    onlineUsers.set(userId, socket.id);
-    await User.findByIdAndUpdate(userId, { isOnline: true });
-    io.emit('status-change', { userId, isOnline: true });
-    console.log('🟢 User online:', userId);
-  });
+  console.log('User connected:', socket.id);
 
   socket.on('join-room', (roomId) => {
     socket.join(roomId);
-    console.log(`👤 User ${socket.userId} JOINED ROOM: ${roomId}`);
-  });
-
-  socket.on('typing', (data) => {
-    socket.to(data.room).emit('typing', { userId: data.userId, isTyping: data.isTyping });
   });
 
   socket.on('send-message', async (data) => {
-    console.log(`💬 Message from ${data.sender} to room ${data.room}: ${data.text}`);
+    try {
+      const senderId = data.sender || data.senderId;
+      const receiverId = data.receiver || data.receiverId;
+      const text = data.text?.trim();
+      const room = data.room || [senderId, receiverId].filter(Boolean).sort().join('_') || 'global';
 
-    // Save to DB - FIXED FIELD NAMES
-    const newMsg = new Message({
-      room: data.room,
-      sender: data.sender, // CHANGED FROM senderId
-      receiver: data.receiver,
-      text: data.text,
-      time: data.time,
-    });
-    await newMsg.save();
+      if (!senderId || !receiverId || !text) {
+        socket.emit('message-error', { message: 'Missing message details' });
+        return;
+      }
 
-    // SEND TO EVERYONE IN ROOM INCLUDING SENDER
-    io.to(data.room).emit("receive-message", newMsg);
-    console.log(`📢 Message broadcasted to room: ${data.room}`);
+      const payload = {
+        room,
+        sender: senderId,
+        receiver: receiverId,
+        text
+      };
+
+      const message = await Message.create(payload);
+
+      await Chat.findOneAndUpdate(
+        { participants: { $all: [senderId, receiverId] } },
+        { lastMessage: text, lastMessageTime: new Date() },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+
+      io.to(room).emit('receive-message', message);
+    } catch (error) {
+      console.error('Socket message error:', error);
+      socket.emit('message-error', { message: 'Failed to send message' });
+    }
   });
 
-  socket.on('disconnect', async () => {
-    if (socket.userId) {
-      onlineUsers.delete(socket.userId);
-      await User.findByIdAndUpdate(socket.userId, {
-        isOnline: false,
-        lastSeen: new Date()
-      });
-      io.emit('status-change', { userId: socket.userId, isOnline: false });
-      console.log('🔴 User offline:', socket.userId);
-    }
-    console.log('❌ User disconnected:', socket.id);
+  socket.on('typing', ({ room, userId }) => {
+    socket.to(room).emit('typing', { userId });
+  });
+
+  socket.on('stop-typing', ({ room, userId }) => {
+    socket.to(room).emit('stop-typing', { userId });
+  });
+
+  socket.on('disconnect', () => {
+    console.log('User disconnected:', socket.id);
   });
 });
 
-// 9. CONNECT TO MONGODB
-mongoose.connect(process.env.MONGO_URI)
-  .then(() => console.log('MongoDB Connected'))
-  .catch(err => console.error('❌ MongoDB Error:', err));
+process.on('uncaughtException', (error) => {
+  console.error('Uncaught exception:', error);
+});
 
-// 10. START SERVER
-server.listen(PORT, () => console.log(`🚀 Server with Socket running on http://localhost:${PORT}`));
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled rejection:', reason);
+});
+
+// 5. CONNECT TO MONGODB
+const connectToMongo = async () => {
+  if (!process.env.MONGO_URI) {
+    console.warn('MongoDB URI missing; continuing without database connection.');
+    return;
+  }
+
+  try {
+    await mongoose.connect(process.env.MONGO_URI);
+    console.log('MongoDB Connected');
+  } catch (err) {
+    console.error('MongoDB Error:', err.message);
+  }
+};
+
+connectToMongo();
+
+// 6. START SERVER
+const startServer = () => {
+  const requestedPort = Number(process.env.PORT) || PORT;
+  const preferredPorts = [requestedPort, requestedPort + 1, requestedPort + 2, requestedPort + 3, requestedPort + 4, requestedPort + 5, requestedPort + 6, requestedPort + 7, requestedPort + 8, requestedPort + 9];
+  let attempt = 0;
+
+  const tryListen = () => {
+    const port = preferredPorts[attempt];
+    if (!port) {
+      console.warn('No available ports left. Falling back to an ephemeral port.');
+      httpServer.listen(0, '0.0.0.0', () => {
+        const address = httpServer.address();
+        console.log(`Server with Socket running on http://localhost:${address.port}`);
+      });
+      return;
+    }
+
+    const onError = (error) => {
+      httpServer.removeListener('error', onError);
+      if (error.code === 'EADDRINUSE') {
+        attempt += 1;
+        console.warn(`Port ${port} is already in use. Trying ${preferredPorts[attempt]}...`);
+        tryListen();
+        return;
+      }
+
+      console.error(error);
+    };
+
+    httpServer.once('error', onError);
+    httpServer.listen(port, '0.0.0.0', () => {
+      httpServer.removeListener('error', onError);
+      const address = httpServer.address();
+      console.log(`Server with Socket running on http://localhost:${address.port}`);
+    });
+  };
+
+  tryListen();
+};
+
+startServer();

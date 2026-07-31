@@ -19,14 +19,12 @@ function Login() {
     try {
       const res = await axios.post(`${API_URL}/auth/login`, { email, password });
       
-      // SAVE TO LOCALSTORAGE FIRST
       localStorage.setItem('token', res.data.token);
       localStorage.setItem('user', JSON.stringify(res.data.user));
-      
-      // THEN UPDATE CONTEXT
-      login(res.data.user, res.data.token); // if your context login accepts these
-      
-      navigate('/matches');
+
+      login(res.data.user, res.data.token);
+
+      navigate('/swipe');
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed');
     }

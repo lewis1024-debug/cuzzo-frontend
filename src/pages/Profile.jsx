@@ -11,31 +11,57 @@ export default function Profile() {
   const [formData, setFormData] = useState({ name: '', email: '', bio: '', phone: '' });
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   const navigate = useNavigate();
   const { logout } = useAuth();
 
   // FETCH USER WHEN PAGE LOADS
   useEffect(() => {
     const fetchUser = async () => {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        navigate('/login');
+        return;
+      }
+
       try {
-        const token = localStorage.getItem('token');
+        setError('');
         const res = await axios.get(`${API_URL}/profile/me`, {
           headers: { Authorization: `Bearer ${token}` }
         });
-        setUser(res.data);
+
+        const profileUser = res.data || {};
+        setUser(profileUser);
         setFormData({
-          name: res.data.name || '',
-          email: res.data.email || '',
-          bio: res.data.bio || '',
-          phone: res.data.phone || ''
+          name: profileUser.name || '',
+          email: profileUser.email || '',
+          bio: profileUser.bio || '',
+          phone: profileUser.phone || ''
         });
-        localStorage.setItem('user', JSON.stringify(res.data));
+        localStorage.setItem('user', JSON.stringify(profileUser));
       } catch (err) {
         console.error('Failed to fetch user:', err);
+        setError('We could not load your profile right now.');
+        const savedUser = localStorage.getItem('user');
+        if (savedUser) {
+          try {
+            const parsed = JSON.parse(savedUser);
+            setUser(parsed);
+            setFormData({
+              name: parsed.name || '',
+              email: parsed.email || '',
+              bio: parsed.bio || '',
+              phone: parsed.phone || ''
+            });
+          } catch {
+            // ignore parse errors
+          }
+        }
       }
     };
+
     fetchUser();
-  }, []);
+  }, [navigate]);
 
   // HANDLE INPUT CHANGE
   const handleChange = (e) => {
@@ -45,6 +71,7 @@ export default function Profile() {
   // HANDLE SAVE PROFILE
   const handleSave = async () => {
     setSaving(true);
+    setError('');
     try {
       const token = localStorage.getItem('token');
       const res = await axios.put(`${API_URL}/profile/update`, formData, {
@@ -55,7 +82,7 @@ export default function Profile() {
       setIsEditing(false);
       alert('Profile updated successfully!');
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to update profile');
+      setError(err.response?.data?.message || 'Failed to update profile');
       console.error('Update error:', err);
     }
     setSaving(false);
@@ -78,12 +105,16 @@ export default function Profile() {
           'Content-Type': 'multipart/form-data'
         }
       });
-      console.log('Upload success:', res.data);
-      setUser(res.data); // update state with new pic
-      localStorage.setItem('user', JSON.stringify(res.data));
+
+      const updatedUser = res.data;
+      const updatedProfilePic = updatedUser.profilePic || URL.createObjectURL(file);
+
+      setUser({ ...updatedUser, profilePic: updatedProfilePic });
+      localStorage.setItem('user', JSON.stringify({ ...updatedUser, profilePic: updatedProfilePic }));
+      setError('');
       alert('Profile photo updated!');
     } catch (err) {
-      alert('Upload failed. Try again');
+      setError('Upload failed. Please try again.');
       console.error('Upload error:', err.response?.data || err);
     } finally {
       setUploading(false);
@@ -95,63 +126,58 @@ export default function Profile() {
     navigate('/login');
   };
 
-  if (!user) return <p style={{ textAlign: 'center', marginTop: '50px' }}>Loading...</p>;
+  if (!user) return (
+    <div style={container}>
+      <div style={card}>
+        <h2 style={heading}>Loading your profile...</h2>
+        <p style={mutedText}>Please wait a moment.</p>
+      </div>
+    </div>
+  );
 
   return (
     <div style={container}>
       <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@400;700&family=Poppins:wght@400;600;700&display=swap" rel="stylesheet" />
 
       <div style={card}>
-        {/* PROFILE PICTURE WITH UPLOAD */}
-        <div style={{ marginBottom: '20px' }}>
+        <div style={avatarWrap}>
           <img
             src={user.profilePic || 'https://via.placeholder.com/200'}
             alt="profile"
-            className="cursor-pointer hover:scale-105 transition"
-            style={{
-              width: '200px',
-              height: '250px',
-              borderRadius: '16px',
-              objectFit: 'cover',
-              border: '4px solid #f1e3a8',
-              marginBottom: '10px'
-            }}
+            style={avatar}
           />
-          <br />
-          <label style={btnSecondary}>
-            {uploading? 'Uploading...' : 'Change Photo'}
+          <label style={uploadLabel}>
+            {uploading ? 'Uploading...' : 'Change Photo'}
             <input type="file" accept="image/*" onChange={handleUpload} style={{ display: 'none' }} disabled={uploading} />
           </label>
         </div>
 
-        {/* EDIT MODE */}
-        {isEditing? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '20px' }}>
+        {error && <div style={errorBox}>{error}</div>}
+
+        {isEditing ? (
+          <div style={formGroup}>
             <input name="name" value={formData.name} onChange={handleChange} placeholder="Name" style={input} />
             <input name="email" value={formData.email} onChange={handleChange} placeholder="Email" style={input} />
             <input name="phone" value={formData.phone} onChange={handleChange} placeholder="Phone" style={input} />
-            <textarea name="bio" value={formData.bio} onChange={handleChange} placeholder="Bio" maxLength="150" style={{...input, height: '80px', resize: 'none'}} />
+            <textarea name="bio" value={formData.bio} onChange={handleChange} placeholder="Bio" maxLength="150" style={{ ...input, height: '84px', resize: 'none' }} />
 
-            <div style={{ display: 'flex', gap: '10px' }}>
+            <div style={inlineButtons}>
               <button style={btnPrimary} onClick={handleSave} disabled={saving}>
-                {saving? 'Saving...' : 'Save'}
+                {saving ? 'Saving...' : 'Save'}
               </button>
               <button style={btnSecondary} onClick={() => setIsEditing(false)}>Cancel</button>
             </div>
           </div>
         ) : (
-          <div style={{ marginBottom: '30px' }}>
-            <h2 style={{ color: '#1e3a8a', fontSize: '32px', margin: '0', fontFamily: 'Dancing Script, cursive' }}>
-              {user.name || 'Cuzzo User'}
-            </h2>
-            <p style={{ color: '#64748b', marginBottom: '10px' }}>{user.email}</p>
-            <p style={{ color: '#64748b', marginBottom: '10px' }}><b>Phone:</b> {user.phone || 'Not set'}</p>
-            <p style={{ color: '#64748b', marginBottom: '20px' }}><b>Bio:</b> {user.bio || 'No bio yet'}</p>
+          <div style={profileInfo}>
+            <h2 style={heading}>{user.name || 'Cuzzo User'}</h2>
+            <p style={mutedText}>{user.email}</p>
+            <p style={mutedText}><b>Phone:</b> {user.phone || 'Not set'}</p>
+            <p style={mutedText}><b>Bio:</b> {user.bio || 'No bio yet'}</p>
             <button style={btnSecondary} onClick={() => setIsEditing(true)}>Edit Profile</button>
           </div>
         )}
 
-        {/* BUTTONS */}
         <div style={btnGroup}>
           <button style={btnPrimary} onClick={() => navigate('/swipe')}>
             Start Swiping
@@ -181,12 +207,72 @@ const container = {
 
 const card = {
   background: 'white',
-  padding: '40px',
-  borderRadius: '30px',
+  padding: '32px 24px',
+  borderRadius: '24px',
   width: '100%',
-  maxWidth: '400px',
+  maxWidth: '420px',
   textAlign: 'center',
-  boxShadow: '0 20px 60px rgba(0,0,0,0.3)',
+  boxShadow: '0 20px 60px rgba(0,0,0,0.28)',
+};
+
+const avatarWrap = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: '10px',
+  marginBottom: '18px',
+};
+
+const avatar = {
+  width: '180px',
+  height: '220px',
+  borderRadius: '18px',
+  objectFit: 'cover',
+  border: '4px solid #f1e3a8',
+};
+
+const uploadLabel = {
+  padding: '10px 14px',
+  background: 'white',
+  color: '#2563eb',
+  border: '2px solid #2563eb',
+  borderRadius: '999px',
+  fontSize: '14px',
+  fontWeight: '700',
+  cursor: 'pointer',
+};
+
+const errorBox = {
+  background: '#fef2f2',
+  color: '#b91c1c',
+  padding: '10px 12px',
+  borderRadius: '10px',
+  marginBottom: '12px',
+  fontSize: '14px',
+};
+
+const formGroup = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '12px',
+  marginBottom: '18px',
+};
+
+const profileInfo = {
+  marginBottom: '20px',
+};
+
+const heading = {
+  color: '#1e3a8a',
+  fontSize: '28px',
+  margin: '0 0 6px',
+  fontFamily: 'Dancing Script, cursive',
+};
+
+const mutedText = {
+  color: '#64748b',
+  margin: '0 0 8px',
+  fontSize: '14px',
 };
 
 const btnGroup = {
@@ -195,38 +281,43 @@ const btnGroup = {
   gap: '12px',
 };
 
+const inlineButtons = {
+  display: 'flex',
+  gap: '10px',
+};
+
 const btnPrimary = {
-  padding: '14px',
+  padding: '12px 14px',
   background: 'linear-gradient(90deg, #2563eb, #1e3a8a)',
   color: 'white',
   border: 'none',
   borderRadius: '12px',
-  fontSize: '16px',
+  fontSize: '15px',
   fontWeight: '700',
-  cursor: 'pointer'
+  cursor: 'pointer',
 };
 
 const btnSecondary = {
-  padding: '14px',
+  padding: '12px 14px',
   background: 'white',
   color: '#2563eb',
   border: '2px solid #2563eb',
   borderRadius: '12px',
-  fontSize: '16px',
+  fontSize: '15px',
   fontWeight: '700',
-  cursor: 'pointer'
+  cursor: 'pointer',
 };
 
 const btnDanger = {
-  padding: '14px',
+  padding: '12px 14px',
   background: '#ef4444',
   color: 'white',
   border: 'none',
   borderRadius: '12px',
-  fontSize: '16px',
+  fontSize: '15px',
   fontWeight: '700',
   cursor: 'pointer',
-  marginTop: '10px',
+  marginTop: '8px',
 };
 
 const input = {
@@ -235,5 +326,7 @@ const input = {
   border: '1px solid #cbd5e1',
   fontSize: '14px',
   fontFamily: 'Poppins, sans-serif',
-  outline: 'none'
+  outline: 'none',
+  width: '100%',
+  boxSizing: 'border-box',
 };

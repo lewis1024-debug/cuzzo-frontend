@@ -49,27 +49,25 @@ function Swipe() {
     const currentUser = users[0];
     if (!currentUser) return;
 
-    setExitDir(action === 'like'? 'card-exit-right' : 'card-exit-left');
-    await new Promise(r => setTimeout(r, 300));
+    setExitDir(action === 'like' ? 'card-exit-right' : 'card-exit-left');
 
     const token = localStorage.getItem('token');
     try {
-      const res = await axios.post(
-        `${API_URL}/api/users/${currentUser._id}`,
-        { action },
+      const res = await axios.post(`${API_URL}/api/swipe`, // FIX 1: Changed route to /api/swipe
+        { likedUserId: currentUser._id, type: action }, // FIX 2: send type and likedUserId
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
       if (res.data.match) {
-        setMatch(res.data.with); // SHOW MATCH MODAL
+        setMatch(res.data.matchedUser);
       }
 
-      setUsers(users.slice(1)); // remove swiped user
+      setUsers((prev) => prev.slice(1));
     } catch (err) {
       setError("Action failed");
       console.log(err);
     }
-    setExitDir('');
+    setExitDir("");
   };
 
   // RELOAD PROFILES
@@ -86,7 +84,7 @@ function Swipe() {
         headers: { Authorization: `Bearer ${token}` }
       });
       fetchUsers(token);
-      alert("Reset done! Swiping from start 🔄");
+      alert("Reset done! Swiping from start 🎉");
     } catch (err) {
       setError("Reset failed");
     }
@@ -115,17 +113,17 @@ function Swipe() {
     <div className="swipe-container">
       <h1 className="logo">CUZZO</h1>
       <div className="empty-state">
-        <h2>No more profiles 😢</h2>
+        <h2>No more profiles 👌</h2>
         <p>Check back later for new people in Lagos</p>
         <button onClick={handleReload} className="reload-btn">
           Reload Profiles
         </button>
-        <button 
-          onClick={handleReset} 
+        <button
+          onClick={handleReset}
           className="reload-btn"
-          style={{marginTop: '10px', background: 'linear-gradient(45deg, #ff4b2b, #ff416c)'}}
+          style={{ marginTop: '10px', background: 'linear-gradient(45deg, #ff416c, #ff4b2b)' }}
         >
-          🗑️ Reset & Start Again
+          🔄 Reset & Start Again
         </button>
       </div>
     </div>
@@ -139,16 +137,16 @@ function Swipe() {
       {/* CARD */}
       {currentProfile._id && (
         <div className={`card ${exitDir}`}>
-          <img 
-            src={currentProfile.photo || `https://i.pravatar.cc/400?u=${currentProfile._id}`} 
-            alt={currentProfile.name} 
+          <img
+            src={currentProfile.photo || `https://i.pravatar.cc/400?u=${currentProfile._id}`}
+            alt={currentProfile.name}
             className="card-img"
           />
           <div className="card-gradient"></div>
           <div className="card-info">
             <h2>{currentProfile.name}, {currentProfile.age || 24}</h2>
             <p>{currentProfile.location || "Lagos, NG"}</p>
-            <p className="bio">{currentProfile.bio || "CEO energy. Building the next big thing 🚀"}</p>
+            <p className="bio">{currentProfile.bio || "CEO energy. Building the future."}</p>
           </div>
         </div>
       )}
@@ -156,10 +154,10 @@ function Swipe() {
       {/* BUTTONS */}
       <div className="buttons">
         <button onClick={() => handleAction('pass')} className="btn btn-pass">
-          <span>✕</span>
+          <span>X</span>
         </button>
         <button onClick={() => handleAction('like')} className="btn btn-like">
-          <span>♥</span>
+          <span>❤️</span>
         </button>
       </div>
 
@@ -168,20 +166,30 @@ function Swipe() {
         <div className="match-modal">
           <div className="match-content">
             <div className="match-images">
-              <img src="https://i.pravatar.cc/150?u=you" alt="You" />
+              <img src={`https://i.pravatar.cc/150?u=you`} alt="You" />
               <img src={match.photo || `https://i.pravatar.cc/150?u=${match._id}`} alt={match.name} />
             </div>
             <h1>IT'S A MATCH! 🔥</h1>
-            <h2>You and {match.name || 'someone'} liked each other</h2>
+            <h2>You and {match.name} liked each other</h2>
             <div className="match-buttons">
-              <button onClick={() => setMatch(null)} className="btn-secondary">Keep Swiping</button>
+              <button onClick={() => setMatch(null)} className="btn-secondary">
+                Keep Swiping
+              </button>
               
               {/* THIS IS THE UPDATED BUTTON */}
               <button 
-                onClick={() => {
+                onClick={async () => {
+                  // 1. Create chat history first
+                  const token = localStorage.getItem('token');
+                  await axios.post(`${API_URL}/api/chats/start`, 
+                    { otherUserId: match._id },
+                    { headers: { Authorization: `Bearer ${token}` } }
+                  );
+                  
+                  // 2. Close modal and go to chat
                   setMatch(null);
                   navigate(`/chat/${match._id}`); // GO TO CHAT PAGE
-                }} 
+                }}
                 className="btn-primary"
               >
                 Send Message
@@ -192,6 +200,6 @@ function Swipe() {
       )}
     </div>
   );
-};
+}
 
 export default Swipe;

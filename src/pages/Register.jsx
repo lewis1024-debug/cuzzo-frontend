@@ -30,9 +30,11 @@ function Register() {
 
     const res = await axios.post("http://localhost:5000/api/auth/register", dataToSend);
 
-    // SAVE USER ID AND GO TO SWIPE
+    localStorage.setItem('token', res.data.token);
+    localStorage.setItem('user', JSON.stringify(res.data.user));
     localStorage.setItem('myId', res.data.user._id);
     localStorage.setItem('myName', res.data.user.name);
+
     navigate('/swipe');
 
   } catch (err) {

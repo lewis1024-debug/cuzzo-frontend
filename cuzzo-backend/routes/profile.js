@@ -1,3 +1,4 @@
+import path from 'path';
 import express from 'express';
 import authMiddleware from '../middleware/auth.js'; // add .js
 import upload from '../middleware/upload.js'; 
@@ -45,15 +46,28 @@ router.post('/upload', authMiddleware, upload.single('profilePic'), async (req, 
   try {
     if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
 
+    let profilePicUrl = '';
+
+    if (req.file.path && req.file.path.startsWith('http')) {
+      profilePicUrl = req.file.path;
+    } else if (req.file.path) {
+      const fileName = path.basename(req.file.path);
+      const port = process.env.PORT || 5000;
+      profilePicUrl = `http://localhost:${port}/uploads/${fileName}`;
+    }
+
     const updatedUser = await User.findByIdAndUpdate(
       req.user.id,
-      { profilePic: req.file.path },
+      { profilePic: profilePicUrl || req.file.path },
       { new: true }
     ).select('-password');
 
-    res.json(updatedUser);
+    res.json({
+      ...updatedUser.toObject(),
+      profilePic: profilePicUrl || req.file.path
+    });
   } catch (err) {
-    console.error("UPLOAD ERROR:", err);
+    console.error('UPLOAD ERROR:', err);
     res.status(500).json({ message: err.message });
   }
 });

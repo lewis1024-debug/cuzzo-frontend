@@ -1,56 +1,60 @@
 import express from 'express';
+import Swipe from '../models/Swipe.js';
+import Match from '../models/Match.js';
 import User from '../models/User.js';
-import jwt from 'jsonwebtoken';
+import { verifyToken } from '../middleware/auth.js';
 
 const router = express.Router();
 
-const protect = async (req, res, next) => {
+// POST /api/swipe
+router.post('/', verifyToken, async (req, res) => {
   try {
-    const token = req.headers.authorization?.split(' ')[1];
-    if (!token) return res.status(401).json({ message: 'No token' });
-    
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = await User.findById(decoded.id).select('-password');
-    next();
-  } catch (error) {
-    res.status(401).json({ message: 'Not authorized' });
-  }
-};
+    const { likedUserId, type } = req.body; // type: 'like' or 'pass'
+    const myId = req.user.id;
 
-router.get('/', protect, async (req, res) => {
-  try {
-    const currentUserId = req.user._id;
-    const currentUser = req.user;
+    if (myId === likedUserId) return res.status(400).json({ message: "Can't swipe yourself" });
 
-    const usersToSwipe = await User.find({
-      _id: { $ne: currentUserId, $nin: currentUser.swiped },
-      gender: currentUser.lookingFor === 'both'? { $in: ['male', 'female'] } : currentUser.lookingFor
-    }).limit(10).select('-password');
+    // 1. Save my swipe
+    await Swipe.findOneAndUpdate(
+      { swiper: myId, swiped: likedUserId },
+      { type },
+      { upsert: true, new: true }
+    );
 
-    res.json(usersToSwipe);
-  } catch (error) {
-    res.status(500).json({ message: 'Server error' });
-  }
-});
+    // 2. CHECK FOR MATCH - did they already like me?
+    if (type === 'like') {
+      const mutualSwipe = await Swipe.findOne({
+        swiper: likedUserId,
+        swiped: myId,
+        type: 'like'
+      });
 
-router.post('/', protect, async (req, res) => {
-  try {
-    const { targetUserId, action } = req.body;
-    const currentUserId = req.user._id;
+      if (mutualSwipe) {
+        // IT'S A MATCH!
+        // 1. Create Match doc if doesn't exist
+        let match = await Match.findOne({
+          users: { $all: [myId, likedUserId] }
+        });
 
-    await User.findByIdAndUpdate(currentUserId, { $addToSet: { swiped: targetUserId } });
+        if (!match) {
+          match = await Match.create({ users: [myId, likedUserId] });
+        }
 
-    if (action === 'like') {
-      await User.findByIdAndUpdate(currentUserId, { $addToSet: { likes: targetUserId } });
-      const targetUser = await User.findById(targetUserId);
-      if (targetUser.likes.includes(currentUserId)) {
-        await User.findByIdAndUpdate(currentUserId, { $addToSet: { matches: targetUserId } });
-        await User.findByIdAndUpdate(targetUserId, { $addToSet: { matches: currentUserId } });
-        return res.json({ message: 'MATCH!', matched: true });
+        // 2. Get the other user's info to send back
+        const matchedUser = await User.findById(likedUserId).select('-password');
+
+        return res.status(200).json({ 
+          match: true, 
+          message: "It's a Match!", 
+          matchedUser 
+        });
       }
     }
-    res.json({ message: action === 'like'? 'Liked' : 'Passed' });
-  } catch (error) {
+
+    res.status(200).json({ match: false, message: "Swipe saved" });
+
+  } catch (err) {
+    console.log(err);
     res.status(500).json({ message: 'Server error' });
   }
 });
