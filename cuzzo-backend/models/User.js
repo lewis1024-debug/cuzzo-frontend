@@ -20,8 +20,12 @@ const userSchema = new mongoose.Schema({
   // PROFILE FIELDS
   age: { type: Number },
   location: { type: String },
+  country: { type: String },
   bio: { type: String },
+  aboutMe: { type: String },
   phone: { type: String, default: '' },
+  gender: { type: String, default: '' },
+  lookingFor: { type: String, default: '' },
   profilePic: { 
     type: String,
     default: 'https://via.placeholder.com/350x450/ff9a9e/ffffff?text=CUZZO'

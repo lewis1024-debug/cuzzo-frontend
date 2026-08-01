@@ -3,18 +3,32 @@ import { Link } from 'react-router-dom';
 import axios from 'axios';
 import './Chat.css';
 import { getProfileImage } from '../utils/avatar';
+import { getConversationMeta, markConversationRead, syncUnreadStateFromChats } from '../utils/chatState';
 
 const API_URL = 'http://localhost:5000/api';
 
 const Chats = () => {
   const [chats, setChats] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [, setRefreshTick] = useState(0);
 
   const token = localStorage.getItem('token');
   const userData = JSON.parse(localStorage.getItem('user') || '{}');
   const myId = userData?._id;
 
+  const sortedChats = [...chats].sort((a, b) => {
+    const aUserId = a?.user?._id || a?._id;
+    const bUserId = b?.user?._id || b?._id;
+    const aMeta = getConversationMeta(aUserId);
+    const bMeta = getConversationMeta(bUserId);
+    const aTime = aMeta.lastMessageTime || a?.lastMessageTime || a?.updatedAt || a?.createdAt || 0;
+    const bTime = bMeta.lastMessageTime || b?.lastMessageTime || b?.updatedAt || b?.createdAt || 0;
+    return new Date(bTime) - new Date(aTime);
+  });
+
   useEffect(() => {
+    const handleRefresh = () => setRefreshTick((value) => value + 1);
+
     const fetchChats = async () => {
       if (!token) {
         setLoading(false);
@@ -25,14 +39,23 @@ const Chats = () => {
         const res = await axios.get(`${API_URL}/chats`, {
           headers: { Authorization: `Bearer ${token}` }
         });
-        setChats(res.data || []);
+        const nextChats = res.data || [];
+        setChats(nextChats);
+        syncUnreadStateFromChats(nextChats);
       } catch (err) {
         console.error('Error fetching chats:', err);
         setChats([]);
       }
       setLoading(false);
     };
+
+    handleRefresh();
     fetchChats();
+    window.addEventListener('chat-state-updated', handleRefresh);
+
+    return () => {
+      window.removeEventListener('chat-state-updated', handleRefresh);
+    };
   }, [token]);
 
   if (loading) return <div className="chat-container"><p>Loading chats...</p></div>;
@@ -41,21 +64,30 @@ const Chats = () => {
     <div className="chats-page">
       <h2 className="chats-title">Messages</h2>
 
-      {chats.length === 0? (
+      {sortedChats.length === 0? (
         <div className="empty-state">
           <p>No conversations yet</p>
           <span>Match with someone and start chatting!</span>
         </div>
       ) : (
         <div className="chat-list">
-          {chats.map((chat) => {
+          {sortedChats.map((chat) => {
             const otherUser = chat.user || chat;
             const lastMessage = chat.lastMessage || {};
             const lastText = lastMessage.text || 'Start a conversation';
             const isMine = lastMessage.sender === myId;
+            const conversationMeta = getConversationMeta(otherUser._id);
+            const previewText = conversationMeta.lastMessageText || lastText;
+            const previewTime = conversationMeta.lastMessageTime || chat.time || '';
+            const unreadCount = conversationMeta.unreadCount || 0;
 
             return (
-              <Link to={`/chat/${otherUser._id}`} key={otherUser._id} className="chat-item">
+              <Link
+                to={`/chat/${otherUser._id}`}
+                key={otherUser._id}
+                className={`chat-item ${unreadCount > 0 ? 'has-unread' : ''}`}
+                onClick={() => markConversationRead(otherUser._id)}
+              >
                 <img
                   src={getProfileImage(otherUser.profilePic, otherUser.name)}
                   alt={otherUser.name}
@@ -64,11 +96,14 @@ const Chats = () => {
                 <div className="chat-info">
                   <div className="chat-top">
                     <h3>{otherUser.name}</h3>
-                    <span className="chat-time">{chat.time || ''}</span>
+                    <span className="chat-time">{previewTime ? new Date(previewTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</span>
                   </div>
-                  <p className="last-message">
-                    {isMine ? 'You: ' : ''}{lastText}
-                  </p>
+                  <div className="chat-preview-row">
+                    <p className="last-message">
+                      {isMine ? 'You: ' : ''}{previewText || 'Start a conversation'}
+                    </p>
+                    {unreadCount > 0 && <span className="unread-badge">{unreadCount}</span>}
+                  </div>
                 </div>
               </Link>
             );

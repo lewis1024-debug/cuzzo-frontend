@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import './SwipePage.css';
 import { useNavigate } from 'react-router-dom'; // NOTE 1: for navigation
+import { rankProfilesByLocation } from '../utils/locationData';
 
 function Swipe() {
   const [users, setUsers] = useState([]);
@@ -34,7 +35,12 @@ function Swipe() {
       const res = await axios.get(`${API_URL}/api/users`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      setUsers(res.data);
+      const savedUser = JSON.parse(localStorage.getItem('user') || '{}');
+      const prioritizedProfiles = rankProfilesByLocation(res.data || [], {
+        country: savedUser.country || savedUser.location || '',
+        state: savedUser.state || ''
+      });
+      setUsers(prioritizedProfiles);
       setLoading(false);
     } catch (err) {
       setError(err.response?.data?.error || "Failed to load users");
@@ -138,7 +144,7 @@ function Swipe() {
       {currentProfile._id && (
         <div className={`card ${exitDir}`}>
           <img
-            src={currentProfile.photo || `https://i.pravatar.cc/400?u=${currentProfile._id}`}
+            src={currentProfile.profilePic || currentProfile.photo || `https://i.pravatar.cc/400?u=${currentProfile._id}`}
             alt={currentProfile.name}
             className="card-img"
           />
@@ -147,6 +153,12 @@ function Swipe() {
             <h2>{currentProfile.name}, {currentProfile.age || 24}</h2>
             <p>{currentProfile.location || "Lagos, NG"}</p>
             <p className="bio">{currentProfile.bio || "CEO energy. Building the future."}</p>
+            <div className="profile-badge-row">
+              <span className="profile-badge">
+                {currentProfile.gender ? currentProfile.gender.charAt(0).toUpperCase() + currentProfile.gender.slice(1) : 'Other'}
+              </span>
+              {currentProfile.lookingFor ? <span className="profile-badge secondary">Looking for {currentProfile.lookingFor}</span> : null}
+            </div>
           </div>
         </div>
       )}
@@ -166,8 +178,8 @@ function Swipe() {
         <div className="match-modal">
           <div className="match-content">
             <div className="match-images">
-              <img src={`https://i.pravatar.cc/150?u=you`} alt="You" />
-              <img src={match.photo || `https://i.pravatar.cc/150?u=${match._id}`} alt={match.name} />
+              <img src={JSON.parse(localStorage.getItem('user') || '{}').profilePic || `https://i.pravatar.cc/150?u=you`} alt="You" />
+              <img src={match.profilePic || match.photo || `https://i.pravatar.cc/150?u=${match._id}`} alt={match.name} />
             </div>
             <h1>IT'S A MATCH! 🔥</h1>
             <h2>You and {match.name} liked each other</h2>

@@ -208,8 +208,17 @@ const io = new Server(httpServer, {
   cors: { origin: "*" }
 });
 
+const connectedUsers = new Map();
+
 io.on('connection', (socket) => {
   console.log('User connected:', socket.id);
+
+  socket.on('register-user', (userId) => {
+    if (userId) {
+      connectedUsers.set(userId, socket.id);
+      socket.data.userId = userId;
+    }
+  });
 
   socket.on('join-room', (roomId) => {
     socket.join(roomId);
@@ -235,6 +244,12 @@ io.on('connection', (socket) => {
       };
 
       const message = await Message.create(payload);
+      const normalizedMessage = {
+        ...message.toObject(),
+        senderId,
+        receiverId,
+        text
+      };
 
       await Chat.findOneAndUpdate(
         { participants: { $all: [senderId, receiverId] } },
@@ -242,7 +257,16 @@ io.on('connection', (socket) => {
         { upsert: true, new: true, setDefaultsOnInsert: true }
       );
 
-      io.to(room).emit('receive-message', message);
+      io.to(room).emit('receive-message', normalizedMessage);
+
+      if (receiverId && connectedUsers.has(receiverId)) {
+        io.to(connectedUsers.get(receiverId)).emit('receive-message', normalizedMessage);
+        io.to(connectedUsers.get(receiverId)).emit('new-message-notification', {
+          conversationId: senderId,
+          senderId,
+          text
+        });
+      }
     } catch (error) {
       console.error('Socket message error:', error);
       socket.emit('message-error', { message: 'Failed to send message' });
@@ -258,6 +282,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    if (socket.data.userId) {
+      connectedUsers.delete(socket.data.userId);
+    }
     console.log('User disconnected:', socket.id);
   });
 });

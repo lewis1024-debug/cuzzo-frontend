@@ -1,17 +1,22 @@
 import { useNavigate } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { countryOptions, getStateOptions } from '../utils/locationData';
 
 const API_URL = 'http://localhost:5000/api'; // change to your backend URL
 
 export default function Profile() {
   const [user, setUser] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState({ name: '', email: '', bio: '', phone: '' });
+  const [formData, setFormData] = useState({ name: '', email: '', bio: '', phone: '', country: '', state: '', aboutMe: '', gender: '', lookingFor: '' });
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [cropImage, setCropImage] = useState(null);
+  const [cropState, setCropState] = useState({ x: 0, y: 0, width: 100, height: 100 });
+  const [isCropping, setIsCropping] = useState(false);
+  const fileInputRef = useRef(null);
   const navigate = useNavigate();
   const { logout } = useAuth();
 
@@ -36,7 +41,12 @@ export default function Profile() {
           name: profileUser.name || '',
           email: profileUser.email || '',
           bio: profileUser.bio || '',
-          phone: profileUser.phone || ''
+          phone: profileUser.phone || '',
+          country: profileUser.country || profileUser.location || '',
+          state: profileUser.state || '',
+          aboutMe: profileUser.aboutMe || '',
+          gender: profileUser.gender || '',
+          lookingFor: profileUser.lookingFor || ''
         });
         localStorage.setItem('user', JSON.stringify(profileUser));
       } catch (err) {
@@ -51,7 +61,12 @@ export default function Profile() {
               name: parsed.name || '',
               email: parsed.email || '',
               bio: parsed.bio || '',
-              phone: parsed.phone || ''
+              phone: parsed.phone || '',
+              country: parsed.country || parsed.location || '',
+              state: parsed.state || '',
+              aboutMe: parsed.aboutMe || '',
+              gender: parsed.gender || '',
+              lookingFor: parsed.lookingFor || ''
             });
           } catch {
             // ignore parse errors
@@ -65,7 +80,12 @@ export default function Profile() {
 
   // HANDLE INPUT CHANGE
   const handleChange = (e) => {
-    setFormData({...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+      ...(name === 'country' ? { state: '' } : {})
+    }));
   };
 
   // HANDLE SAVE PROFILE
@@ -74,7 +94,8 @@ export default function Profile() {
     setError('');
     try {
       const token = localStorage.getItem('token');
-      const res = await axios.put(`${API_URL}/profile/update`, formData, {
+      const { email, ...profileData } = formData;
+      const res = await axios.put(`${API_URL}/profile/update`, profileData, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setUser(res.data);
@@ -88,14 +109,60 @@ export default function Profile() {
     setSaving(false);
   };
 
-  // HANDLE UPLOAD
-  const handleUpload = async (e) => {
-    const file = e.target.files[0];
+  const handleImageSelection = (e) => {
+    const file = e.target.files?.[0];
     if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      setCropImage(reader.result);
+      setCropState({ x: 0, y: 0, width: 100, height: 100 });
+      setIsCropping(true);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleCropChange = (e) => {
+    const { name, value } = e.target;
+    setCropState((prev) => ({
+      ...prev,
+      [name]: Number(value)
+    }));
+  };
+
+  const handleCropConfirm = async () => {
+    if (!cropImage) return;
+
+    const img = new Image();
+    img.src = cropImage;
+
+    await new Promise((resolve) => {
+      img.onload = resolve;
+    });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 600;
+    canvas.height = 750;
+    const ctx = canvas.getContext('2d');
+
+    if (!ctx) return;
+
+    const sourceWidth = img.width;
+    const sourceHeight = img.height;
+    const cropWidth = (cropState.width / 100) * sourceWidth;
+    const cropHeight = (cropState.height / 100) * sourceHeight;
+    const offsetX = (cropState.x / 100) * sourceWidth;
+    const offsetY = (cropState.y / 100) * sourceHeight;
+
+    ctx.drawImage(img, offsetX, offsetY, cropWidth, cropHeight, 0, 0, 600, 750);
+
+    const croppedDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    const blob = await fetch(croppedDataUrl).then((res) => res.blob());
+    const file = new File([blob], 'profile-picture.jpg', { type: 'image/jpeg' });
 
     setUploading(true);
     const formDataUpload = new FormData();
-    formDataUpload.append('profilePic', file); // must match backend: upload.single('profilePic')
+    formDataUpload.append('profilePic', file);
 
     const token = localStorage.getItem('token');
     try {
@@ -107,11 +174,14 @@ export default function Profile() {
       });
 
       const updatedUser = res.data;
-      const updatedProfilePic = updatedUser.profilePic || URL.createObjectURL(file);
+      const updatedProfilePic = updatedUser.profilePic || croppedDataUrl;
 
       setUser({ ...updatedUser, profilePic: updatedProfilePic });
       localStorage.setItem('user', JSON.stringify({ ...updatedUser, profilePic: updatedProfilePic }));
       setError('');
+      setIsCropping(false);
+      setCropImage(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
       alert('Profile photo updated!');
     } catch (err) {
       setError('Upload failed. Please try again.');
@@ -148,18 +218,66 @@ export default function Profile() {
           />
           <label style={uploadLabel}>
             {uploading ? 'Uploading...' : 'Change Photo'}
-            <input type="file" accept="image/*" onChange={handleUpload} style={{ display: 'none' }} disabled={uploading} />
+            <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageSelection} style={{ display: 'none' }} disabled={uploading} />
           </label>
         </div>
 
         {error && <div style={errorBox}>{error}</div>}
 
+        {isCropping && cropImage && (
+          <div style={cropPanel}>
+            <img src={cropImage} alt="Crop preview" style={cropPreview} />
+            <div style={cropControls}>
+              <label style={cropLabel}>Left</label>
+              <input type="range" name="x" min="0" max="100" value={cropState.x} onChange={handleCropChange} />
+              <label style={cropLabel}>Top</label>
+              <input type="range" name="y" min="0" max="100" value={cropState.y} onChange={handleCropChange} />
+              <label style={cropLabel}>Width</label>
+              <input type="range" name="width" min="40" max="100" value={cropState.width} onChange={handleCropChange} />
+              <label style={cropLabel}>Height</label>
+              <input type="range" name="height" min="40" max="100" value={cropState.height} onChange={handleCropChange} />
+            </div>
+            <div style={inlineButtons}>
+              <button style={btnPrimary} onClick={handleCropConfirm} disabled={uploading}>
+                {uploading ? 'Saving photo...' : 'Save photo'}
+              </button>
+              <button style={btnSecondary} onClick={() => { setIsCropping(false); setCropImage(null); if (fileInputRef.current) fileInputRef.current.value = ''; }}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
         {isEditing ? (
           <div style={formGroup}>
             <input name="name" value={formData.name} onChange={handleChange} placeholder="Name" style={input} />
-            <input name="email" value={formData.email} onChange={handleChange} placeholder="Email" style={input} />
+            <div style={readonlyField}> 
+              <span style={readonlyLabel}>Email</span>
+              <span style={readonlyValue}>{formData.email}</span>
+            </div>
             <input name="phone" value={formData.phone} onChange={handleChange} placeholder="Phone" style={input} />
             <textarea name="bio" value={formData.bio} onChange={handleChange} placeholder="Bio" maxLength="150" style={{ ...input, height: '84px', resize: 'none' }} />
+            <textarea name="aboutMe" value={formData.aboutMe} onChange={handleChange} placeholder="About me" maxLength="260" style={{ ...input, height: '84px', resize: 'none' }} />
+            <select name="country" value={formData.country} onChange={handleChange} style={input}>
+              <option value="">Select country</option>
+              {countryOptions.map((country) => <option key={country} value={country}>{country}</option>)}
+            </select>
+            <select name="state" value={formData.state} onChange={handleChange} style={input} disabled={!formData.country}>
+              <option value="">Select state</option>
+              {getStateOptions(formData.country).map((stateName) => <option key={stateName} value={stateName}>{stateName}</option>)}
+            </select>
+            <select name="gender" value={formData.gender} onChange={handleChange} style={input}>
+              <option value="">I am...</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+              <option value="both">Other</option>
+            </select>
+            <select name="lookingFor" value={formData.lookingFor} onChange={handleChange} style={input}>
+              <option value="">Looking for...</option>
+              <option value="male">Men</option>
+              <option value="female">Women</option>
+              <option value="both">Both</option>
+            </select>
 
             <div style={inlineButtons}>
               <button style={btnPrimary} onClick={handleSave} disabled={saving}>
@@ -174,6 +292,9 @@ export default function Profile() {
             <p style={mutedText}>{user.email}</p>
             <p style={mutedText}><b>Phone:</b> {user.phone || 'Not set'}</p>
             <p style={mutedText}><b>Bio:</b> {user.bio || 'No bio yet'}</p>
+            <p style={mutedText}><b>Location:</b> {user.state ? `${user.state}, ${user.country || user.location || 'Unknown'}` : user.country || user.location || 'Not set'}</p>
+            <p style={mutedText}><b>About:</b> {user.aboutMe || 'Tell people more about yourself'}</p>
+            <p style={mutedText}><b>Looking for:</b> {user.lookingFor || 'Not set'}</p>
             <button style={btnSecondary} onClick={() => setIsEditing(true)}>Edit Profile</button>
           </div>
         )}
@@ -249,6 +370,37 @@ const errorBox = {
   borderRadius: '10px',
   marginBottom: '12px',
   fontSize: '14px',
+};
+
+const cropPanel = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '10px',
+  marginBottom: '14px',
+  padding: '12px',
+  border: '1px solid #e2e8f0',
+  borderRadius: '14px',
+  background: '#f8fafc',
+};
+
+const cropPreview = {
+  width: '100%',
+  maxHeight: '220px',
+  objectFit: 'cover',
+  borderRadius: '12px',
+  border: '1px solid #cbd5e1',
+};
+
+const cropControls = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '6px',
+};
+
+const cropLabel = {
+  fontSize: '12px',
+  fontWeight: '700',
+  color: '#475569',
 };
 
 const formGroup = {
@@ -329,4 +481,31 @@ const input = {
   outline: 'none',
   width: '100%',
   boxSizing: 'border-box',
+};
+
+const readonlyField = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-start',
+  gap: '4px',
+  padding: '12px',
+  borderRadius: '10px',
+  border: '1px solid #e2e8f0',
+  background: '#f8fafc',
+  color: '#475569',
+  fontSize: '14px',
+};
+
+const readonlyLabel = {
+  fontSize: '12px',
+  textTransform: 'uppercase',
+  letterSpacing: '0.08em',
+  color: '#64748b',
+  fontWeight: '700',
+};
+
+const readonlyValue = {
+  fontSize: '14px',
+  color: '#0f172a',
+  fontWeight: '600',
 };

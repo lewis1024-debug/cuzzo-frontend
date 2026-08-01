@@ -1,49 +1,57 @@
-import { lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider, useAuth } from './context/AuthContext';
-import Navbar from './components/Navbar';
-import './App.css';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { Suspense } from 'react'
+import { AuthProvider } from './context/AuthContext'
+import ProtectedRoute from './components/ProtectedRoute'
+import Navbar from './components/Navbar' // <- your navbar
 
-const Login = lazy(() => import('./pages/Login'));
-const Register = lazy(() => import('./pages/Register'));
-const Swipe = lazy(() => import('./pages/Swipe'));
-const Profile = lazy(() => import('./pages/Profile'));
-const Matches = lazy(() => import('./pages/Matches'));
-const Chats = lazy(() => import('./pages/Chats'));
-const Chat = lazy(() => import('./pages/Chat'));
+// Import pages
+import LandingPage from './pages/LandingPage'
+import Login from './pages/Login'
+import Register from './pages/Register'
+import Swipe from './pages/Swipe'
+import Profile from './pages/Profile'
+import CompleteProfile from './pages/CompleteProfile'
+import Matches from './pages/Matches'
+import Chats from './pages/Chats'
+import Chat from './pages/Chat'
 
-// Protected Route Component
-const ProtectedRoute = ({ children }) => {
-  const { isAuthenticated } = useAuth();
-  return isAuthenticated ? children : <Navigate to="/login" />;
+// Layout wrapper for pages with navbar
+function AppLayout({ children }) {
+  return (
+    <div style={{ paddingBottom: '80px' }}> {/* padding so content doesn't hide behind navbar */}
+      {children}
+      <Navbar />
+    </div>
+  )
 }
 
 function AppRoutes() {
-  const { isAuthenticated } = useAuth();
-
   return (
-    <>
-      {isAuthenticated && <Navbar />}
-      <Suspense fallback={<div className="app-loading">Loading…</div>}>
-        <Routes>
-          <Route path="/" element={isAuthenticated ? <Navigate to="/swipe" /> : <Navigate to="/login" />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
+    <Suspense fallback={<div style={{textAlign: 'center', marginTop: '50px'}}>Loading Cuzzo...</div>}>
+      <Routes>
+        {/* ========== PUBLIC ROUTES - NO NAVBAR ========== */}
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/landing" element={<LandingPage />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
 
-          <Route path="/swipe" element={<ProtectedRoute><Swipe /></ProtectedRoute>} />
-          <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-          <Route path="/matches" element={<ProtectedRoute><Matches /></ProtectedRoute>} />
-          <Route path="/chats" element={<ProtectedRoute><Chats /></ProtectedRoute>} />
-          <Route path="/chat/:userId" element={<ProtectedRoute><Chat /></ProtectedRoute>} />
-        </Routes>
-      </Suspense>
-    </>
+        {/* ========== PROTECTED ROUTES - WITH NAVBAR ========== */}
+        <Route path="/swipe" element={<ProtectedRoute><AppLayout><Swipe /></AppLayout></ProtectedRoute>} />
+        <Route path="/profile" element={<ProtectedRoute><AppLayout><Profile /></AppLayout></ProtectedRoute>} />
+        <Route path="/complete-profile" element={<ProtectedRoute><AppLayout><CompleteProfile /></AppLayout></ProtectedRoute>} />
+        <Route path="/matches" element={<ProtectedRoute><AppLayout><Matches /></AppLayout></ProtectedRoute>} />
+        <Route path="/chats" element={<ProtectedRoute><AppLayout><Chats /></AppLayout></ProtectedRoute>} />
+        <Route path="/chat/:userId" element={<ProtectedRoute><AppLayout><Chat /></AppLayout></ProtectedRoute>} />
+
+        <Route path="*" element={<div style={{textAlign: 'center', marginTop: '50px'}}>404 - Page Not Found</div>} />
+      </Routes>
+    </Suspense>
   );
 }
 
 function App() {
   return (
-    <AuthProvider> {/* WRAP EVERYTHING */}
+    <AuthProvider>
       <Router>
         <AppRoutes />
       </Router>

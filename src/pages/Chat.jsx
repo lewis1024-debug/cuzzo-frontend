@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { io } from 'socket.io-client';
 import './Chat.css';
 import { getProfileImage } from '../utils/avatar';
+import { incrementUnreadConversation, setConversationPreview, markConversationRead } from '../utils/chatState';
+import { connectSocket, disconnectSocket, getSocket } from '../utils/socketClient';
 
 function Chat() {
   const [messages, setMessages] = useState([]);
@@ -65,9 +66,16 @@ function Chat() {
   }, [messages, storageKey, userId]);
 
   useEffect(() => {
+    if (userId) {
+      markConversationRead(userId);
+    }
+  }, [userId]);
+
+  useEffect(() => {
     if (!token || !myId || !userId) return;
 
-    const newSocket = io(API_URL, { transports: ['websocket'] });
+    const newSocket = connectSocket(myId);
+    if (!newSocket) return;
     setSocket(newSocket);
 
     const fetchMessages = async () => {
@@ -104,7 +112,7 @@ function Chat() {
     fetchUser();
     newSocket.emit('join-room', roomId);
 
-    newSocket.on('receive-message', (message) => {
+    const handleIncomingMessage = (message) => {
       const normalized = {
         ...message,
         senderId: message.senderId || message.sender || null,
@@ -116,7 +124,37 @@ function Chat() {
         if (prev.some((existing) => isDuplicateMessage(normalized, existing))) {
           return prev;
         }
-        return [...prev, normalized];
+
+        const nextMessages = [...prev, normalized];
+        const senderIsMe = normalized.senderId === myId;
+        const conversationId = senderIsMe ? normalized.receiverId : normalized.senderId;
+
+        if (!senderIsMe) {
+          incrementUnreadConversation({
+            conversationId,
+            lastMessageText: normalized.text,
+            lastMessageTime: normalized.createdAt || new Date().toISOString()
+          });
+        } else {
+          setConversationPreview({
+            conversationId,
+            lastMessageText: normalized.text,
+            lastMessageTime: normalized.createdAt || new Date().toISOString(),
+            unreadCount: 0
+          });
+        }
+
+        return nextMessages;
+      });
+    };
+
+    newSocket.on('receive-message', handleIncomingMessage);
+    newSocket.on('new-message-notification', ({ conversationId, senderId, text }) => {
+      if (!conversationId || senderId === myId) return;
+      incrementUnreadConversation({
+        conversationId,
+        lastMessageText: text || '',
+        lastMessageTime: new Date().toISOString()
       });
     });
 
@@ -138,7 +176,13 @@ function Chat() {
       if (typingTimerRef.current) {
         clearTimeout(typingTimerRef.current);
       }
-      newSocket.disconnect();
+      newSocket.off('receive-message', handleIncomingMessage);
+      newSocket.off('new-message-notification');
+      if (getSocket() === newSocket) {
+        disconnectSocket();
+      } else {
+        newSocket.disconnect();
+      }
     };
   }, [userId, token, myId, roomId]);
 
@@ -156,6 +200,13 @@ function Chat() {
 
     socket.emit('send-message', messageData);
     socket.emit('stop-typing', { room: roomId, userId: myId });
+    setConversationPreview({
+      conversationId: userId,
+      lastMessageText: messageData.text,
+      lastMessageTime: new Date().toISOString(),
+      unreadCount: 0
+    });
+    markConversationRead(userId);
     setNewMessage('');
     setIsTyping(false);
     setPresence('online');

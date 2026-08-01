@@ -1,53 +1,60 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { useAuth } from '../context/AuthContext';
+import { getAuthErrorMessage } from '../utils/authError';
+import { countryOptions, getStateOptions } from '../utils/locationData';
 import './Auth.css';
+
+const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
 function Register() {
   const [formData, setFormData] = useState({
-    name: '', email: '', password: '', age: '', gender: '', lookingFor: ''
+    name: '', email: '', password: '', age: '', gender: '', lookingFor: '', country: '', state: ''
   });
   const [error, setError] = useState('');
+  const { login } = useAuth();
   const navigate = useNavigate();
 
   const handleChange = (e) => {
-    setFormData({...formData, [e.target.name]: e.target.value});
+    const { name, value } = e.target;
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+      ...(name === 'country' ? { state: '' } : {})
+    }));
   };
 
   const handleRegister = async (e) => {
-  e.preventDefault();
-  setError('');
-  try {
-    console.log("RAW formData before send:", formData);
-    const dataToSend = {
-      ...formData,
-      age: Number(formData.age),
-      gender: formData.gender.toLowerCase(),
-      lookingFor: formData.lookingFor ? formData.lookingFor.toLowerCase() : ''
-    };
+    e.preventDefault();
+    setError('');
 
-    console.log("Sending to backend:", dataToSend);
+    try {
+      const dataToSend = {
+        ...formData,
+        email: formData.email.trim().toLowerCase(),
+        name: formData.name.trim(),
+        age: Number(formData.age),
+        gender: formData.gender ? formData.gender.toLowerCase() : '',
+        lookingFor: formData.lookingFor ? formData.lookingFor.toLowerCase() : '',
+        country: formData.country.trim(),
+        state: formData.state.trim()
+      };
 
-    const res = await axios.post("http://localhost:5000/api/auth/register", dataToSend);
-
-    localStorage.setItem('token', res.data.token);
-    localStorage.setItem('user', JSON.stringify(res.data.user));
-    localStorage.setItem('myId', res.data.user._id);
-    localStorage.setItem('myName', res.data.user.name);
-
-    navigate('/swipe');
-
-  } catch (err) {
-    setError(err.response?.data?.msg || 'Registration failed');
-  }
-};
+      const res = await axios.post(`${API_URL}/api/auth/register`, dataToSend);
+      login(res.data.user, res.data.token);
+      navigate('/complete-profile');
+    } catch (err) {
+      setError(getAuthErrorMessage(err, 'Registration failed'));
+    }
+  };
 
   return (
     <div className="auth-container">
       <div className="auth-box">
         <h1 className="logo">CUZZO'S 🔥</h1>
         <h2>Create Account</h2>
-        {error && <p className="error">{error}</p>}
+        {error && <p className="auth-error">{error}</p>}
 
         <form onSubmit={handleRegister}>
           <input name="name" placeholder="Name" onChange={handleChange} required />
@@ -67,6 +74,20 @@ function Register() {
            <option value="male">Men</option>
            <option value="female">Women</option>
            <option value="both">Both</option>
+          </select>
+
+          <select name="country" value={formData.country} onChange={handleChange} required>
+            <option value="">Select country</option>
+            {countryOptions.map((country) => (
+              <option key={country} value={country}>{country}</option>
+            ))}
+          </select>
+
+          <select name="state" value={formData.state} onChange={handleChange} required disabled={!formData.country}>
+            <option value="">Select state</option>
+            {getStateOptions(formData.country).map((stateName) => (
+              <option key={stateName} value={stateName}>{stateName}</option>
+            ))}
           </select>
 
           <button type="submit" className="btn-primary">Create Account</button>

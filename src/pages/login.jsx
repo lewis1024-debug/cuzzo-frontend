@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { getAuthErrorMessage } from '../utils/authError';
 import './Auth.css';
 
-const API_URL = "http://localhost:5000/api";
+const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
 function Login() {
   const [email, setEmail] = useState('');
@@ -16,17 +17,17 @@ function Login() {
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
+
     try {
-      const res = await axios.post(`${API_URL}/auth/login`, { email, password });
-      
-      localStorage.setItem('token', res.data.token);
-      localStorage.setItem('user', JSON.stringify(res.data.user));
+      const res = await axios.post(`${API_URL}/api/auth/login`, {
+        email: email.trim().toLowerCase(),
+        password
+      });
 
       login(res.data.user, res.data.token);
-
       navigate('/swipe');
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed');
+      setError(getAuthErrorMessage(err, 'Login failed'));
     }
   };
 
@@ -36,7 +37,7 @@ function Login() {
         <h2>CUZZO'S 💛</h2>
         <h3>Welcome Back!</h3>
 
-        {error && <p style={{color: 'red', marginBottom: '10px'}}>{error}</p>}
+        {error && <p className="auth-error">{error}</p>}
 
         <form onSubmit={handleLogin}>
           <input
