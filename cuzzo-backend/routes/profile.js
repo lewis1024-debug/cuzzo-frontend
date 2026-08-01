@@ -16,12 +16,11 @@ router.get('/me', authMiddleware, async (req, res) => {
   }
 });
 
-// 2. UPDATE name, bio, phone, email
+// 2. UPDATE profile details
 router.put('/update', authMiddleware, async (req, res) => {
   try {
-    const { name, bio, phone, email } = req.body;
+    const { name, bio, phone, email, country, state, aboutMe, lookingFor, gender, profilePic } = req.body;
 
-    // check if email is taken by someone else
     if (email) {
       const existingUser = await User.findOne({ email });
       if (existingUser && existingUser._id.toString() !== req.user.id) {
@@ -29,9 +28,22 @@ router.put('/update', authMiddleware, async (req, res) => {
       }
     }
 
+    const updatePayload = {
+      ...(name !== undefined ? { name } : {}),
+      ...(bio !== undefined ? { bio } : {}),
+      ...(phone !== undefined ? { phone } : {}),
+      ...(email !== undefined ? { email } : {}),
+      ...(country !== undefined ? { country, location: country } : {}),
+      ...(state !== undefined ? { state } : {}),
+      ...(aboutMe !== undefined ? { aboutMe } : {}),
+      ...(lookingFor !== undefined ? { lookingFor } : {}),
+      ...(gender !== undefined ? { gender } : {}),
+      ...(profilePic !== undefined ? { profilePic } : {})
+    };
+
     const updatedUser = await User.findByIdAndUpdate(
       req.user.id,
-      { name, bio, phone, email },
+      updatePayload,
       { new: true, runValidators: true }
     ).select('-password');
 

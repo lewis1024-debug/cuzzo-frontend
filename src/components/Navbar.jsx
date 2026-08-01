@@ -1,13 +1,47 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { FaFire, FaHeart, FaUser, FaSignOutAlt } from 'react-icons/fa';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import './Navbar.css';
 import { FaComments } from 'react-icons/fa'; // for Chats
+import { getUnreadMessagesCount, syncUnreadStateFromChats } from '../utils/chatState';
 
 function Navbar() {
   const navigate = useNavigate();
   const [clicked, setClicked] = useState(null);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const newMatchesCount = 0; // Later connect to API
+
+  useEffect(() => {
+    const syncUnreadCount = () => setUnreadChatCount(getUnreadMessagesCount());
+    syncUnreadCount();
+
+    const refreshChatsFromServer = async () => {
+      const token = localStorage.getItem('token');
+      if (!token) return;
+
+      try {
+        const res = await fetch('http://localhost:5000/api/chats', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          syncUnreadStateFromChats(data);
+          syncUnreadCount();
+        }
+      } catch {
+        // Ignore refresh errors and keep using local state.
+      }
+    };
+
+    refreshChatsFromServer();
+    const intervalId = window.setInterval(refreshChatsFromServer, 8000);
+    window.addEventListener('chat-state-updated', syncUnreadCount);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('chat-state-updated', syncUnreadCount);
+    };
+  }, []);
 
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -52,7 +86,10 @@ function Navbar() {
         onClick={() => handleClick('chats')}
         className={({ isActive }) => `nav-item ${isActive ? 'active' : ''} ${clicked === 'chats' ? 'tap' : ''}`}
       >
-        <FaComments className="nav-icon" />
+        <div className="nav-icon-wrapper">
+          <FaComments className="nav-icon" />
+          {unreadChatCount > 0 && <span className="badge">{unreadChatCount}</span>}
+        </div>
         <span className="nav-label">Chats</span>
       </NavLink>
 
@@ -68,12 +105,25 @@ function Navbar() {
 
       {/* LOGOUT */}
       <button
-        onClick={() => { handleClick('logout'); handleLogout(); }}
+        onClick={() => { handleClick('logout'); setShowLogoutConfirm(true); }}
         className={`nav-item logout ${clicked === 'logout' ? 'tap' : ''}`}
       >
         <FaSignOutAlt className="nav-icon" />
         <span className="nav-label">Logout</span>
       </button>
+
+      {showLogoutConfirm && (
+        <div className="logout-modal-backdrop" onClick={() => setShowLogoutConfirm(false)}>
+          <div className="logout-modal" onClick={(event) => event.stopPropagation()}>
+            <h3>Log out?</h3>
+            <p>Are you sure you want to leave this session?</p>
+            <div className="logout-actions">
+              <button className="logout-cancel" onClick={() => setShowLogoutConfirm(false)}>Cancel</button>
+              <button className="logout-confirm" onClick={() => { setShowLogoutConfirm(false); handleLogout(); }}>Yes, log out</button>
+            </div>
+          </div>
+        </div>
+      )}
     </nav>
   );
 }
