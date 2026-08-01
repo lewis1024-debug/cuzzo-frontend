@@ -70,12 +70,21 @@
 
 .logout-modal-backdrop {
   position: fixed;
+<<<<<<< HEAD
   inset: 10px;
   background: rgba(15, 23, 42, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 10px;
+=======
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 24px 20px 20px;
+>>>>>>> d69e94d6f954b30ec2353496d7d999cd8c0f5ada
   z-index: 100;
   margin: 0;
 }
@@ -87,8 +96,22 @@
   padding: 20px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
   text-align: center;
+<<<<<<< HEAD
   margin-top: -600px;
   transform: translateY(0);
+=======
+  margin-top: 24px;
+}
+
+.logout-modal {
+  width: min(100%, 320px);
+  background: white;
+  border-radius: 20px;
+  padding: 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+  text-align: center;
+  margin: auto;
+>>>>>>> d69e94d6f954b30ec2353496d7d999cd8c0f5ada
 }
 
 .logout-modal h3 {
