@@ -70,12 +70,12 @@
 
 .logout-modal-backdrop {
   position: fixed;
-  inset: 0;
+  inset: 10px;
   background: rgba(15, 23, 42, 0.55);
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  padding: 24px 20px 20px;
+  padding: 10px;
   z-index: 100;
   margin: 0;
 }
@@ -87,17 +87,8 @@
   padding: 20px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
   text-align: center;
-  margin-top: 24px;
-}
-
-.logout-modal {
-  width: min(100%, 320px);
-  background: white;
-  border-radius: 20px;
-  padding: 20px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
-  text-align: center;
-  margin: auto;
+  margin-top: -600px;
+  transform: translateY(0);
 }
 
 .logout-modal h3 {

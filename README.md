@@ -1,16 +1,246 @@
-# React + Vite
+# Cuzzo
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Cuzzo is a mobile-first social discovery app that helps people discover, connect, and chat with potential matches. The experience is built around a simple flow: create an account, complete a profile, browse people to swipe on, form matches, and start conversations in real time.
 
-Currently, two official plugins are available:
+## Overview
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+This project contains both the frontend and backend for Cuzzo:
 
-## React Compiler
+- Frontend: React + Vite + React Router
+- Backend: Node.js + Express + MongoDB + Socket.IO
+- Authentication: JWT-based login and registration
+- Media handling: profile photo upload and cropping
+- Real-time features: instant messaging, typing indicators, and unread chat notifications
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Main Features
 
-## Expanding the Oxlint configuration
+### 1. User authentication
+- Register a new account
+- Log in securely with email and password
+- Protected routes for authenticated users only
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+### 2. Profile setup and editing
+- Complete profile details after registration
+- Edit personal information such as name, bio, phone, about me, and preferences
+- Select country and state from dropdowns
+- Upload and crop a profile photo
+
+### 3. Swipe-based discovery
+- Browse other users in a Tinder-style card interface
+- Like or pass on profiles
+- Automatically detect mutual likes and create a match
+
+### 4. Matching system
+- View your matches from the Matches section
+- Start a conversation directly from a match
+- Keep track of ongoing conversations
+
+### 5. Real-time chat
+- Send and receive messages instantly
+- See typing indicators while the other person is composing a message
+- Receive unread message notifications and chat previews
+- Navigate between chats and the active conversation view
+
+### 6. Location-aware matching
+- Profiles are prioritized based on shared country and state
+- Users can discover people near them more easily
+
+### 7. Modern UI experience
+- Clean mobile-first layout
+- Bottom navigation bar
+- Logout confirmation modal
+- Responsive profile and chat screens
+
+## Tech Stack
+
+### Frontend
+- React 19
+- Vite
+- React Router DOM
+- Axios
+- Framer Motion
+- React Icons
+- Socket.IO client
+- React Toastify
+
+### Backend
+- Node.js
+- Express
+- MongoDB with Mongoose
+- JWT authentication
+- Socket.IO
+- Multer + Cloudinary support for uploads
+- bcryptjs for password hashing
+
+## Project Structure
+
+```text
+cuzzo-frontend/
+├── src/
+│   ├── components/
+│   ├── context/
+│   ├── pages/
+│   ├── utils/
+│   └── App.jsx
+├── public/
+├── package.json
+└── vite.config.js
+
+cuzzo-backend/
+├── middleware/
+├── models/
+├── routes/
+├── uploads/
+├── server.js
+└── package.json
+```
+
+## Getting Started
+
+### 1. Install dependencies
+
+From the frontend folder:
+
+```bash
+npm install
+```
+
+From the backend folder:
+
+```bash
+cd cuzzo-backend
+npm install
+```
+
+### 2. Configure environment variables
+
+Create a `.env` file inside the backend folder with values similar to:
+
+```env
+PORT=5000
+MONGO_URI=mongodb://127.0.0.1:27017/cuzzo
+JWT_SECRET=your_super_secret_key
+CLOUDINARY_CLOUD_NAME=your_cloud_name
+CLOUDINARY_API_KEY=your_api_key
+CLOUDINARY_API_SECRET=your_api_secret
+```
+
+If the frontend needs to point to a different backend URL, create a frontend `.env` file:
+
+```env
+VITE_API_URL=http://localhost:5000
+```
+
+### 3. Start the backend
+
+```bash
+cd cuzzo-backend
+npm run dev
+```
+
+### 4. Start the frontend
+
+In a separate terminal:
+
+```bash
+npm run dev
+```
+
+Then open the local Vite URL shown in the terminal.
+
+## Core User Flow
+
+1. Open the landing page
+2. Register or log in
+3. Complete the profile setup
+4. Browse profiles on the swipe page
+5. Like or pass on profiles
+6. If both users like each other, a match is created
+7. Open the match/chat flow and start sending messages
+
+## Key Screens
+
+### Landing page
+- Intro screen for first-time users
+- Entry point to login or register
+
+### Register page
+- Collects name, email, password, age, gender, preferences, and location
+- Supports country and state dropdown selection
+
+### Complete profile page
+- Helps users finish their account setup before swiping
+
+### Swipe page
+- Displays candidate profiles in a card stack
+- Lets users like or pass
+- Shows gender and preference information
+
+### Profile page
+- Displays current profile details
+- Allows editing personal information and preferences
+- Supports profile image upload and cropping
+
+### Matches page
+- Shows the current list of mutual matches
+
+### Chat page
+- Shows one-on-one conversation history
+- Supports real-time messaging and typing states
+
+## Backend Processes
+
+The backend handles:
+- User registration and login
+- JWT-based auth verification
+- Swipe actions and match creation
+- Match listing and chat initialization
+- Message storage and retrieval
+- Real-time chat with Socket.IO
+- Profile photo upload handling
+
+## API Highlights
+
+### Authentication
+- POST /api/auth/register
+- POST /api/auth/login
+
+### Users and discovery
+- GET /api/users
+- POST /api/swipe
+- POST /api/users/reset-swipes
+
+### Matches and chats
+- GET /api/matches
+- POST /api/chats/start
+- GET /api/chats
+- GET /api/messages/:userId
+
+### Profile management
+- GET /api/profile/me
+- PUT /api/profile/update
+- POST /api/profile/upload
+
+## Notes
+
+- The app is currently designed as a local development project and uses localhost endpoints by default.
+- Profile images are uploaded through the backend and can be stored locally or via Cloudinary depending on your configuration.
+- The swipe experience is intentionally simple and mobile-first for quick interaction.
+
+## Build
+
+To create a production build of the frontend:
+
+```bash
+npm run build
+```
+
+## Future Improvements
+
+Possible enhancements include:
+- email verification
+- push notifications
+- improved match recommendations
+- moderation tools
+- richer profile preferences and filters
+
