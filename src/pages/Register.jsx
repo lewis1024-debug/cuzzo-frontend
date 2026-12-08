@@ -197,6 +197,10 @@ function Register() {
         <p className="auth-switch">
           Already have an account? <Link to="/login">Login here</Link>
         </p>
+
+        <p className="auth-legal-links">
+          By creating an account, you agree to the <Link to="/terms">Terms of Service</Link> and acknowledge the <Link to="/privacy">Privacy Policy</Link>.
+        </p>
       </div>
     </div>
   );

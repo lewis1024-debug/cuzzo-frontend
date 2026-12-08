@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Download, Eye, FileText, Image, MapPin, Plus, X } from 'lucide-react';
+import { Download, Eye, FileText, Image, MapPin, Plus, Reply, X } from 'lucide-react';
 import './Chat.css';
 import { getProfileImage } from '../utils/avatar';
 import { incrementUnreadConversation, setConversationPreview, markConversationRead } from '../utils/chatState';
@@ -19,6 +19,8 @@ const formatImageSize = (size) => {
 function Chat() {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
+  const [replyTarget, setReplyTarget] = useState(null);
+  const [selectedMessageId, setSelectedMessageId] = useState(null);
   const [otherUser, setOtherUser] = useState({});
   const [socket, setSocket] = useState(null);
   const [isTyping, setIsTyping] = useState(false);
@@ -39,6 +41,7 @@ function Chat() {
   const typingTimerRef = useRef(null);
   const imageInputRef = useRef(null);
   const documentInputRef = useRef(null);
+  const swipeStartRef = useRef(null);
 
   const token = localStorage.getItem('token');
   const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
@@ -56,6 +59,22 @@ function Chat() {
       candidate.location?.longitude === existing.location?.longitude &&
       (candidate.createdAt || '') === (existing.createdAt || '')
     );
+  };
+  const getMessagePreview = (message) => (
+    message.text ||
+    (message.imageUrl ? '📷 Photo' : '') ||
+    (message.document ? `📄 ${message.document.name}` : '') ||
+    (message.location ? '📍 Location shared' : '')
+  );
+  const getReplyTarget = (message) => ({
+    messageId: message._id || '',
+    senderId: message.senderId || '',
+    senderName: message.senderId === myId ? (storedUser.name || 'You') : (otherUser.name || 'Chat'),
+    text: getMessagePreview(message)
+  });
+  const startReply = (message) => {
+    setReplyTarget(getReplyTarget(message));
+    setSelectedMessageId(null);
   };
   const decodedToken = token ? (() => {
     try {
@@ -277,7 +296,8 @@ function Chat() {
         receiverId: userId,
         text: newMessage.trim(),
         imageUrl,
-        imageSize: response.data.imageSize
+        imageSize: response.data.imageSize,
+        ...(replyTarget ? { replyTo: replyTarget } : {})
       };
 
       socket.emit('send-message', messageData);
@@ -290,6 +310,7 @@ function Chat() {
       });
       markConversationRead(userId);
       setNewMessage('');
+      setReplyTarget(null);
       setPresence('online');
     } catch (err) {
       setImageError(err.response?.data?.message || err.message || 'Image could not be sent.');
@@ -342,7 +363,8 @@ function Chat() {
         senderId: myId,
         receiverId: userId,
         text: '',
-        document
+        document,
+        ...(replyTarget ? { replyTo: replyTarget } : {})
       });
       setSendingDocument(false);
       setConversationPreview({
@@ -352,6 +374,7 @@ function Chat() {
         unreadCount: 0
       });
       markConversationRead(userId);
+      setReplyTarget(null);
     } catch (err) {
       setImageError(err.response?.data?.message || err.message || 'Document could not be sent.');
       setSendingDocument(false);
@@ -390,7 +413,8 @@ function Chat() {
             latitude: coords.latitude,
             longitude: coords.longitude,
             accuracy: coords.accuracy
-          }
+          },
+          ...(replyTarget ? { replyTo: replyTarget } : {})
         };
         socket.emit('send-message', messageData);
         setConversationPreview({
@@ -400,6 +424,7 @@ function Chat() {
           unreadCount: 0
         });
         markConversationRead(userId);
+        setReplyTarget(null);
         setSharingLocation(false);
       },
       (error) => {
@@ -477,7 +502,8 @@ function Chat() {
       receiver: userId,
       senderId: myId,
       receiverId: userId,
-      text: newMessage.trim()
+      text: newMessage.trim(),
+      ...(replyTarget ? { replyTo: replyTarget } : {})
     };
 
     socket.emit('send-message', messageData);
@@ -490,6 +516,7 @@ function Chat() {
     });
     markConversationRead(userId);
     setNewMessage('');
+    setReplyTarget(null);
     setIsTyping(false);
     setPresence('online');
   };
@@ -537,11 +564,40 @@ function Chat() {
             <span>Start the conversation with a friendly hello ✨</span>
           </div>
         ) : (
-          messages.map((msg, i) => (
+          messages.map((msg, i) => {
+            const messageId = msg._id || `${msg.senderId}-${msg.createdAt}-${i}`;
+            return (
             <div
-              key={msg._id || `${msg.senderId}-${msg.text}-${msg.imageUrl}-${i}`}
+              key={messageId}
               className={msg.senderId === myId ? 'message-bubble me' : 'message-bubble them'}
+              onClick={(event) => {
+                if (event.target.closest('button, a')) return;
+                setSelectedMessageId((selected) => selected === messageId ? null : messageId);
+              }}
+              onTouchStart={(event) => {
+                const touch = event.touches[0];
+                swipeStartRef.current = { messageId, x: touch.clientX, y: touch.clientY };
+              }}
+              onTouchEnd={(event) => {
+                const start = swipeStartRef.current;
+                const touch = event.changedTouches[0];
+                swipeStartRef.current = null;
+                if (
+                  start?.messageId === messageId &&
+                  Math.abs(touch.clientX - start.x) > 50 &&
+                  Math.abs(touch.clientX - start.x) > Math.abs(touch.clientY - start.y) * 1.2
+                ) {
+                  startReply(msg);
+                }
+              }}
+              onTouchCancel={() => { swipeStartRef.current = null; }}
             >
+              {msg.replyTo && (
+                <div className="message-reply-quote">
+                  <strong>{msg.replyTo.senderName || 'Message'}</strong>
+                  <span>{msg.replyTo.text || 'Attachment'}</span>
+                </div>
+              )}
               {msg.imageUrl && (
                 <>
                   <img className="chat-sent-image" src={msg.imageUrl} alt="Shared in chat" />
@@ -592,8 +648,23 @@ function Chat() {
               )}
               {msg.text && <p>{msg.text}</p>}
               <span className="time">{msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</span>
+              {selectedMessageId === messageId && (
+                <button
+                  type="button"
+                  className="message-reply-action"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    startReply(msg);
+                  }}
+                  aria-label="Reply to this message"
+                >
+                  <Reply size={14} aria-hidden="true" />
+                  Reply
+                </button>
+              )}
             </div>
-          ))
+            );
+          })
         )}
 
         {isTyping && (
@@ -610,6 +681,17 @@ function Chat() {
 
       {imageError && <p className="chat-action-error" role="alert">{imageError}</p>}
       <div className="chat-input-area">
+        {replyTarget && (
+          <div className="chat-reply-composer">
+            <div>
+              <strong>Replying to {replyTarget.senderName}</strong>
+              <span>{replyTarget.text || 'Attachment'}</span>
+            </div>
+            <button type="button" onClick={() => setReplyTarget(null)} aria-label="Cancel reply">
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         <div className="chat-attachment-control">
           <button
             type="button"

@@ -96,6 +96,12 @@ function Login() {
         <p className="auth-switch">
           Don't have an account? <Link to="/register">Sign up here</Link>
         </p>
+
+        <p className="auth-legal-links">
+          <Link to="/privacy">Privacy Policy</Link>
+          <span aria-hidden="true">·</span>
+          <Link to="/terms">Terms of Service</Link>
+        </p>
       </div>
     </div>
   );

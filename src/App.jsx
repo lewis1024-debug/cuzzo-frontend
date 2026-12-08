@@ -16,6 +16,7 @@ import Chats from './pages/Chats'
 import Chat from './pages/Chat'
 import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
+import LegalPage from './pages/LegalPage'
 // Layout wrapper for pages with navbar
 function AppLayout({ children }) {
   return (
@@ -35,6 +36,8 @@ function AppRoutes() {
         <Route path="/landing" element={<LandingPage />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/privacy" element={<LegalPage type="privacy" />} />
+        <Route path="/terms" element={<LegalPage type="terms" />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password/:token" element={<ResetPassword />} />
 

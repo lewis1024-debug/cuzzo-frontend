@@ -1,148 +1,267 @@
 import { useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Heart, HeartHandshake, MapPin, MessageCircle, Sparkles, UserRound } from 'lucide-react';
+import './LandingPage.css';
+
+const heroSlides = [
+  {
+    bg: 'linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%)',
+    title: 'Find Your Spark',
+    subtitle: 'With Cuzzo',
+    text: 'The dating app that actually feels real. Swipe, match, connect.',
+    image: 'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=1000&q=85'
+  },
+  {
+    bg: 'linear-gradient(135deg, #ec4899 0%, #be185d 100%)',
+    title: 'Real People.',
+    subtitle: 'Real Connection.',
+    text: 'Meet people who are open to finding something meaningful.',
+    image: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=1000&q=85'
+  },
+  {
+    bg: 'linear-gradient(135deg, #8b5cf6 0%, #5b21b6 100%)',
+    title: 'Smart Matching',
+    subtitle: 'Made For You',
+    text: 'Discover people based on your preferences and location.',
+    image: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1000&q=85'
+  },
+  {
+    bg: 'linear-gradient(135deg, #f97316 0%, #c2410c 100%)',
+    title: 'Chat Instantly',
+    subtitle: 'When You Match',
+    text: 'Keep the conversation going with messages, photos, and more.',
+    image: 'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?auto=format&fit=crop&w=1000&q=85'
+  }
+];
+
+const steps = [
+  {
+    icon: UserRound,
+    title: '1. Create Profile',
+    text: 'Upload photos, add your bio, and let your personality shine.'
+  },
+  {
+    icon: HeartHandshake,
+    title: '2. Swipe & Match',
+    text: "Swipe right on people you like. It's a match when the feeling is mutual."
+  },
+  {
+    icon: MessageCircle,
+    title: '3. Chat & Connect',
+    text: 'Start a real conversation and see where it takes you.'
+  }
+];
 
 export default function LandingPage() {
   const navigate = useNavigate();
   const [slide, setSlide] = useState(0);
 
-  const heroSlides = [
-    { bg: 'linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%)', title: 'Find Your Spark', subtitle: 'With Cuzzo 💘', text: 'The dating app that actually feels real. Swipe, Match, Connect.' },
-    { bg: 'linear-gradient(135deg, #ec4899 0%, #be185d 100%)', title: 'Real People.', subtitle: 'No Bots.', text: 'Verified profiles only. Meet people who are serious about connection.' },
-    { bg: 'linear-gradient(135deg, #8b5cf6 0%, #5b21b6 100%)', title: 'Smart Matching', subtitle: 'Made For You', text: 'We match based on vibe, interests, and location in Lagos and beyond.' },
-    { bg: 'linear-gradient(135deg, #f97316 0%, #c2410c 100%)', title: 'Chat Instantly', subtitle: 'When You Match', text: 'Send messages, voice notes, and pics. Keep the spark alive.' }
-  ];
-
   useEffect(() => {
-    const timer = setInterval(() => setSlide((prev) => (prev + 1) % 4), 6000); // 6 seconds
+    const timer = setInterval(() => {
+      setSlide((current) => (current + 1) % heroSlides.length);
+    }, 6000);
     return () => clearInterval(timer);
   }, []);
 
-  const goToSlide = (i) => setSlide(i);
-  const nextSlide = () => setSlide((prev) => (prev + 1) % 4);
-  const prevSlide = () => setSlide((prev) => (prev - 1 + 4) % 4);
+  const nextSlide = () => setSlide((current) => (current + 1) % heroSlides.length);
+  const previousSlide = () => setSlide((current) => (current - 1 + heroSlides.length) % heroSlides.length);
 
   return (
-    <div style={pageStyle}>
-      <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Poppins:wght@400;600;700&display=swap" rel="stylesheet" />
-      
-      {/* 1. NAVBAR */}
-      <nav style={navStyle}>
-        <h2 style={{fontFamily: "'Dancing Script', cursive", color: 'white', fontSize: '28px'}}>Cuzzo ❤️</h2>
-        <div>
-          <button style={navBtn} onClick={() => navigate('/login')}>Login</button>
-          <button style={navBtnPrimary} onClick={() => navigate('/register')}>Register</button>
+    <div className="landing-page">
+      <nav className="landing-nav" aria-label="Main navigation">
+        <h2 className="landing-brand">Cuzzo <span aria-hidden="true">♥</span></h2>
+        <div className="landing-nav-actions">
+          <button type="button" className="landing-nav-btn" onClick={() => navigate('/login')}>Login</button>
+          <button type="button" className="landing-nav-btn landing-nav-btn-primary" onClick={() => navigate('/register')}>Register</button>
         </div>
       </nav>
 
-      {/* 2. HERO SECTION - 4 SLIDES WITH SMOOTH FADE */}
-      <motion.section 
-        style={{...heroStyle, background: heroSlides[slide].bg}}
+      <motion.section
+        className="landing-hero"
+        style={{ background: heroSlides[slide].bg }}
         drag="x"
         dragConstraints={{ left: 0, right: 0 }}
-        onDragEnd={(e, {offset, velocity}) => {
+        onDragEnd={(event, { offset, velocity }) => {
           const swipe = Math.abs(offset.x) * velocity.x;
           if (swipe < -10000) nextSlide();
-          else if (swipe > 10000) prevSlide();
+          else if (swipe > 10000) previousSlide();
         }}
+        aria-label="Discover Cuzzo"
       >
         <AnimatePresence mode="wait">
-          <motion.div 
+          <motion.div
             key={slide}
-            initial={{ opacity: 0, y: 30 }}
+            className="landing-hero-copy"
+            initial={{ opacity: 0, y: 22 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -30 }}
-            transition={{ duration: 1.2, ease: "easeInOut" }} // SLOW FADE
-            style={heroContent}
+            exit={{ opacity: 0, y: -16 }}
+            transition={{ duration: 0.65, ease: 'easeInOut' }}
           >
-            <h1 style={heroH1}>{heroSlides[slide].title} <br/>{heroSlides[slide].subtitle}</h1>
-            <p style={heroP}>{heroSlides[slide].text}</p>
-            <button style={ctaBtn} onClick={() => navigate('/register')}>Start Dating Now</button>
-            <div style={dotsContainer}>
-              {heroSlides.map((_, i) => (
-                <div key={i} onClick={() => goToSlide(i)} style={{...dot, background: i === slide? 'white' : 'rgba(255,255,255,0.4)'}} />
+            <span className="landing-eyebrow"><Sparkles size={15} /> MEET YOUR KIND OF PEOPLE</span>
+            <h1>{heroSlides[slide].title}<br /><span>{heroSlides[slide].subtitle}</span></h1>
+            <p>{heroSlides[slide].text}</p>
+            <button type="button" className="landing-cta" onClick={() => navigate('/register')}>
+              Start Dating Now <span aria-hidden="true">→</span>
+            </button>
+            <div className="landing-dots" aria-label="Choose a featured message">
+              {heroSlides.map((item, index) => (
+                <button
+                  type="button"
+                  key={item.title}
+                  className={`landing-dot ${index === slide ? 'active' : ''}`}
+                  onClick={() => setSlide(index)}
+                  aria-label={`Show slide ${index + 1}: ${item.title}`}
+                  aria-current={index === slide ? 'true' : undefined}
+                />
               ))}
             </div>
           </motion.div>
         </AnimatePresence>
-        <div style={videoBox}>
-          <video autoPlay loop muted playsInline style={{width: '100%', borderRadius: '20px'}}>
-            <source src="https://cdn.pixabay.com/video/2020/05/13/39576-419757854.mp4" type="video/mp4" />
-          </video>
-        </div>
+
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`photo-${slide}`}
+            className="landing-hero-visual"
+            initial={{ opacity: 0, scale: 0.96, x: 16 }}
+            animate={{ opacity: 1, scale: 1, x: 0 }}
+            exit={{ opacity: 0, scale: 0.97, x: -12 }}
+            transition={{ duration: 0.55, ease: 'easeOut' }}
+            aria-hidden="true"
+          >
+            <div className="landing-photo-frame">
+              <img src={heroSlides[slide].image} alt="" />
+              <div className="landing-photo-shade" />
+              <div className="landing-photo-caption">
+                <span>YOUR NEXT CHAPTER</span>
+                <strong>It starts with a hello.</strong>
+              </div>
+            </div>
+            <div className="landing-match-card">
+              <div className="landing-avatar-stack">
+                <img src={heroSlides[slide].image} alt="" />
+                <img src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80" alt="" />
+              </div>
+              <div className="landing-match-copy">
+                <strong>A little chemistry</strong>
+                <span>Could start right here</span>
+              </div>
+              <Heart className="landing-match-heart" size={19} fill="currentColor" />
+            </div>
+            <div className="landing-location-pill"><MapPin size={14} /> Lagos & beyond</div>
+          </motion.div>
+        </AnimatePresence>
       </motion.section>
 
-      {/* 3. HOW IT WORKS */}
-      <section style={sectionStyle}>
-        <h2 style={sectionTitle}>How Cuzzo Works</h2>
-        <div style={grid3}>
-          <div style={card}><img src="https://cdn-icons-png.flaticon.com/512/747/747376.png" style={icon}/><h3>1. Create Profile</h3><p>Upload pics, add your bio, let your personality shine.</p></div>
-          <div style={card}><img src="https://cdn-icons-png.flaticon.com/512/1077/1077035.png" style={icon}/><h3>2. Swipe & Match</h3><p>Swipe right on people you like. Match when it's mutual.</p></div>
-          <div style={card}><img src="https://cdn-icons-png.flaticon.com/512/1946/1946433.png" style={icon}/><h3>3. Chat & Connect</h3><p>Start real conversations. No bots, just real people.</p></div>
+      <section className="landing-section landing-how">
+        <div className="landing-section-heading">
+          <span className="landing-section-kicker">SIMPLE BY DESIGN</span>
+          <h2>How Cuzzo Works</h2>
+          <p>Three easy steps to a more meaningful connection.</p>
+        </div>
+        <div className="landing-step-grid">
+          {steps.map(({ icon: Icon, title, text }) => (
+            <article className="landing-step-card" key={title}>
+              <div className="landing-step-icon"><Icon size={28} strokeWidth={1.8} /></div>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </article>
+          ))}
         </div>
       </section>
 
-      {/* 4. FEATURES / SERVICES */}
-      <section style={{...sectionStyle, background: '#f1f5f9'}}>
-        <h2 style={sectionTitle}>Why You'll Love Cuzzo</h2>
-        <div style={featureRow}>
-          <img src="https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=400" style={featureImg}/>
-          <div><h3>Smart Matching</h3><p>We match you based on interests, age, and location so you don't waste time.</p></div>
+      <section className="landing-section landing-features">
+        <div className="landing-section-heading">
+          <span className="landing-section-kicker">MADE FOR CONNECTION</span>
+          <h2>Why You'll Love Cuzzo</h2>
         </div>
-        <div style={{...featureRow, flexDirection: 'row-reverse'}}>
-          <img src="https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?w=400" style={featureImg}/>
-          <div><h3>Real-Time Chat</h3><p>Chat instantly when you match. Send pics, gifs, and voice notes.</p></div>
+        <div className="landing-feature-row">
+          <div className="landing-feature-image">
+            <img
+              src="https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=900&q=85"
+              alt="A smiling person representing a Cuzzo profile"
+              loading="lazy"
+            />
+            <span className="landing-image-label"><Sparkles size={14} /> A better kind of match</span>
+          </div>
+          <div className="landing-feature-copy">
+            <span className="landing-section-kicker">01 / DISCOVER</span>
+            <h3>Smart Matching</h3>
+            <p>Find people based on your preferences, age, and location, so every introduction feels a little more relevant.</p>
+          </div>
+        </div>
+        <div className="landing-feature-row reverse">
+          <div className="landing-feature-image">
+            <img
+              src="https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?auto=format&fit=crop&w=900&q=85"
+              alt="Two people sharing a warm moment"
+              loading="lazy"
+            />
+            <span className="landing-image-label"><MessageCircle size={14} /> Let the conversation flow</span>
+          </div>
+          <div className="landing-feature-copy">
+            <span className="landing-section-kicker">02 / CONNECT</span>
+            <h3>Real-Time Chat</h3>
+            <p>When you match, start a conversation and share photos, documents, or a location when you choose.</p>
+          </div>
         </div>
       </section>
 
-      {/* 5. TESTIMONIALS */}
-      <section style={sectionStyle}>
-        <h2 style={sectionTitle}>People Are Finding Love</h2>
-        <div style={grid3}>
-          <div style={card}><p>"Found my girlfriend on Cuzzo in 2 weeks! The vibes are different"</p><h4>- Tolu, Lagos</h4></div>
-          <div style={card}><p>"No fake profiles. Finally a dating app I can trust."</p><h4>- Ada, Abuja</h4></div>
-          <div style={card}><p>"The matching is so accurate. We had so much in common."</p><h4>- Chike, PH</h4></div>
+      <section className="landing-section landing-testimonials">
+        <div className="landing-section-heading">
+          <span className="landing-section-kicker">GOOD THINGS START HERE</span>
+          <h2>People Are Finding Love</h2>
+        </div>
+        <div className="landing-testimonial-grid">
+          <article className="landing-testimonial-card">
+            <div className="landing-quote-mark">“</div>
+            <p>"Found my girlfriend on Cuzzo in 2 weeks! The vibes are different"</p>
+            <h4>Tolu <span>· Lagos</span></h4>
+          </article>
+          <article className="landing-testimonial-card">
+            <div className="landing-quote-mark">“</div>
+            <p>"No fake profiles. Finally a dating app I can trust."</p>
+            <h4>Ada <span>· Abuja</span></h4>
+          </article>
+          <article className="landing-testimonial-card">
+            <div className="landing-quote-mark">“</div>
+            <p>"The matching is so accurate. We had so much in common."</p>
+            <h4>Chike <span>· Port Harcourt</span></h4>
+          </article>
         </div>
       </section>
 
-      {/* 6. ABOUT */}
-      <section style={{...sectionStyle, background: '#f1f5f9'}}>
-        <h2 style={sectionTitle}>About Cuzzo</h2>
-        <p style={{maxWidth: '700px', margin: '0 auto', fontSize: '18px', lineHeight: '1.8'}}>
-          Cuzzo was built for people tired of fake profiles and ghosting. We believe dating should be fun, 
-          safe, and real. Our mission is to help you find genuine connections in Lagos and beyond ❤️
+      <section className="landing-section landing-about">
+        <div className="landing-about-mark"><Heart size={25} fill="currentColor" /></div>
+        <span className="landing-section-kicker">A LITTLE ABOUT US</span>
+        <h2>Dating should feel fun, safe, and real.</h2>
+        <p>
+          Cuzzo was built for people tired of fake profiles and ghosting. Our mission is to help you find genuine connections in Lagos and beyond.
         </p>
+        <button type="button" className="landing-cta" onClick={() => navigate('/register')}>
+          Find your spark <span aria-hidden="true">→</span>
+        </button>
       </section>
 
-      {/* 7. CONTACT / FOOTER */}
-      <footer style={footerStyle}>
-        <h3>Cuzzo ❤️</h3>
-        <p>Contact: support@cuzzo.com</p>
-        <p>Follow us: Instagram | Twitter | TikTok</p>
-        <p style={{marginTop: '20px', fontSize: '12px'}}>© 2026 Cuzzo. Developed by Ceejay. All rights reserved.</p>
+      <footer className="landing-footer">
+        <div className="landing-footer-main">
+          <div>
+            <h3 className="landing-brand">Cuzzo <span aria-hidden="true">♥</span></h3>
+            <p>Real people. Genuine connections.</p>
+          </div>
+          <div className="landing-footer-links">
+            <button type="button" onClick={() => navigate('/login')}>Login</button>
+            <button type="button" onClick={() => navigate('/register')}>Register</button>
+            <button type="button" onClick={() => navigate('/privacy')}>Privacy</button>
+            <button type="button" onClick={() => navigate('/terms')}>Terms</button>
+          </div>
+        </div>
+        <div className="landing-footer-bottom">
+          <span>Contact: support@cuzzo.com</span>
+          <span>Follow us: Instagram | Twitter | TikTok</span>
+          <span>© 2026 Cuzzo. Developed by Ceejay. All rights reserved.</span>
+        </div>
       </footer>
     </div>
   );
 }
-
-// STYLES
-const pageStyle = {fontFamily: "'Poppins', sans-serif", scrollBehavior: 'smooth', overflowX: 'hidden'}
-const navStyle = {position: 'fixed', top: 0, width: '100%', display: 'flex', justifyContent: 'space-between', padding: '20px 50px', background: 'rgba(30,58,138,0.8)', backdropFilter: 'blur(10px)', zIndex: 100}
-const navBtn = {background: 'transparent', border: '1px solid white', color: 'white', padding: '10px 20px', borderRadius: '10px', marginLeft: '10px', cursor: 'pointer'}
-const navBtnPrimary = {...navBtn, background: 'white', color: '#1e3a8a', fontWeight: '700'}
-const heroStyle = {minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'space-around', padding: '100px 50px', flexWrap: 'wrap', position: 'relative', overflow: 'hidden', transition: 'background 1.5s ease'}
-const heroContent = {color: 'white', maxWidth: '500px', zIndex: 10, textAlign: 'center'}
-const heroH1 = {fontSize: '55px', fontWeight: '700', lineHeight: '1.2'}
-const heroP = {fontSize: '20px', margin: '20px 0'}
-const ctaBtn = {padding: '18px 35px', background: 'white', color: '#2563eb', border: 'none', borderRadius: '15px', fontSize: '18px', fontWeight: '700', cursor: 'pointer', marginBottom: '30px'}
-const videoBox = {width: '400px', borderRadius: '20px', boxShadow: '0 20px 50px rgba(0,0,0,0.4)', zIndex: 10}
-const dotsContainer = {display: 'flex', gap: '12px', justifyContent: 'center'}
-const dot = {width: '12px', height: '12px', borderRadius: '50%', cursor: 'pointer'}
-const sectionStyle = {padding: '100px 50px', textAlign: 'center'}
-const sectionTitle = {fontSize: '40px', color: '#1e3a8a', marginBottom: '50px'}
-const grid3 = {display: 'flex', gap: '30px', justifyContent: 'center', flexWrap: 'wrap'}
-const card = {background: 'white', padding: '30px', borderRadius: '20px', width: '300px', boxShadow: '0 10px 30px rgba(0,0,0,0.1)'}
-const icon = {width: '60px', marginBottom: '15px'}
-const featureRow = {display: 'flex', alignItems: 'center', gap: '50px', maxWidth: '1000px', margin: '50px auto', textAlign: 'left'}
-const featureImg = {width: '350px', borderRadius: '20px'}
-const footerStyle = {background: '#1e3a8a', color: 'white', padding: '50px', textAlign: 'center'}

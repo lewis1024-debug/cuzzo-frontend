@@ -27,6 +27,7 @@ const uploadsPath = path.join(__dirname, 'uploads');
 
 dotenv.config({ path: path.join(__dirname, '.env') });
 const app = express();
+const PUBLIC_PROFILE_FIELDS = 'name age location country state bio aboutMe gender lookingFor profilePic photos';
 const PORT = Number(process.env.PORT) || 5000;
 
 // 1. MIDDLEWARE
@@ -65,7 +66,7 @@ app.get('/api/users', verifyToken, async (req, res) => {
 
     const users = await User.find({
       _id: { $ne: myId, $nin: swipedIds }
-    }).select('-password');
+    }).select(PUBLIC_PROFILE_FIELDS);
     res.json(users);
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
@@ -75,7 +76,7 @@ app.get('/api/users', verifyToken, async (req, res) => {
 // GET SINGLE USER FOR CHAT HEADER
 app.get('/api/users/all/:id', verifyToken, async (req, res) => {
   try {
-    const user = await User.findById(req.params.id).select('-password');
+    const user = await User.findById(req.params.id).select('name profilePic');
     res.json(user);
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
@@ -108,7 +109,7 @@ app.post('/api/swipe', verifyToken, async (req, res) => {
         if (!match) {
           match = await Match.create({ users: [myId, likedUserId] });
         }
-        const matchedUser = await User.findById(likedUserId).select('-password');
+        const matchedUser = await User.findById(likedUserId).select(PUBLIC_PROFILE_FIELDS);
         return res.status(200).json({
           match: true,
           message: "It's a Match!",
@@ -128,7 +129,7 @@ app.post('/api/swipe', verifyToken, async (req, res) => {
 app.get('/api/matches', verifyToken, async (req, res) => {
   try {
     const myId = req.user.id;
-    const matches = await Match.find({ users: myId }).populate('users', '-password');
+    const matches = await Match.find({ users: myId }).populate('users', PUBLIC_PROFILE_FIELDS);
     const matchedUsers = matches.map(match =>
       match.users.find(user => user._id.toString()!== myId)
     );
@@ -193,7 +194,7 @@ app.post('/api/chats/upload-document', verifyToken, documentUpload.single('docum
 app.get('/api/chats', verifyToken, async (req, res) => {
   try {
     const chats = await Chat.find({ participants: req.user.id })
-   .populate('participants', '-password')
+   .populate('participants', 'name profilePic')
    .sort({ lastMessageTime: -1 });
 
     const formattedChats = chats.map(chat => {
@@ -311,6 +312,15 @@ io.on('connection', (socket) => {
             mimeType: typeof documentData.mimeType === 'string' ? documentData.mimeType.slice(0, 120) : ''
           }
         : null;
+      const replyData = data.replyTo;
+      const replyTo = replyData && typeof replyData === 'object'
+        ? {
+            messageId: typeof replyData.messageId === 'string' ? replyData.messageId.slice(0, 100) : '',
+            senderId: typeof replyData.senderId === 'string' ? replyData.senderId.slice(0, 100) : '',
+            senderName: typeof replyData.senderName === 'string' ? replyData.senderName.slice(0, 100) : '',
+            text: typeof replyData.text === 'string' ? replyData.text.slice(0, 500) : ''
+          }
+        : null;
       const room = data.room || [senderId, receiverId].filter(Boolean).sort().join('_') || 'global';
 
       if (!senderId || !receiverId || (!text && !imageUrl && !location && !document)) {
@@ -326,7 +336,8 @@ io.on('connection', (socket) => {
         imageUrl,
         imageSize,
         ...(location ? { location } : {}),
-        ...(document ? { document } : {})
+        ...(document ? { document } : {}),
+        ...(replyTo ? { replyTo } : {})
       };
 
       const message = await Message.create(payload);
@@ -338,7 +349,8 @@ io.on('connection', (socket) => {
         imageUrl,
         imageSize,
         ...(location ? { location } : {}),
-        ...(document ? { document } : {})
+        ...(document ? { document } : {}),
+        ...(replyTo ? { replyTo } : {})
       };
 
       await Chat.findOneAndUpdate(

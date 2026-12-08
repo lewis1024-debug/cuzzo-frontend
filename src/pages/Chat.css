@@ -109,12 +109,56 @@
 }
 
 .message-bubble {
+  position: relative;
   max-width: 78%;
   padding: 10px 12px;
   border-radius: 18px;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
   word-break: break-word;
   animation: bubble-in 0.2s ease;
+  cursor: pointer;
+}
+
+.message-reply-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+  padding: 6px 9px;
+  border-left: 3px solid rgba(255, 255, 255, 0.72);
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.22);
+  font-size: 11px;
+}
+
+.message-reply-quote strong,
+.message-reply-quote span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-reply-quote span {
+  opacity: 0.85;
+}
+
+.message-reply-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 5px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.3);
+  color: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.message-reply-action:hover {
+  background: rgba(15, 23, 42, 0.48);
 }
 
 @keyframes bubble-in {
@@ -400,6 +444,7 @@
 
 .chat-input-area {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 12px 14px 16px;
@@ -409,6 +454,60 @@
   bottom: 74px;
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
+}
+
+.chat-reply-composer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border-left: 3px solid #ff7a59;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.chat-reply-composer > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.chat-reply-composer strong,
+.chat-reply-composer span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-reply-composer strong {
+  font-size: 12px;
+}
+
+.chat-reply-composer span {
+  color: #cbd5e1;
+  font-size: 11px;
+}
+
+.chat-input-area .chat-reply-composer button {
+  display: flex;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.chat-input-area .chat-reply-composer button:hover {
+  transform: none;
+  box-shadow: none;
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .chat-input-area input {

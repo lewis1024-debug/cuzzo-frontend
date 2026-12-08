@@ -1,0 +1,248 @@
+.auth-container:has(.auth-box form input[name="name"]) {
+  box-sizing: border-box;
+  padding: 24px 16px;
+}
+
+.auth-box:has(form input[name="name"]) {
+  position: relative;
+  width: min(100%, 560px) !important;
+  max-width: 560px;
+  padding: 38px clamp(24px, 5vw, 46px);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 25px;
+  background: #fff !important;
+  box-shadow: 0 24px 70px rgba(100, 38, 20, 0.28);
+  color: #292b35 !important;
+  text-align: left;
+}
+
+.auth-box:has(form input[name="name"])::before {
+  position: absolute;
+  z-index: 0;
+  top: -72px;
+  right: -52px;
+  width: 170px;
+  height: 170px;
+  border: 1px solid rgba(232, 128, 83, 0.13);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 222, 203, 0.4), rgba(255, 255, 255, 0) 72%);
+  content: '';
+  pointer-events: none;
+}
+
+.auth-box:has(form input[name="name"]) > * {
+  position: relative;
+  z-index: 1;
+}
+
+.auth-box:has(form input[name="name"]) .logo {
+  margin: 0 0 13px;
+  color: #30313b;
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.auth-box:has(form input[name="name"]) h2 {
+  margin: 0 0 22px;
+  color: #292b35 !important;
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  text-align: left;
+}
+
+.auth-box:has(form input[name="name"]) form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.auth-box:has(form input[name="name"]) form > input,
+.auth-box:has(form input[name="name"]) form > select {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 13px;
+  margin: 0;
+  border: 1px solid #e6e8ee !important;
+  border-radius: 12px;
+  outline: none;
+  background: #fafbfc !important;
+  color: #292e3c !important;
+  font-family: inherit;
+  font-size: 12px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.auth-box:has(form input[name="name"]) form > input::placeholder {
+  color: #8c92a0;
+  opacity: 1;
+}
+
+.auth-box:has(form input[name="name"]) form > select {
+  padding-right: 28px;
+  cursor: pointer;
+}
+
+.auth-box:has(form input[name="name"]) form > select:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.auth-box:has(form input[name="name"]) form > input:focus,
+.auth-box:has(form input[name="name"]) form > select:focus,
+.auth-box:has(form input[name="name"]) .password-wrapper input:focus {
+  border-color: #e88759 !important;
+  background: #fff !important;
+  box-shadow: 0 0 0 3px rgba(232, 135, 89, 0.14);
+}
+
+.auth-box:has(form input[name="name"]) .password-wrapper,
+.auth-box:has(form input[name="name"]) .strength-wrapper,
+.auth-box:has(form input[name="name"]) form > button[type="submit"] {
+  grid-column: 1 / -1;
+}
+
+.auth-box:has(form input[name="name"]) .password-wrapper {
+  margin: 0;
+}
+
+.auth-box:has(form input[name="name"]) .password-wrapper input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 43px 0 13px;
+  margin: 0;
+  border: 1px solid #e6e8ee !important;
+  border-radius: 12px;
+  outline: none;
+  background: #fafbfc !important;
+  color: #292e3c !important;
+  font-family: inherit;
+  font-size: 12px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.auth-box:has(form input[name="name"]) .eye-btn {
+  right: 13px;
+  color: #858b99;
+}
+
+.auth-box:has(form input[name="name"]) .eye-btn:hover {
+  color: #df704e;
+}
+
+.auth-box:has(form input[name="name"]) .strength-wrapper {
+  margin: -2px 0 0;
+}
+
+.auth-box:has(form input[name="name"]) .strength-bar-bg {
+  height: 5px;
+  background: #eceef2;
+}
+
+.auth-box:has(form input[name="name"]) .strength-text {
+  margin: 6px 0;
+  color: #747b89;
+  font-size: 10px;
+}
+
+.auth-box:has(form input[name="name"]) .password-rules-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 10px;
+  margin-top: 7px;
+}
+
+.auth-box:has(form input[name="name"]) .password-rule {
+  gap: 5px;
+  color: #858b97;
+  font-size: 9px;
+}
+
+.auth-box:has(form input[name="name"]) .password-rule svg {
+  width: 12px;
+  height: 12px;
+}
+
+.auth-box:has(form input[name="name"]) .password-rule.met {
+  color: #338d64;
+}
+
+.auth-box:has(form input[name="name"]) form > .btn-primary {
+  min-height: 48px;
+  padding: 0 15px;
+  margin: 3px 0 0;
+  border: 0;
+  border-radius: 13px;
+  background: linear-gradient(120deg, #f18a4d, #e95f45) !important;
+  box-shadow: 0 9px 20px rgba(225, 103, 65, 0.2);
+  font-size: 13px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.auth-box:has(form input[name="name"]) form > .btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 24px rgba(225, 103, 65, 0.28);
+}
+
+.auth-box:has(form input[name="name"]) .auth-switch {
+  margin: 16px 0 0;
+  color: #747987 !important;
+  font-size: 11px;
+  text-align: center;
+}
+
+.auth-box:has(form input[name="name"]) .auth-switch a,
+.auth-box:has(form input[name="name"]) .auth-legal-links a {
+  color: #df6849 !important;
+}
+
+.auth-box:has(form input[name="name"]) .auth-legal-links {
+  margin-top: 10px;
+  color: #969aa4 !important;
+  font-size: 9px;
+}
+
+.auth-box:has(form input[name="name"]) .auth-error {
+  margin: 0 0 15px;
+  font-size: 12px;
+  text-align: left;
+}
+
+.auth-box:has(form input[name="name"]) :focus-visible {
+  outline-color: #e88759;
+  outline-offset: 3px;
+}
+
+@media (max-width: 520px) {
+  .auth-container:has(.auth-box form input[name="name"]) {
+    align-items: flex-start;
+    padding: 15px 11px;
+  }
+
+  .auth-box:has(form input[name="name"]) {
+    width: 100% !important;
+    padding: 27px 20px 24px;
+    border-radius: 21px;
+  }
+
+  .auth-box:has(form input[name="name"]) h2 {
+    margin-bottom: 18px;
+    font-size: 24px;
+  }
+
+  .auth-box:has(form input[name="name"]) form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-box:has(form input[name="name"]) input,
+  .auth-box:has(form input[name="name"]) select,
+  .auth-box:has(form input[name="name"]) .btn-primary {
+    transition: none;
+  }
+}

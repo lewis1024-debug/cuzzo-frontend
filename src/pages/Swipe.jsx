@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import './SwipePage.css';
-import { useNavigate } from 'react-router-dom'; // NOTE 1: for navigation
+import { useNavigate } from 'react-router-dom';
 import { rankProfilesByLocation } from '../utils/locationData';
+import { Heart, MapPin, RotateCcw, Sparkles, X } from 'lucide-react';
 
 function Swipe() {
   const [users, setUsers] = useState([]);
@@ -10,13 +11,11 @@ function Swipe() {
   const [error, setError] = useState("");
   const [match, setMatch] = useState(null);
   const [exitDir, setExitDir] = useState("");
-  const navigate = useNavigate(); // NOTE 2: navigation hook
+  const [isActing, setIsActing] = useState(false);
+  const navigate = useNavigate();
 
-  // CHANGE THIS TO YOUR LAPTOP IP WHEN TESTING ON PHONE
   const API_URL = "http://localhost:5000";
-  // Example: http://192.168.1.100:5000
 
-  // FETCH USERS ON LOAD
   useEffect(() => {
     const token = localStorage.getItem('token');
     if (!token) {
@@ -48,21 +47,28 @@ function Swipe() {
     }
   };
 
-  // HANDLE LIKE / PASS
   const handleAction = async (action) => {
-    if (users.length === 0) return;
+    if (users.length === 0 || isActing) return;
 
     const currentUser = users[0];
     if (!currentUser) return;
 
+    const swipeStartedAt = Date.now();
+    setIsActing(true);
+    setError("");
     setExitDir(action === 'like' ? 'card-exit-right' : 'card-exit-left');
 
     const token = localStorage.getItem('token');
     try {
-      const res = await axios.post(`${API_URL}/api/swipe`, // FIX 1: Changed route to /api/swipe
-        { likedUserId: currentUser._id, type: action }, // FIX 2: send type and likedUserId
+      const res = await axios.post(`${API_URL}/api/swipe`,
+        { likedUserId: currentUser._id, type: action },
         { headers: { Authorization: `Bearer ${token}` } }
       );
+
+      const animationRemaining = 380 - (Date.now() - swipeStartedAt);
+      if (animationRemaining > 0) {
+        await new Promise((resolve) => setTimeout(resolve, animationRemaining));
+      }
 
       if (res.data.match) {
         setMatch(res.data.matchedUser);
@@ -72,17 +78,17 @@ function Swipe() {
     } catch (err) {
       setError("Action failed");
       console.log(err);
+    } finally {
+      setExitDir("");
+      setIsActing(false);
     }
-    setExitDir("");
   };
 
-  // RELOAD PROFILES
   const handleReload = () => {
     const token = localStorage.getItem('token');
     fetchUsers(token);
   };
 
-  // RESET SWIPES
   const handleReset = async () => {
     const token = localStorage.getItem('token');
     try {
@@ -98,113 +104,157 @@ function Swipe() {
 
   const currentProfile = users[0] || {};
 
-  // LOADING STATE
   if (loading) return (
     <div className="swipe-container">
-      <h1 className="logo">CUZZO</h1>
-      <div className="loader"></div>
+      <header className="swipe-topbar">
+        <h1 className="logo">CUZZO<span>.</span></h1>
+      </header>
+      <div className="swipe-state-panel">
+        <div className="loader" />
+        <p>Finding your next connection…</p>
+      </div>
     </div>
   );
 
-  // ERROR STATE
   if (error) return (
     <div className="swipe-container">
-      <h1 className="logo">CUZZO</h1>
-      <h2>{error}</h2>
+      <header className="swipe-topbar">
+        <h1 className="logo">CUZZO<span>.</span></h1>
+      </header>
+      <div className="swipe-state-panel swipe-error-panel">
+        <div className="state-icon"><X size={25} /></div>
+        <h2>{error}</h2>
+        <p>Something got in the way. Give it another try.</p>
+        <button onClick={handleReload} className="reload-btn">Try again</button>
+      </div>
     </div>
   );
 
-  // NO MORE USERS
   if (users.length === 0) return (
     <div className="swipe-container">
-      <h1 className="logo">CUZZO</h1>
-      <div className="empty-state">
-        <h2>No more profiles 👌</h2>
-        <p>Check back later for new people in Lagos</p>
+      <header className="swipe-topbar">
+        <h1 className="logo">CUZZO<span>.</span></h1>
+      </header>
+      <div className="swipe-state-panel swipe-empty-panel">
+        <div className="state-icon"><Sparkles size={25} /></div>
+        <span className="swipe-eyebrow">YOU'RE ALL CAUGHT UP</span>
+        <h2>No more profiles for now</h2>
+        <p>Check back soon to discover someone new.</p>
         <button onClick={handleReload} className="reload-btn">
-          Reload Profiles
+          <RotateCcw size={17} /> Reload profiles
         </button>
-        <button
-          onClick={handleReset}
-          className="reload-btn"
-          style={{ marginTop: '10px', background: 'linear-gradient(45deg, #ff416c, #ff4b2b)' }}
-        >
-          🔄 Reset & Start Again
+        <button onClick={handleReset} className="reload-btn reload-btn-secondary">
+          Reset and start again
         </button>
       </div>
     </div>
   );
 
-  // MAIN SWIPE CARD
   return (
     <div className="swipe-container">
-      <h1 className="logo">CUZZO</h1>
+      <header className="swipe-topbar">
+        <h1 className="logo">CUZZO<span>.</span></h1>
+        <span className="swipe-count">{users.length} {users.length === 1 ? 'profile' : 'profiles'} left</span>
+      </header>
 
-      {/* CARD */}
-      {currentProfile._id && (
-        <div className={`card ${exitDir}`}>
-          <img
-            src={currentProfile.profilePic || currentProfile.photo || `https://i.pravatar.cc/400?u=${currentProfile._id}`}
-            alt={currentProfile.name}
-            className="card-img"
-          />
-          <div className="card-gradient"></div>
-          <div className="card-info">
-            <h2>{currentProfile.name}, {currentProfile.age || 24}</h2>
-            <p>{currentProfile.location || "Lagos, NG"}</p>
-            <p className="bio">{currentProfile.bio || "CEO energy. Building the future."}</p>
-            <div className="profile-badge-row">
-              <span className="profile-badge">
-                {currentProfile.gender ? currentProfile.gender.charAt(0).toUpperCase() + currentProfile.gender.slice(1) : 'Other'}
-              </span>
-              {currentProfile.lookingFor ? <span className="profile-badge secondary">Looking for {currentProfile.lookingFor}</span> : null}
-            </div>
-          </div>
+      <main className="swipe-main">
+        <div className="swipe-intro">
+          <span className="swipe-eyebrow"><Sparkles size={14} /> YOUR NEXT CONNECTION</span>
+          <h2>Meet someone<br />{' '}<span>worth knowing.</span></h2>
+          <p>Good conversations start with a little curiosity.</p>
         </div>
-      )}
 
-      {/* BUTTONS */}
-      <div className="buttons">
-        <button onClick={() => handleAction('pass')} className="btn btn-pass">
-          <span>X</span>
-        </button>
-        <button onClick={() => handleAction('like')} className="btn btn-like">
-          <span>❤️</span>
-        </button>
-      </div>
+        {currentProfile._id && (
+          <div className="swipe-card-stack">
+            {users[1] && (
+              <div className="card card-next" aria-hidden="true">
+                <img
+                  src={users[1].profilePic || users[1].photo || `https://i.pravatar.cc/400?u=${users[1]._id}`}
+                  alt=""
+                />
+              </div>
+            )}
+            <article key={currentProfile._id} className={`card card-current ${exitDir}`}>
+              <img
+                src={currentProfile.profilePic || currentProfile.photo || `https://i.pravatar.cc/400?u=${currentProfile._id}`}
+                alt={currentProfile.name}
+                className="card-img"
+              />
+              <div className="card-gradient" />
+              <div className="card-topline">
+                <span className="profile-suggestion"><Sparkles size={13} /> Picked for you</span>
+                <span className="profile-index">{String(users.length).padStart(2, '0')}</span>
+              </div>
+              <div className="card-info">
+                <div className="profile-name-row">
+                  <h2>{currentProfile.name}</h2>
+                  <span className="profile-age">{currentProfile.age || 24}</span>
+                </div>
+                <p className="profile-location"><MapPin size={15} /> {currentProfile.location || "Lagos, NG"}</p>
+                <p className="bio">{currentProfile.bio || "CEO energy. Building the future."}</p>
+                <div className="profile-badge-row">
+                  <span className="profile-badge">
+                    {currentProfile.gender ? currentProfile.gender.charAt(0).toUpperCase() + currentProfile.gender.slice(1) : 'Other'}
+                  </span>
+                  {currentProfile.lookingFor ? <span className="profile-badge secondary">Looking for {currentProfile.lookingFor}</span> : null}
+                </div>
+              </div>
+            </article>
+          </div>
+        )}
 
-      {/* MATCH MODAL */}
+        <div className="buttons" aria-label="Choose whether to pass or like">
+          <button
+            type="button"
+            onClick={() => handleAction('pass')}
+            className="swipe-action swipe-action-pass"
+            disabled={isActing}
+            aria-label="Pass on this profile"
+            title="Pass"
+          >
+            <X size={25} strokeWidth={2.5} />
+            <span>Pass</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleAction('like')}
+            className="swipe-action swipe-action-like"
+            disabled={isActing}
+            aria-label="Like this profile"
+            title="Like"
+          >
+            <Heart size={25} strokeWidth={2.5} />
+            <span>Like</span>
+          </button>
+        </div>
+      </main>
+
       {match && (
         <div className="match-modal">
           <div className="match-content">
+            <div className="match-sparkle"><Sparkles size={24} /></div>
             <div className="match-images">
               <img src={JSON.parse(localStorage.getItem('user') || '{}').profilePic || `https://i.pravatar.cc/150?u=you`} alt="You" />
               <img src={match.profilePic || match.photo || `https://i.pravatar.cc/150?u=${match._id}`} alt={match.name} />
             </div>
-            <h1>IT'S A MATCH! 🔥</h1>
+            <span className="swipe-eyebrow">IT'S MUTUAL</span>
+            <h1>It's a match!</h1>
             <h2>You and {match.name} liked each other</h2>
             <div className="match-buttons">
-              <button onClick={() => setMatch(null)} className="btn-secondary">
-                Keep Swiping
-              </button>
-              
-              {/* THIS IS THE UPDATED BUTTON */}
-              <button 
+              <button onClick={() => setMatch(null)} className="btn-secondary">Keep swiping</button>
+              <button
                 onClick={async () => {
-                  // 1. Create chat history first
                   const token = localStorage.getItem('token');
-                  await axios.post(`${API_URL}/api/chats/start`, 
+                  await axios.post(`${API_URL}/api/chats/start`,
                     { otherUserId: match._id },
                     { headers: { Authorization: `Bearer ${token}` } }
                   );
-                  
-                  // 2. Close modal and go to chat
                   setMatch(null);
-                  navigate(`/chat/${match._id}`); // GO TO CHAT PAGE
+                  navigate(`/chat/${match._id}`);
                 }}
                 className="btn-primary"
               >
-                Send Message
+                Send a message
               </button>
             </div>
           </div>

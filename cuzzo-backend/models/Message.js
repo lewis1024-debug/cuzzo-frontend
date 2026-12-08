@@ -13,6 +13,13 @@ const documentSchema = new mongoose.Schema({
   mimeType: { type: String, default: '' }
 }, { _id: false });
 
+const replyToSchema = new mongoose.Schema({
+  messageId: { type: String, default: '' },
+  senderId: { type: String, default: '' },
+  senderName: { type: String, default: '' },
+  text: { type: String, default: '' }
+}, { _id: false });
+
 const messageSchema = new mongoose.Schema({
   room: { type: String, required: true },
   sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -22,6 +29,7 @@ const messageSchema = new mongoose.Schema({
   imageSize: { type: Number, default: 0 },
   location: { type: locationSchema, default: undefined },
   document: { type: documentSchema, default: undefined },
+  replyTo: { type: replyToSchema, default: undefined },
 }, { timestamps: true });
 
 export default mongoose.model('Message', messageSchema);
