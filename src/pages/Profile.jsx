@@ -4,7 +4,7 @@ import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { countryOptions, getStateOptions } from '../utils/locationData';
 
-const API_URL = 'http://localhost:5000/api'; // change to your backend URL
+const API_URL = `${(import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '')}/api`;
 
 export default function Profile() {
   const [user, setUser] = useState(null);
@@ -168,8 +168,7 @@ export default function Profile() {
     try {
       const res = await axios.post(`${API_URL}/profile/upload`, formDataUpload, {
         headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'multipart/form-data'
+          Authorization: `Bearer ${token}`
         }
       });
 
@@ -184,7 +183,10 @@ export default function Profile() {
       if (fileInputRef.current) fileInputRef.current.value = '';
       alert('Profile photo updated!');
     } catch (err) {
-      setError('Upload failed. Please try again.');
+      setError(err.response?.data?.message
+        || (err.response
+          ? `Upload failed (${err.response.status}). Please try again.`
+          : 'Could not reach the upload server. Check your connection and try again.'));
       console.error('Upload error:', err.response?.data || err);
     } finally {
       setUploading(false);
@@ -300,6 +302,9 @@ export default function Profile() {
         )}
 
         <div style={btnGroup}>
+          <button style={btnPrimary} onClick={() => navigate('/complete-profile')}>
+            Complete Your Profile
+          </button>
           <button style={btnPrimary} onClick={() => navigate('/swipe')}>
             Start Swiping
           </button>

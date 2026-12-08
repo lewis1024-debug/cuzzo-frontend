@@ -1,10 +1,20 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { Download, Eye, FileText, Image, MapPin, Plus, X } from 'lucide-react';
 import './Chat.css';
 import { getProfileImage } from '../utils/avatar';
 import { incrementUnreadConversation, setConversationPreview, markConversationRead } from '../utils/chatState';
 import { connectSocket, disconnectSocket, getSocket } from '../utils/socketClient';
+
+const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+
+const formatImageSize = (size) => {
+  if (!Number.isFinite(size) || size <= 0) return 'Size unavailable';
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+};
 
 function Chat() {
   const [messages, setMessages] = useState([]);
@@ -13,12 +23,23 @@ function Chat() {
   const [socket, setSocket] = useState(null);
   const [isTyping, setIsTyping] = useState(false);
   const [presence, setPresence] = useState('online');
+  const [imageError, setImageError] = useState('');
+  const [sendingImage, setSendingImage] = useState(false);
+  const [sendingDocument, setSendingDocument] = useState(false);
+  const [sharingLocation, setSharingLocation] = useState(false);
+  const [showAttachmentMenu, setShowAttachmentMenu] = useState(false);
+  const [previewDocument, setPreviewDocument] = useState(null);
+  const [documentPreviewUrl, setDocumentPreviewUrl] = useState('');
+  const [documentPreviewText, setDocumentPreviewText] = useState('');
+  const [documentPreviewLoading, setDocumentPreviewLoading] = useState(false);
+  const [documentPreviewError, setDocumentPreviewError] = useState('');
   const { userId } = useParams();
   const navigate = useNavigate();
   const messagesEndRef = useRef(null);
   const typingTimerRef = useRef(null);
+  const imageInputRef = useRef(null);
+  const documentInputRef = useRef(null);
 
-  const API_URL = 'http://localhost:5000';
   const token = localStorage.getItem('token');
   const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
 
@@ -29,6 +50,10 @@ function Chat() {
       candidate.senderId === existing.senderId &&
       candidate.receiverId === existing.receiverId &&
       candidate.text === existing.text &&
+      candidate.imageUrl === existing.imageUrl &&
+      candidate.document?.url === existing.document?.url &&
+      candidate.location?.latitude === existing.location?.latitude &&
+      candidate.location?.longitude === existing.location?.longitude &&
       (candidate.createdAt || '') === (existing.createdAt || '')
     );
   };
@@ -39,9 +64,23 @@ function Chat() {
       return {};
     }
   })() : {};
-  const myId = storedUser?._id || decodedToken.id || null;
+  const myId = storedUser?._id || storedUser?.id || decodedToken.user?.id || decodedToken.id || null;
   const roomId = [myId, userId].filter(Boolean).sort().join('_');
   const storageKey = `cuzzo-chat-${userId}`;
+
+  useEffect(() => {
+    if (!documentPreviewUrl) return undefined;
+    return () => URL.revokeObjectURL(documentPreviewUrl);
+  }, [documentPreviewUrl]);
+
+  useEffect(() => {
+    if (!previewDocument) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setPreviewDocument(null);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [previewDocument]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -88,7 +127,11 @@ function Chat() {
           ...msg,
           senderId: msg.senderId || msg.sender || null,
           receiverId: msg.receiverId || msg.receiver || null,
-          text: msg.text || msg.message || ''
+          text: msg.text || msg.message || '',
+          imageUrl: msg.imageUrl || '',
+          imageSize: msg.imageSize || 0,
+          location: msg.location || null,
+          document: msg.document || null
         }));
 
         setMessages(loadedMessages);
@@ -117,7 +160,11 @@ function Chat() {
         ...message,
         senderId: message.senderId || message.sender || null,
         receiverId: message.receiverId || message.receiver || null,
-        text: message.text || message.message || ''
+        text: message.text || message.message || '',
+        imageUrl: message.imageUrl || '',
+        imageSize: message.imageSize || 0,
+        location: message.location || null,
+        document: message.document || null
       };
 
       setMessages((prev) => {
@@ -132,13 +179,13 @@ function Chat() {
         if (!senderIsMe) {
           incrementUnreadConversation({
             conversationId,
-            lastMessageText: normalized.text,
+            lastMessageText: normalized.text || (normalized.imageUrl ? '📷 Photo' : normalized.document ? `📄 ${normalized.document.name}` : normalized.location ? '📍 Location shared' : ''),
             lastMessageTime: normalized.createdAt || new Date().toISOString()
           });
         } else {
           setConversationPreview({
             conversationId,
-            lastMessageText: normalized.text,
+            lastMessageText: normalized.text || (normalized.imageUrl ? '📷 Photo' : normalized.document ? `📄 ${normalized.document.name}` : normalized.location ? '📍 Location shared' : ''),
             lastMessageTime: normalized.createdAt || new Date().toISOString(),
             unreadCount: 0
           });
@@ -157,6 +204,13 @@ function Chat() {
         lastMessageTime: new Date().toISOString()
       });
     });
+
+    const handleMessageError = ({ message }) => {
+      setImageError(message || 'Message could not be sent.');
+      setSendingImage(false);
+      setSendingDocument(false);
+    };
+    newSocket.on('message-error', handleMessageError);
 
     newSocket.on('typing', ({ userId: typingUserId }) => {
       if (typingUserId !== myId) {
@@ -178,6 +232,7 @@ function Chat() {
       }
       newSocket.off('receive-message', handleIncomingMessage);
       newSocket.off('new-message-notification');
+      newSocket.off('message-error', handleMessageError);
       if (getSocket() === newSocket) {
         disconnectSocket();
       } else {
@@ -185,6 +240,233 @@ function Chat() {
       }
     };
   }, [userId, token, myId, roomId]);
+
+  const handleImageSelection = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    setShowAttachmentMenu(false);
+    if (!file) return;
+    if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+      setImageError('Choose an image no larger than 5 MB.');
+      return;
+    }
+    if (!socket?.connected || !myId || !userId) {
+      setImageError('Chat is still connecting. Please try again in a moment.');
+      return;
+    }
+
+    setImageError('');
+    setSendingImage(true);
+    try {
+      const uploadData = new FormData();
+      uploadData.append('image', file);
+      const response = await axios.post(`${API_URL}/api/chats/upload-image`, uploadData, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!socket.connected) {
+        throw new Error('Chat disconnected before the image could be sent. Please try again.');
+      }
+
+      const imageUrl = response.data?.imageUrl;
+      if (!imageUrl) throw new Error('The image upload did not return a URL.');
+      const messageData = {
+        room: roomId,
+        sender: myId,
+        receiver: userId,
+        senderId: myId,
+        receiverId: userId,
+        text: newMessage.trim(),
+        imageUrl,
+        imageSize: response.data.imageSize
+      };
+
+      socket.emit('send-message', messageData);
+      setSendingImage(false);
+      setConversationPreview({
+        conversationId: userId,
+        lastMessageText: messageData.text || '📷 Photo',
+        lastMessageTime: new Date().toISOString(),
+        unreadCount: 0
+      });
+      markConversationRead(userId);
+      setNewMessage('');
+      setPresence('online');
+    } catch (err) {
+      setImageError(err.response?.data?.message || err.message || 'Image could not be sent.');
+      setSendingImage(false);
+    }
+  };
+
+  const handleDocumentSelection = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    setShowAttachmentMenu(false);
+    if (!file) return;
+
+    const allowedExtensions = new Set([
+      'pdf', 'doc', 'docx', 'odt', 'rtf', 'txt', 'csv',
+      'xls', 'xlsx', 'ods', 'ppt', 'pptx', 'odp'
+    ]);
+    const extension = file.name.split('.').pop()?.toLowerCase();
+    if (!extension || !allowedExtensions.has(extension)) {
+      setImageError('Choose a supported PDF, Office, or text document.');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setImageError('Documents must be 15 MB or smaller.');
+      return;
+    }
+    if (!socket?.connected || !myId || !userId) {
+      setImageError('Chat is still connecting. Please try again in a moment.');
+      return;
+    }
+
+    setImageError('');
+    setSendingDocument(true);
+    try {
+      const uploadData = new FormData();
+      uploadData.append('document', file);
+      const response = await axios.post(`${API_URL}/api/chats/upload-document`, uploadData, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!socket.connected) {
+        throw new Error('Chat disconnected before the document could be sent. Please try again.');
+      }
+
+      const document = response.data;
+      if (!document?.url) throw new Error('The document upload did not return a URL.');
+      socket.emit('send-message', {
+        room: roomId,
+        sender: myId,
+        receiver: userId,
+        senderId: myId,
+        receiverId: userId,
+        text: '',
+        document
+      });
+      setSendingDocument(false);
+      setConversationPreview({
+        conversationId: userId,
+        lastMessageText: `📄 ${document.name}`,
+        lastMessageTime: new Date().toISOString(),
+        unreadCount: 0
+      });
+      markConversationRead(userId);
+    } catch (err) {
+      setImageError(err.response?.data?.message || err.message || 'Document could not be sent.');
+      setSendingDocument(false);
+    }
+  };
+
+  const handleShareLocation = () => {
+    setShowAttachmentMenu(false);
+    setImageError('');
+    if (!navigator.geolocation) {
+      setImageError('Location sharing is not available in this browser.');
+      return;
+    }
+    if (!socket?.connected || !myId || !userId) {
+      setImageError('Chat is still connecting. Please try again in a moment.');
+      return;
+    }
+
+    setSharingLocation(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        if (!socket.connected) {
+          setImageError('Chat disconnected before your location could be shared.');
+          setSharingLocation(false);
+          return;
+        }
+
+        const messageData = {
+          room: roomId,
+          sender: myId,
+          receiver: userId,
+          senderId: myId,
+          receiverId: userId,
+          text: '',
+          location: {
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            accuracy: coords.accuracy
+          }
+        };
+        socket.emit('send-message', messageData);
+        setConversationPreview({
+          conversationId: userId,
+          lastMessageText: '📍 Location shared',
+          lastMessageTime: new Date().toISOString(),
+          unreadCount: 0
+        });
+        markConversationRead(userId);
+        setSharingLocation(false);
+      },
+      (error) => {
+        setImageError(error.code === error.PERMISSION_DENIED
+          ? 'Location permission was denied.'
+          : 'Could not get your location. Please try again.');
+        setSharingLocation(false);
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+    );
+  };
+
+  const handleDownloadFile = async (fileUrl, fileName) => {
+    try {
+      const extension = fileUrl.match(/\.(jpe?g|png|webp)(?:$|\?)/i)?.[1] || 'jpg';
+      let downloadUrl = fileUrl;
+      if (fileUrl.includes('/image/upload/')) {
+        downloadUrl = fileUrl.replace('/image/upload/', '/image/upload/fl_attachment/');
+      } else if (fileUrl.includes('/raw/upload/')) {
+        downloadUrl = fileUrl.replace('/raw/upload/', '/raw/upload/fl_attachment/');
+      } else {
+        const response = await axios.get(fileUrl, { responseType: 'blob' });
+        downloadUrl = URL.createObjectURL(response.data);
+      }
+
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = fileName || `cuzzo-photo-${Date.now()}.${extension}`;
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      if (downloadUrl.startsWith('blob:')) {
+        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+      }
+    } catch (err) {
+      setImageError(err.message || 'Could not download this file.');
+    }
+  };
+
+  const handlePreviewDocument = async (document) => {
+    setPreviewDocument(document);
+    setDocumentPreviewUrl('');
+    setDocumentPreviewText('');
+    setDocumentPreviewError('');
+
+    const extension = document.name.split('.').pop()?.toLowerCase();
+    if (extension !== 'txt' && extension !== 'csv' && extension !== 'pdf') {
+      setDocumentPreviewLoading(false);
+      return;
+    }
+
+    setDocumentPreviewLoading(true);
+    try {
+      if (extension === 'pdf') {
+        const response = await axios.get(document.url, { responseType: 'blob' });
+        setDocumentPreviewUrl(URL.createObjectURL(response.data));
+      } else {
+        const response = await axios.get(document.url, { responseType: 'text' });
+        setDocumentPreviewText(String(response.data).slice(0, 100000));
+      }
+    } catch (err) {
+      setDocumentPreviewError(err.message || 'This document could not be previewed.');
+    } finally {
+      setDocumentPreviewLoading(false);
+    }
+  };
 
   const handleSend = () => {
     if (!newMessage.trim() || !socket || !myId || !userId) return;
@@ -257,10 +539,58 @@ function Chat() {
         ) : (
           messages.map((msg, i) => (
             <div
-              key={msg._id || `${msg.senderId}-${msg.text}-${i}`}
+              key={msg._id || `${msg.senderId}-${msg.text}-${msg.imageUrl}-${i}`}
               className={msg.senderId === myId ? 'message-bubble me' : 'message-bubble them'}
             >
-              <p>{msg.text}</p>
+              {msg.imageUrl && (
+                <>
+                  <img className="chat-sent-image" src={msg.imageUrl} alt="Shared in chat" />
+                  <div className="chat-image-actions">
+                    <span>{formatImageSize(msg.imageSize)}</span>
+                    <button type="button" onClick={() => handleDownloadFile(msg.imageUrl)}>
+                      <Download size={14} aria-hidden="true" />
+                      Download
+                    </button>
+                  </div>
+                </>
+              )}
+              {msg.document?.url && (
+                <div className="chat-document-card">
+                  <div className="chat-document-info">
+                    <FileText size={22} aria-hidden="true" />
+                    <div>
+                      <strong>{msg.document.name}</strong>
+                      <span>{formatImageSize(msg.document.size)}</span>
+                    </div>
+                  </div>
+                  <div className="chat-document-actions">
+                    <button type="button" onClick={() => handlePreviewDocument(msg.document)}>
+                      <Eye size={14} aria-hidden="true" />
+                      Preview
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadFile(msg.document.url, msg.document.name)}
+                    >
+                      <Download size={14} aria-hidden="true" />
+                      Download
+                    </button>
+                  </div>
+                </div>
+              )}
+              {Number.isFinite(msg.location?.latitude) && Number.isFinite(msg.location?.longitude) && (
+                <div className="chat-location-card">
+                  <p><MapPin size={16} aria-hidden="true" /> Location shared</p>
+                  <a
+                    href={`https://www.google.com/maps?q=${msg.location.latitude},${msg.location.longitude}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open map
+                  </a>
+                </div>
+              )}
+              {msg.text && <p>{msg.text}</p>}
               <span className="time">{msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</span>
             </div>
           ))
@@ -278,7 +608,51 @@ function Chat() {
         <div ref={messagesEndRef} />
       </div>
 
+      {imageError && <p className="chat-action-error" role="alert">{imageError}</p>}
       <div className="chat-input-area">
+        <div className="chat-attachment-control">
+          <button
+            type="button"
+            className="chat-add-image-btn"
+            onClick={() => setShowAttachmentMenu((show) => !show)}
+            disabled={sendingImage || sendingDocument || sharingLocation || !socket?.connected}
+            aria-label="Open attachment options"
+            aria-expanded={showAttachmentMenu}
+            title="Attachments"
+          >
+            <Plus size={22} />
+          </button>
+          {showAttachmentMenu && (
+            <div className="chat-attachment-menu">
+              <button type="button" onClick={() => imageInputRef.current?.click()}>
+                <Image size={17} aria-hidden="true" />
+                Send a picture
+              </button>
+              <button type="button" onClick={() => documentInputRef.current?.click()}>
+                <FileText size={17} aria-hidden="true" />
+                Send a document
+              </button>
+              <button type="button" onClick={handleShareLocation} disabled={sharingLocation}>
+                <MapPin size={17} aria-hidden="true" />
+                {sharingLocation ? 'Getting location…' : 'Share location'}
+              </button>
+            </div>
+          )}
+        </div>
+        <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleImageSelection}
+          hidden
+        />
+        <input
+          ref={documentInputRef}
+          type="file"
+          accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.csv,.xls,.xlsx,.ods,.ppt,.pptx,.odp"
+          onChange={handleDocumentSelection}
+          hidden
+        />
         <input
           value={newMessage}
           onChange={handleTyping}
@@ -286,8 +660,55 @@ function Chat() {
           onBlur={() => socket?.emit('stop-typing', { room: roomId, userId: myId })}
           placeholder="Write a message..."
         />
-        <button onClick={handleSend}>Send</button>
+        <button onClick={handleSend} disabled={sendingImage || sendingDocument}>
+          {sendingImage || sendingDocument ? 'Sending…' : 'Send'}
+        </button>
       </div>
+      {previewDocument && (
+        <div className="document-preview-backdrop" onClick={() => setPreviewDocument(null)}>
+          <section
+            className="document-preview-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Preview ${previewDocument.name}`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="document-preview-header">
+              <div>
+                <h2>{previewDocument.name}</h2>
+                <span>{formatImageSize(previewDocument.size)}</span>
+              </div>
+              <button type="button" onClick={() => setPreviewDocument(null)} aria-label="Close preview">
+                <X size={20} aria-hidden="true" />
+              </button>
+            </header>
+            {previewDocument.name.toLowerCase().endsWith('.pdf') ? (
+              documentPreviewLoading
+                ? <div className="document-preview-unavailable">Loading preview…</div>
+                : documentPreviewError
+                  ? <div className="document-preview-unavailable">{documentPreviewError}</div>
+                  : <iframe className="document-preview-pdf" title={`Preview of ${previewDocument.name}`} src={documentPreviewUrl} />
+            ) : previewDocument.name.toLowerCase().endsWith('.txt') || previewDocument.name.toLowerCase().endsWith('.csv') ? (
+              <div className="document-preview-content">
+                {documentPreviewLoading
+                  ? 'Loading preview…'
+                  : documentPreviewError || <pre>{documentPreviewText}</pre>}
+              </div>
+            ) : (
+              <div className="document-preview-unavailable">
+                Preview is not available in this browser for this document format. You can still download it.
+              </div>
+            )}
+            <footer className="document-preview-footer">
+              <button type="button" onClick={() => setPreviewDocument(null)}>Close</button>
+              <button type="button" onClick={() => handleDownloadFile(previewDocument.url, previewDocument.name)}>
+                <Download size={14} aria-hidden="true" />
+                Download
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

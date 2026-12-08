@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import { Eye, ImagePlus, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import './Auth.css';
 
@@ -13,6 +14,170 @@ const inputStyle = {
   fontFamily: 'Poppins, sans-serif',
   outline: 'none',
   boxSizing: 'border-box'
+};
+
+const photoUploadSection = {
+  marginBottom: '18px',
+  padding: '16px',
+  border: '2px dashed #cbd5e1',
+  borderRadius: '16px',
+  background: '#f8fafc',
+  textAlign: 'left'
+};
+
+const photoUploadTitle = {
+  display: 'block',
+  marginBottom: '4px',
+  color: '#334155',
+  fontWeight: 700
+};
+
+const photoUploadHint = {
+  color: '#64748b',
+  margin: '0 0 12px',
+  fontSize: '13px'
+};
+
+const photoSlots = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+  gap: '8px',
+  marginBottom: '12px'
+};
+
+const photoSlot = {
+  minWidth: 0,
+};
+
+const photoSlotImage = {
+  position: 'relative',
+  height: '90px',
+  overflow: 'hidden',
+  border: '1px solid #cbd5e1',
+  borderRadius: '12px',
+  background: '#e2e8f0'
+};
+
+const photoActionButton = {
+  position: 'absolute',
+  top: '5px',
+  right: '5px',
+  width: '30px',
+  height: '30px',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  border: 'none',
+  borderRadius: '50%',
+  background: 'rgba(255, 255, 255, 0.94)',
+  color: '#b91c1c',
+  cursor: 'pointer',
+  boxShadow: '0 1px 5px rgba(15, 23, 42, 0.25)'
+};
+
+const photoPreviewActionButton = {
+  ...photoActionButton,
+  right: '5px',
+  color: '#1d4ed8'
+};
+
+const photoDeleteActionButton = {
+  ...photoActionButton,
+  right: '41px'
+};
+
+const previewBackdrop = {
+  position: 'fixed',
+  inset: 0,
+  zIndex: 200,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: '20px',
+  background: 'rgba(15, 23, 42, 0.82)'
+};
+
+const previewDialog = {
+  position: 'relative',
+  maxWidth: 'min(90vw, 760px)',
+  maxHeight: '90vh'
+};
+
+const expandedPhoto = {
+  display: 'block',
+  maxWidth: '90vw',
+  maxHeight: '85vh',
+  objectFit: 'contain',
+  borderRadius: '12px'
+};
+
+const closePreviewButton = {
+  position: 'absolute',
+  top: '-14px',
+  right: '-14px',
+  width: '36px',
+  height: '36px',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  border: 'none',
+  borderRadius: '50%',
+  background: 'white',
+  color: '#0f172a',
+  cursor: 'pointer'
+};
+
+const profilePhotoButton = {
+  width: '100%',
+  marginTop: '6px',
+  padding: '7px 4px',
+  border: '1px solid #2563eb',
+  borderRadius: '8px',
+  background: 'white',
+  color: '#2563eb',
+  fontSize: '11px',
+  fontWeight: 700,
+  cursor: 'pointer'
+};
+
+const replacePhotoButton = {
+  ...profilePhotoButton,
+  marginTop: '6px',
+  padding: '7px 4px',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: '4px',
+  fontSize: '11px'
+};
+
+const selectedProfilePhotoButton = {
+  ...profilePhotoButton,
+  background: '#2563eb',
+  color: 'white'
+};
+
+const photoPreview = {
+  width: '100%',
+  height: '100%',
+  objectFit: 'cover'
+};
+
+const photoPlaceholder = {
+  height: '100%',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  color: '#64748b',
+  fontSize: '12px',
+  fontWeight: 600
+};
+
+const photoCount = {
+  color: '#64748b',
+  margin: 0,
+  textAlign: 'center',
+  fontSize: '12px'
 };
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
@@ -29,13 +194,32 @@ const emptyForm = {
 
 export default function CompleteProfile() {
   const [formData, setFormData] = useState(emptyForm);
-  const [selectedFile, setSelectedFile] = useState(null);
-  const [photoPreview, setPhotoPreview] = useState('');
+  const [photoItems, setPhotoItems] = useState([]);
+  const [profilePhotoIndex, setProfilePhotoIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [previewPhoto, setPreviewPhoto] = useState(null);
+  const replacePhotoInputRef = useRef(null);
+  const replacePhotoIndexRef = useRef(null);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!previewPhoto) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setPreviewPhoto(null);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [previewPhoto]);
+
+  useEffect(() => {
+    const objectUrls = photoItems
+      .map((photo) => photo?.preview)
+      .filter((preview) => preview?.startsWith('blob:'));
+    return () => objectUrls.forEach((url) => URL.revokeObjectURL(url));
+  }, [photoItems]);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -60,7 +244,10 @@ export default function CompleteProfile() {
           lookingFor: user.lookingFor || '',
           gender: user.gender || ''
         });
-        setPhotoPreview(user.profilePic || '');
+
+        const existingPhotos = [user.profilePic, ...(user.photos || [])].filter(Boolean);
+        const savedPhotos = existingPhotos.slice(0, 3).map((preview) => ({ preview, file: null }));
+        setPhotoItems([...savedPhotos, ...Array(3 - savedPhotos.length).fill(null)]);
       } catch (err) {
         console.error('Failed to load profile', err);
         setError('We could not load your profile. Please try again.');
@@ -76,36 +263,79 @@ export default function CompleteProfile() {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleFileChange = (e) => {
+  const handleReplacePhoto = (e) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    const index = replacePhotoIndexRef.current;
+    e.target.value = '';
+    replacePhotoIndexRef.current = null;
+    if (!file || index === null) return;
+    if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+      setError('Choose an image no larger than 5 MB.');
+      return;
+    }
 
-    setSelectedFile(file);
-    setPhotoPreview(URL.createObjectURL(file));
+    setError('');
+    if (!photoItems.some(Boolean)) setProfilePhotoIndex(index);
+    setPhotoItems((current) => {
+      const next = [...current];
+      next[index] = { preview: URL.createObjectURL(file), file };
+      return next;
+    });
   };
 
-  const uploadPhoto = async () => {
-    if (!selectedFile) {
-      return photoPreview || '';
-    }
+  const handleDeletePhoto = (index) => {
+    const nextPrimaryIndex = photoItems.findIndex((photo, itemIndex) => itemIndex !== index && photo);
+    setPhotoItems((current) => current.map((photo, itemIndex) => itemIndex === index ? null : photo));
+    setProfilePhotoIndex((current) => {
+      if (current === index) return nextPrimaryIndex === -1 ? 0 : nextPrimaryIndex;
+      return current;
+    });
+  };
+
+  const uploadPhotos = async () => {
+    const filesToUpload = photoItems
+      .map((photo, index) => photo ? { ...photo, index } : null)
+      .filter(Boolean)
+      .filter((photo) => photo.file);
+    if (filesToUpload.length === 0) return photoItems.map((photo) => photo?.preview || null);
 
     const token = localStorage.getItem('token');
     setUploading(true);
 
     try {
       const formDataUpload = new FormData();
-      formDataUpload.append('profilePic', selectedFile);
-
-      const res = await axios.post(`${API_URL}/api/profile/upload`, formDataUpload, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'multipart/form-data'
+      const primaryPhoto = photoItems[profilePhotoIndex];
+      if (primaryPhoto?.file) {
+        formDataUpload.append('profilePic', primaryPhoto.file);
+      }
+      const galleryIndexes = [];
+      filesToUpload.forEach(({ file, index }) => {
+        if (index !== profilePhotoIndex) {
+          formDataUpload.append('photos', file);
+          galleryIndexes.push(index);
         }
       });
 
-      return res.data?.profilePic || '';
+      const res = await axios.post(`${API_URL}/api/profile/upload`, formDataUpload, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+
+      const uploaded = res.data || {};
+      const uploadedGallery = uploaded.photos || [];
+      return photoItems.map((photo, index) => {
+        if (!photo) return null;
+        if (index === profilePhotoIndex && photo.file) return uploaded.profilePic;
+        if (!photo.file) return photo.preview;
+        return uploadedGallery[galleryIndexes.indexOf(index)];
+      }).filter(Boolean);
     } catch (err) {
-      throw new Error(err.response?.data?.message || 'Photo upload failed');
+      const message = err.response?.data?.message
+        || (err.response
+          ? `Photo upload failed (${err.response.status}).`
+          : 'Could not reach the upload server. Check your connection and try again.');
+      throw new Error(message);
     } finally {
       setUploading(false);
     }
@@ -115,8 +345,8 @@ export default function CompleteProfile() {
     e.preventDefault();
     setError('');
 
-    if (!photoPreview) {
-      setError('Please upload a profile picture before continuing.');
+    if (!photoItems.some(Boolean)) {
+      setError('Please upload at least one profile picture before continuing.');
       return;
     }
 
@@ -132,7 +362,7 @@ export default function CompleteProfile() {
     setSaving(true);
 
     try {
-      const uploadedProfilePic = await uploadPhoto();
+      const uploadedPhotos = await uploadPhotos();
       const payload = {
         ...formData,
         name: formData.name.trim(),
@@ -141,9 +371,10 @@ export default function CompleteProfile() {
         country: formData.country.trim(),
         aboutMe: formData.aboutMe.trim(),
         lookingFor: formData.lookingFor.trim().toLowerCase(),
-        gender: formData.gender ? formData.gender.trim().toLowerCase() : '',
-        ...(uploadedProfilePic ? { profilePic: uploadedProfilePic } : {})
+        gender: formData.gender ? formData.gender.trim().toLowerCase() : ''
       };
+      payload.profilePic = uploadedPhotos[profilePhotoIndex] || '';
+      payload.photos = uploadedPhotos.filter((_, index) => index !== profilePhotoIndex && uploadedPhotos[index]);
 
       const res = await axios.put(`${API_URL}/api/profile/update`, payload, {
         headers: { Authorization: `Bearer ${token}` }
@@ -181,14 +412,84 @@ export default function CompleteProfile() {
         {error && <p className="auth-error">{error}</p>}
 
         <form onSubmit={handleSubmit}>
-          <div style={{ marginBottom: '12px' }}>
-            <label style={{ display: 'block', marginBottom: '8px', fontWeight: 700, color: '#334155' }}>
-              Profile picture
-            </label>
-            {photoPreview ? (
-              <img src={photoPreview} alt="Preview" style={{ width: '100%', maxHeight: '220px', objectFit: 'cover', borderRadius: '16px', marginBottom: '8px' }} />
-            ) : null}
-            <input type="file" accept="image/*" onChange={handleFileChange} style={{ width: '100%', padding: '10px 0' }} />
+          <div style={photoUploadSection}>
+            <label style={photoUploadTitle}>Profile pictures</label>
+            <p style={photoUploadHint}>Add or replace each photo separately. Images must be 5 MB or smaller.</p>
+            <div style={photoSlots}>
+              {Array.from({ length: 3 }, (_, index) => {
+                const photo = photoItems[index] || null;
+                const preview = photo?.preview;
+                return (
+                  <div key={index} style={photoSlot}>
+                    <div style={photoSlotImage}>
+                      {preview ? (
+                        <img src={preview} alt={`Profile photo ${index + 1} preview`} style={photoPreview} />
+                      ) : (
+                        <span style={photoPlaceholder}>+ Photo {index + 1}</span>
+                      )}
+                      {preview && (
+                        <>
+                          <button
+                            type="button"
+                            style={photoDeleteActionButton}
+                            onClick={() => handleDeletePhoto(index)}
+                            disabled={uploading || saving}
+                            aria-label={`Delete photo ${index + 1}`}
+                            title="Delete photo"
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            style={photoPreviewActionButton}
+                            onClick={() => setPreviewPhoto(preview)}
+                            aria-label={`Preview photo ${index + 1}`}
+                            title="Preview photo"
+                          >
+                            <Eye size={16} aria-hidden="true" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    {preview && (
+                      <button
+                        type="button"
+                        style={profilePhotoIndex === index ? selectedProfilePhotoButton : profilePhotoButton}
+                        onClick={() => setProfilePhotoIndex(index)}
+                        disabled={uploading || saving}
+                        aria-pressed={profilePhotoIndex === index}
+                      >
+                        {profilePhotoIndex === index ? 'Profile picture' : 'Set as profile'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      style={replacePhotoButton}
+                      onClick={() => {
+                        replacePhotoIndexRef.current = index;
+                        replacePhotoInputRef.current?.click();
+                      }}
+                      disabled={uploading || saving}
+                    >
+                      <ImagePlus size={14} aria-hidden="true" />
+                      {preview ? 'Replace' : 'Add photo'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            <input
+              ref={replacePhotoInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleReplacePhoto}
+              style={{ display: 'none' }}
+            />
+            <p style={photoCount}>
+              {photoItems.filter(Boolean).length
+                ? `${photoItems.filter(Boolean).length} of 3 photos. Changes save when you continue.`
+                : 'No photos selected yet.'}
+            </p>
           </div>
 
           <input name="name" value={formData.name} onChange={handleChange} placeholder="Name" style={inputStyle} />
@@ -216,6 +517,27 @@ export default function CompleteProfile() {
           </button>
         </form>
       </div>
+      {previewPhoto && (
+        <div style={previewBackdrop} onClick={() => setPreviewPhoto(null)}>
+          <div
+            style={previewDialog}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Profile photo preview"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              style={closePreviewButton}
+              onClick={() => setPreviewPhoto(null)}
+              aria-label="Close photo preview"
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+            <img src={previewPhoto} alt="Full-size profile photo preview" style={expandedPhoto} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

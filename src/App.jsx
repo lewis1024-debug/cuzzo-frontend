@@ -14,7 +14,8 @@ import CompleteProfile from './pages/CompleteProfile'
 import Matches from './pages/Matches'
 import Chats from './pages/Chats'
 import Chat from './pages/Chat'
-
+import ForgotPassword from './pages/ForgotPassword'
+import ResetPassword from './pages/ResetPassword'
 // Layout wrapper for pages with navbar
 function AppLayout({ children }) {
   return (
@@ -34,7 +35,10 @@ function AppRoutes() {
         <Route path="/landing" element={<LandingPage />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password/:token" element={<ResetPassword />} />
 
+        {/* Redirect any unknown public routes to landing */}
         {/* ========== PROTECTED ROUTES - WITH NAVBAR ========== */}
         <Route path="/swipe" element={<ProtectedRoute><AppLayout><Swipe /></AppLayout></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><AppLayout><Profile /></AppLayout></ProtectedRoute>} />

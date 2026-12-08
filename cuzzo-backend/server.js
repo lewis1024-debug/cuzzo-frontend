@@ -1,3 +1,5 @@
+import dns from 'node:dns';
+dns.setServers(['8.8.8.8', '1.1.1.1']);
 import path from 'path';
 import { fileURLToPath } from 'url';
 import express from 'express';
@@ -15,6 +17,9 @@ import Chat from './models/Chat.js';
 import Message from './models/Message.js';
 import authRoutes from './routes/auth.js';
 import profileRoutes from './routes/profile.js';
+import uploadRoutes from './routes/upload.js';
+import upload from './middleware/upload.js';
+import documentUpload from './middleware/documentUpload.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,18 +34,15 @@ app.use(cors());
 app.use(express.json());
 app.use('/uploads', express.static(uploadsPath));
 
-app.use((err, req, res, next) => {
-  console.error('Unhandled express error:', err);
-  res.status(500).json({ message: 'Server error' });
-});
-
 // 2. AUTH MIDDLEWARE
 const verifyToken = (req, res, next) => {
   const token = req.headers.authorization?.split(" ")[1];
   if (!token) return res.status(401).json({ message: "No token" });
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
+    const user = decoded.user || decoded;
+    if (!user.id) return res.status(401).json({ message: "Invalid token" });
+    req.user = user;
     next();
   } catch {
     res.status(401).json({ message: "Invalid token" });
@@ -52,6 +54,7 @@ const verifyToken = (req, res, next) => {
 // AUTH
 app.use('/api/auth', authRoutes);
 app.use('/api/profile', profileRoutes);
+app.use('/api/upload', uploadRoutes);
 
 // GET ALL USERS TO SWIPE
 app.get('/api/users', verifyToken, async (req, res) => {
@@ -151,6 +154,41 @@ app.post('/api/chats/start', verifyToken, async (req, res) => {
   }
 });
 
+app.post('/api/chats/upload-image', verifyToken, upload.single('image'), (req, res) => {
+  if (!req.file) return res.status(400).json({ message: 'No image uploaded' });
+
+  const imageUrl = req.file.path && /^https?:\/\//i.test(req.file.path)
+    ? req.file.path
+    : req.file.secure_url || req.file.url || (
+      req.file.filename
+        ? `${process.env.PUBLIC_API_URL?.replace(/\/$/, '') || `${req.protocol}://${req.get('host')}`}/uploads/${encodeURIComponent(req.file.filename)}`
+        : ''
+    );
+
+  if (!imageUrl) return res.status(500).json({ message: 'Could not create an image URL' });
+  res.json({ imageUrl, imageSize: req.file.size });
+});
+
+app.post('/api/chats/upload-document', verifyToken, documentUpload.single('document'), (req, res) => {
+  if (!req.file) return res.status(400).json({ message: 'No document uploaded' });
+
+  const documentUrl = req.file.path && /^https?:\/\//i.test(req.file.path)
+    ? req.file.path
+    : req.file.secure_url || req.file.url || (
+      req.file.filename
+        ? `${process.env.PUBLIC_API_URL?.replace(/\/$/, '') || `${req.protocol}://${req.get('host')}`}/uploads/chat-documents/${encodeURIComponent(req.file.filename)}`
+        : ''
+    );
+
+  if (!documentUrl) return res.status(500).json({ message: 'Could not create a document URL' });
+  res.json({
+    url: documentUrl,
+    name: req.file.originalname,
+    size: req.file.size,
+    mimeType: req.file.mimetype || ''
+  });
+});
+
 // GET ALL CHATS FOR NAVBAR
 app.get('/api/chats', verifyToken, async (req, res) => {
   try {
@@ -201,9 +239,23 @@ app.get('/', (req, res) => {
   res.send('Cuzzo API is running 🔥');
 });
 
+app.use((err, req, res, next) => {
+  if (err?.name === 'MulterError') {
+    const isDocumentUpload = req.path.includes('upload-document');
+    const message = err.code === 'LIMIT_FILE_SIZE'
+      ? isDocumentUpload ? 'Documents must be 15 MB or smaller' : 'Each image must be 5 MB or smaller'
+      : err.code === 'LIMIT_UNEXPECTED_FILE'
+        ? isDocumentUpload ? 'Unsupported document format' : 'Only image files are accepted'
+        : 'Invalid upload';
+    return res.status(400).json({ message });
+  }
+
+  console.error('Unhandled express error:', err);
+  res.status(500).json({ message: err.message || 'Server error' });
+});
+
 // 4. SOCKET.IO SETUP
 const httpServer = createServer(app);
-httpServer.setMaxListeners(0);
 const io = new Server(httpServer, {
   cors: { origin: "*" }
 });
@@ -229,9 +281,39 @@ io.on('connection', (socket) => {
       const senderId = data.sender || data.senderId;
       const receiverId = data.receiver || data.receiverId;
       const text = data.text?.trim();
+      const imageUrl = data.imageUrl || '';
+      const imageSize = Number.isFinite(data.imageSize) && data.imageSize > 0 ? data.imageSize : 0;
+      const locationData = data.location;
+      const location = locationData &&
+        Number.isFinite(locationData.latitude) &&
+        locationData.latitude >= -90 && locationData.latitude <= 90 &&
+        Number.isFinite(locationData.longitude) &&
+        locationData.longitude >= -180 && locationData.longitude <= 180
+        ? {
+            latitude: locationData.latitude,
+            longitude: locationData.longitude,
+            ...(Number.isFinite(locationData.accuracy) && locationData.accuracy >= 0
+              ? { accuracy: locationData.accuracy }
+              : {})
+          }
+        : null;
+      const documentData = data.document;
+      const document = documentData &&
+        typeof documentData.url === 'string' &&
+        /^https?:\/\//i.test(documentData.url) &&
+        typeof documentData.name === 'string' &&
+        Number.isFinite(documentData.size) &&
+        documentData.size >= 0
+        ? {
+            url: documentData.url,
+            name: documentData.name.slice(0, 255),
+            size: documentData.size,
+            mimeType: typeof documentData.mimeType === 'string' ? documentData.mimeType.slice(0, 120) : ''
+          }
+        : null;
       const room = data.room || [senderId, receiverId].filter(Boolean).sort().join('_') || 'global';
 
-      if (!senderId || !receiverId || !text) {
+      if (!senderId || !receiverId || (!text && !imageUrl && !location && !document)) {
         socket.emit('message-error', { message: 'Missing message details' });
         return;
       }
@@ -240,7 +322,11 @@ io.on('connection', (socket) => {
         room,
         sender: senderId,
         receiver: receiverId,
-        text
+        text: text || '',
+        imageUrl,
+        imageSize,
+        ...(location ? { location } : {}),
+        ...(document ? { document } : {})
       };
 
       const message = await Message.create(payload);
@@ -248,12 +334,16 @@ io.on('connection', (socket) => {
         ...message.toObject(),
         senderId,
         receiverId,
-        text
+        text: text || '',
+        imageUrl,
+        imageSize,
+        ...(location ? { location } : {}),
+        ...(document ? { document } : {})
       };
 
       await Chat.findOneAndUpdate(
         { participants: { $all: [senderId, receiverId] } },
-        { lastMessage: text, lastMessageTime: new Date() },
+        { lastMessage: text || (imageUrl ? '📷 Photo' : document ? `📄 ${document.name}` : '📍 Location shared'), lastMessageTime: new Date() },
         { upsert: true, new: true, setDefaultsOnInsert: true }
       );
 
@@ -264,7 +354,7 @@ io.on('connection', (socket) => {
         io.to(connectedUsers.get(receiverId)).emit('new-message-notification', {
           conversationId: senderId,
           senderId,
-          text
+          text: text || (imageUrl ? '📷 Photo' : document ? `📄 ${document.name}` : '📍 Location shared')
         });
       }
     } catch (error) {

@@ -1,5 +1,7 @@
 import { io } from 'socket.io-client';
 
+const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+
 let socket = null;
 let activeUserId = null;
 
@@ -18,7 +20,7 @@ export const connectSocket = (userId) => {
     socket.disconnect();
   }
 
-  socket = io('http://localhost:5000', { transports: ['websocket'] });
+  socket = io(API_URL, { transports: ['websocket'] });
   activeUserId = userId;
   socket.on('connect', () => {
     socket.emit('register-user', userId);

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { Eye, EyeOff, Check, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getAuthErrorMessage } from '../utils/authError';
 import { countryOptions, getStateOptions } from '../utils/locationData';
@@ -13,34 +14,82 @@ function Register() {
     name: '', email: '', password: '', age: '', gender: '', lookingFor: '', country: '', state: ''
   });
   const [error, setError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [passwordRules, setPasswordRules] = useState({
+    length: false,
+    lower: false,
+    upper: false,
+    number: false,
+    special: false
+  });
   const { login } = useAuth();
   const navigate = useNavigate();
+
+  // MUST MATCH BACKEND REGEX: 1 upper, 1 lower, 1 number, 1 special, min 8
+  const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({
-      ...prev,
+     ...prev,
       [name]: value,
-      ...(name === 'country' ? { state: '' } : {})
+     ...(name === 'country'? { state: '' } : {}) // reset state when country changes
     }));
+
+    if (name === 'password') {
+      checkPasswordRules(value);
+    }
   };
+
+  // Check each rule separately for checklist
+  const checkPasswordRules = (password) => {
+    setPasswordRules({
+      length: password.length >= 8,
+      lower: /[a-z]/.test(password),
+      upper: /[A-Z]/.test(password),
+      number: /\d/.test(password),
+      special: /[@$!%*?&]/.test(password)
+    });
+  };
+
+  const passwordStrength = Object.values(passwordRules).filter(Boolean).length;
+
+  const getStrengthText = () => {
+    if (passwordStrength <= 2) return 'weak';
+    if (passwordStrength <= 4) return 'medium';
+    return 'strong';
+  };
+
+  const isPasswordStrong = passwordStrength === 5;
 
   const handleRegister = async (e) => {
     e.preventDefault();
     setError('');
 
-    try {
-      const dataToSend = {
-        ...formData,
-        email: formData.email.trim().toLowerCase(),
-        name: formData.name.trim(),
-        age: Number(formData.age),
-        gender: formData.gender ? formData.gender.toLowerCase() : '',
-        lookingFor: formData.lookingFor ? formData.lookingFor.toLowerCase() : '',
-        country: formData.country.trim(),
-        state: formData.state.trim()
-      };
+    // 1. FRONTEND VALIDATION - MUST MATCH auth.js
+    if (!passwordRegex.test(formData.password)) {
+      setError('Password must be at least 8 characters with 1 uppercase, 1 lowercase, 1 number, and 1 special character @$!%*?&');
+      return;
+    }
 
+    const parsedAge = Number(formData.age);
+    if (!formData.age || Number.isNaN(parsedAge) || parsedAge < 18) {
+      setError('You must be at least 18 years old to join CUZZO');
+      return;
+    }
+
+    const dataToSend = {
+     ...formData,
+      email: formData.email.trim().toLowerCase(),
+      name: formData.name.trim(),
+      age: parsedAge,
+      gender: formData.gender? formData.gender.toLowerCase() : '',
+      lookingFor: formData.lookingFor? formData.lookingFor.toLowerCase() : '',
+      country: formData.country.trim(),
+      state: formData.state.trim(),
+    };
+
+    try {
       const res = await axios.post(`${API_URL}/api/auth/register`, dataToSend);
       login(res.data.user, res.data.token);
       navigate('/complete-profile');
@@ -48,6 +97,13 @@ function Register() {
       setError(getAuthErrorMessage(err, 'Registration failed'));
     }
   };
+
+  const Rule = ({ met, text }) => (
+    <div className={`password-rule ${met? 'met' : ''}`}>
+      {met? <Check size={14} /> : <X size={14} />}
+      <span>{text}</span>
+    </div>
+  );
 
   return (
     <div className="auth-container">
@@ -57,23 +113,62 @@ function Register() {
         {error && <p className="auth-error">{error}</p>}
 
         <form onSubmit={handleRegister}>
-          <input name="name" placeholder="Name" onChange={handleChange} required />
-          <input name="email" type="email" placeholder="Email" onChange={handleChange} required />
-          <input name="password" type="password" placeholder="Password" onChange={handleChange} required />
-          <input name="age" type="number" placeholder="Age" onChange={handleChange} required />
-          
+          <input name="name" placeholder="Name" onChange={handleChange} value={formData.name} required />
+          <input name="email" type="email" placeholder="Email" onChange={handleChange} value={formData.email} required />
+
+          {/* PASSWORD WITH EYE ICON + STRENGTH */}
+          <div className="password-wrapper">
+            <input
+              name="password"
+              type={showPassword? "text" : "password"}
+              placeholder="Password"
+              onChange={handleChange}
+              value={formData.password}
+              required
+            />
+            <button type="button" onClick={() => setShowPassword(!showPassword)} className="eye-btn">
+              {showPassword? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
+
+          {/* LIVE STRENGTH BAR + CHECKLIST */}
+          {formData.password && (
+            <div className="strength-wrapper">
+              <div className="strength-bar-bg">
+                <div
+                  className={`strength-bar-fill strength-${getStrengthText()}`}
+                  style={{ width: `${(passwordStrength / 5) * 100}%` }}
+                ></div>
+              </div>
+              <p className={`strength-text strength-${getStrengthText()}`}>
+                Strength: {getStrengthText().charAt(0).toUpperCase() + getStrengthText().slice(1)}
+              </p>
+
+              {/* CHECKLIST */}
+              <div className="password-rules-list">
+                <Rule met={passwordRules.length} text="At least 8 characters" />
+                <Rule met={passwordRules.upper} text="1 Uppercase letter" />
+                <Rule met={passwordRules.lower} text="1 Lowercase letter" />
+                <Rule met={passwordRules.number} text="1 Number" />
+                <Rule met={passwordRules.special} text="1 Special character @$!%*?&" />
+              </div>
+            </div>
+          )}
+
+          <input name="age" type="number" placeholder="Age 18+" onChange={handleChange} value={formData.age} min="18" required />
+
           <select name="gender" value={formData.gender} onChange={handleChange} required>
-           <option value="">I am...</option>
-           <option value="male">Male</option>
-           <option value="female">Female</option>
-           <option value="both">Other</option>
+            <option value="">I am...</option>
+            <option value="male">Male</option>
+            <option value="female">Female</option>
+            <option value="other">Other</option>
           </select>
 
           <select name="lookingFor" value={formData.lookingFor} onChange={handleChange} required>
-           <option value="">Looking for...</option>
-           <option value="male">Men</option>
-           <option value="female">Women</option>
-           <option value="both">Both</option>
+            <option value="">Looking for...</option>
+            <option value="male">Men</option>
+            <option value="female">Women</option>
+            <option value="both">Both</option>
           </select>
 
           <select name="country" value={formData.country} onChange={handleChange} required>
@@ -90,7 +185,13 @@ function Register() {
             ))}
           </select>
 
-          <button type="submit" className="btn-primary">Create Account</button>
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={!isPasswordStrong}
+          >
+            {isPasswordStrong? 'Create Account' : 'Complete Password Requirements'}
+          </button>
         </form>
 
         <p className="auth-switch">

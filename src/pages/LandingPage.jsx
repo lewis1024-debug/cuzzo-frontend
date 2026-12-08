@@ -9,7 +9,7 @@ export default function LandingPage() {
   const heroSlides = [
     { bg: 'linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%)', title: 'Find Your Spark', subtitle: 'With Cuzzo 💘', text: 'The dating app that actually feels real. Swipe, Match, Connect.' },
     { bg: 'linear-gradient(135deg, #ec4899 0%, #be185d 100%)', title: 'Real People.', subtitle: 'No Bots.', text: 'Verified profiles only. Meet people who are serious about connection.' },
-    { bg: 'linear-gradient(135deg, #8b5cf6 0%, #5b21b6 100%)', title: 'Smart Matching', subtitle: 'Made For You', text: 'We match based on vibe, interests, and location in Lagos.' },
+    { bg: 'linear-gradient(135deg, #8b5cf6 0%, #5b21b6 100%)', title: 'Smart Matching', subtitle: 'Made For You', text: 'We match based on vibe, interests, and location in Lagos and beyond.' },
     { bg: 'linear-gradient(135deg, #f97316 0%, #c2410c 100%)', title: 'Chat Instantly', subtitle: 'When You Match', text: 'Send messages, voice notes, and pics. Keep the spark alive.' }
   ];
 

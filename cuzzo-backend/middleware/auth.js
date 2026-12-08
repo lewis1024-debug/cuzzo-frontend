@@ -1,5 +1,4 @@
 import jwt from 'jsonwebtoken';
-import User from '../models/User.js';
 
 export default function authMiddleware(req, res, next) {
   const token = req.header('Authorization')?.replace('Bearer ', '');
@@ -7,7 +6,10 @@ export default function authMiddleware(req, res, next) {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded; // { id: userId }
+    const user = decoded.user || decoded;
+    if (!user.id) return res.status(401).json({ message: 'Token is not valid' });
+
+    req.user = user;
     next();
   } catch (err) {
     res.status(401).json({ message: 'Token is not valid' });
