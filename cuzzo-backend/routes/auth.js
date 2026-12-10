@@ -51,14 +51,22 @@ const validatePassword = (req, res, next) => {
   next();
 };
 
-// Email transporter for forgot password
-const transporter = nodemailer.createTransport({
-  service: 'gmail', 
-  auth: {
-    user: process.env.EMAIL_USER, 
-    pass: process.env.EMAIL_PASS  
+let transporter;
+
+const getEmailTransporter = () => {
+  if (transporter) return transporter;
+
+  const { EMAIL_USER, EMAIL_PASS } = process.env;
+  if (!EMAIL_USER || !EMAIL_PASS) {
+    throw new Error('EMAIL_USER and EMAIL_PASS must be configured to send password reset emails');
   }
-});
+
+  transporter = nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user: EMAIL_USER, pass: EMAIL_PASS }
+  });
+  return transporter;
+};
 
 // @route   POST /api/auth/register
 // @desc    Register user
@@ -190,7 +198,7 @@ router.post('/forgot-password', forgotPasswordRateLimit, async (req, res) => {
       `
     };
 
-    await transporter.sendMail(mailOptions);
+    await getEmailTransporter().sendMail(mailOptions);
 
     res.status(200).json({ message: 'If an account exists with that email, a reset link has been sent' });
   } catch (err) {
