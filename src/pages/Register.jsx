@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { Eye, EyeOff, Check, X } from 'lucide-react';
 import { getAuthErrorMessage } from '../utils/authError';
@@ -9,6 +9,7 @@ import './Auth.css';
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
 function Register() {
+  const location = useLocation();
   const [formData, setFormData] = useState({
     name: '', email: '', password: '', age: '', gender: '', lookingFor: '', country: '', state: ''
   });
@@ -106,6 +107,9 @@ function Register() {
       <div className="auth-box">
         <h1 className="logo">CUZZO'S 🔥</h1>
         <h2>Create Account</h2>
+        {location.state?.accountDeleted && (
+          <p className="auth-success" role="status">Account deleted</p>
+        )}
         {success ? (
           <>
             <p className="auth-success" role="status">{success}</p>

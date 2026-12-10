@@ -18,6 +18,7 @@ import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
 import VerifyEmail from './pages/VerifyEmail'
 import LegalPage from './pages/LegalPage'
+import Settings from './pages/Settings'
 // Layout wrapper for pages with navbar
 function AppLayout({ children }) {
   return (
@@ -47,6 +48,7 @@ function AppRoutes() {
         {/* ========== PROTECTED ROUTES - WITH NAVBAR ========== */}
         <Route path="/swipe" element={<ProtectedRoute><AppLayout><Swipe /></AppLayout></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><AppLayout><Profile /></AppLayout></ProtectedRoute>} />
+        <Route path="/settings" element={<ProtectedRoute><AppLayout><Settings /></AppLayout></ProtectedRoute>} />
         <Route path="/complete-profile" element={<ProtectedRoute><AppLayout><CompleteProfile /></AppLayout></ProtectedRoute>} />
         <Route path="/matches" element={<ProtectedRoute><AppLayout><Matches /></AppLayout></ProtectedRoute>} />
         <Route path="/chats" element={<ProtectedRoute><AppLayout><Chats /></AppLayout></ProtectedRoute>} />

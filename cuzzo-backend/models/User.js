@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { DISCOVER_INTERESTS } from '../constants/discoverOptions.js';
 
 const userSchema = new mongoose.Schema({
   // AUTH FIELDS
@@ -43,6 +44,10 @@ const userSchema = new mongoose.Schema({
     type: [String],
     default: []
   },
+  interests: {
+    type: [{ type: String, enum: DISCOVER_INTERESTS }],
+    default: []
+  },
 
   // SWIPE SYSTEM FIELDS
   likes: [{
@@ -56,6 +61,10 @@ const userSchema = new mongoose.Schema({
   matches: [{
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
+  }],
+  blockedUsers: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
   }],
 
   // ONLINE STATUS FIELDS

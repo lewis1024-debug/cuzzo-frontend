@@ -55,6 +55,43 @@
   font-weight: 700;
 }
 
+.chat-header-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.delete-chat-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 7px 9px;
+  border: 1px solid rgba(248, 113, 113, 0.7);
+  border-radius: 999px;
+  background: transparent;
+  color: #fca5a5;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.delete-chat-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.chat-header .safety-actions {
+  flex-shrink: 0;
+  gap: 5px;
+}
+
+.chat-header .safety-action-button {
+  padding: 7px 8px;
+  font-size: 11px;
+}
+
 .chat-header-info .status {
   margin: 3px 0 0;
   font-size: 12px;
@@ -79,6 +116,30 @@
 .status-dot.typing {
   background: #fbbf24;
   animation: pulse 1s infinite ease-in-out;
+}
+
+@media (max-width: 380px) {
+  .chat-header {
+    gap: 8px;
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .chat-header .safety-actions {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .chat-header .safety-action-button {
+    padding: 4px 7px;
+    font-size: 10px;
+  }
+
+  .delete-chat-button {
+    gap: 3px;
+    padding: 5px 6px;
+    font-size: 10px;
+  }
 }
 
 @keyframes pulse {

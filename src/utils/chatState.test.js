@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   getConversationMeta,
   getUnreadMessagesCount,
+  clearConversation,
   incrementUnreadConversation,
   saveChatState,
   syncUnreadStateFromChats
@@ -61,4 +62,18 @@ test('server chat sync replaces stale counts with unread message totals', () => 
   assert.equal(getConversationMeta('receiver-conversation').lastMessageText, 'Latest received');
   assert.equal(getConversationMeta('sender-conversation').unreadCount, 0);
   assert.equal(getUnreadMessagesCount(), 3);
+});
+
+test('clears local state for a deleted conversation', () => {
+  saveChatState({
+    'deleted-conversation': { unreadCount: 2, lastMessageText: 'Old message' },
+    'other-conversation': { unreadCount: 1, lastMessageText: 'Keep this' }
+  });
+
+  clearConversation('deleted-conversation');
+
+  assert.equal(getConversationMeta('deleted-conversation').unreadCount, 0);
+  assert.equal(getConversationMeta('deleted-conversation').lastMessageText, '');
+  assert.equal(getConversationMeta('other-conversation').lastMessageText, 'Keep this');
+  assert.equal(getUnreadMessagesCount(), 1);
 });

@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Download, Eye, FileText, Image, MapPin, Plus, Reply, X } from 'lucide-react';
+import { Download, Eye, FileText, Image, MapPin, Plus, Reply, Trash2, X } from 'lucide-react';
 import './Chat.css';
 import { getProfileImage } from '../utils/avatar';
-import { incrementUnreadConversation, setConversationPreview, markConversationRead } from '../utils/chatState';
+import { clearConversation, incrementUnreadConversation, setConversationPreview, markConversationRead } from '../utils/chatState';
 import { parseChatText } from '../utils/parseChatText';
 import { connectSocket, disconnectSocket, getSocket } from '../utils/socketClient';
+import ProfileSafetyActions from '../components/ProfileSafetyActions';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
@@ -23,6 +24,8 @@ function Chat() {
   const [replyTarget, setReplyTarget] = useState(null);
   const [selectedMessageId, setSelectedMessageId] = useState(null);
   const [otherUser, setOtherUser] = useState({});
+  const [chatId, setChatId] = useState('');
+  const [deletingChat, setDeletingChat] = useState(false);
   const [socket, setSocket] = useState(null);
   const [isTyping, setIsTyping] = useState(false);
   const [presence, setPresence] = useState('online');
@@ -184,8 +187,21 @@ function Chat() {
       }
     };
 
+    const fetchChatId = async () => {
+      try {
+        const res = await axios.get(`${API_URL}/api/chats`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const currentChat = (res.data || []).find((chat) => chat._id === userId);
+        setChatId(currentChat?.chatId || '');
+      } catch (err) {
+        console.error('Failed to load chat details:', err);
+      }
+    };
+
     fetchMessages();
     fetchUser();
+    fetchChatId();
     newSocket.emit('join-room', { otherUserId: userId });
 
     const handleIncomingMessage = (message) => {
@@ -563,6 +579,23 @@ function Chat() {
     }, 1400);
   };
 
+  const handleDeleteChat = async () => {
+    if (!chatId || deletingChat) return;
+
+    setDeletingChat(true);
+    try {
+      await axios.delete(`${API_URL}/api/chats/${chatId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      localStorage.removeItem(storageKey);
+      clearConversation(userId);
+      navigate('/chats');
+    } catch (err) {
+      setImageError(err.response?.data?.message || 'Could not delete this chat.');
+      setDeletingChat(false);
+    }
+  };
+
   return (
     <div className="chat-page">
       <div className="chat-header">
@@ -581,6 +614,19 @@ function Chat() {
             {presence === 'typing' ? 'typing…' : 'Online now'}
           </p>
         </div>
+        <ProfileSafetyActions userId={userId} onBlocked={() => navigate('/chats')} />
+        {chatId && (
+          <button
+            type="button"
+            className="delete-chat-button"
+            onClick={handleDeleteChat}
+            disabled={deletingChat}
+            aria-label="Delete Chat"
+          >
+            <Trash2 size={15} aria-hidden="true" />
+            {deletingChat ? 'Deleting…' : 'Delete Chat'}
+          </button>
+        )}
       </div>
 
       <div className="chat-messages">

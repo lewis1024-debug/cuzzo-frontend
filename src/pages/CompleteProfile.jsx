@@ -3,6 +3,8 @@ import axios from 'axios';
 import { ArrowRight, Eye, Heart, ImagePlus, Moon, Sparkles, Sun, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import './CompleteProfile.css';
+import InterestPicker from '../components/InterestPicker';
+import { DISCOVER_LOCATIONS } from '../utils/discoverOptions';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
@@ -11,9 +13,11 @@ const emptyForm = {
   bio: '',
   phone: '',
   country: '',
+  location: '',
   aboutMe: '',
   lookingFor: '',
-  gender: ''
+  gender: '',
+  interests: []
 };
 
 export default function CompleteProfile() {
@@ -72,9 +76,11 @@ export default function CompleteProfile() {
           bio: user.bio || '',
           phone: user.phone || '',
           country: user.country || user.location || '',
+          location: DISCOVER_LOCATIONS.includes(user.location) ? user.location : '',
           aboutMe: user.aboutMe || '',
           lookingFor: user.lookingFor || '',
-          gender: user.gender || ''
+          gender: user.gender || '',
+          interests: Array.isArray(user.interests) ? user.interests : []
         });
 
         const existingPhotos = [user.profilePic, ...(user.photos || [])].filter(Boolean);
@@ -205,6 +211,7 @@ export default function CompleteProfile() {
         lookingFor: formData.lookingFor.trim().toLowerCase(),
         gender: formData.gender ? formData.gender.trim().toLowerCase() : ''
       };
+      if (!payload.location) delete payload.location;
       payload.profilePic = uploadedPhotos[profilePhotoIndex] || '';
       payload.photos = uploadedPhotos.filter((_, index) => index !== profilePhotoIndex && uploadedPhotos[index]);
 
@@ -364,6 +371,16 @@ export default function CompleteProfile() {
             </label>
 
             <label className="profile-field">
+              <span>Location</span>
+              <select name="location" value={formData.location} onChange={handleChange}>
+                <option value="">Choose a city</option>
+                {DISCOVER_LOCATIONS.filter((location) => location !== 'All').map((location) => (
+                  <option key={location} value={location}>{location}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="profile-field">
               <span>I am</span>
               <select name="gender" value={formData.gender} onChange={handleChange}>
                 <option value="">Choose an option</option>
@@ -386,6 +403,15 @@ export default function CompleteProfile() {
               <textarea name="aboutMe" value={formData.aboutMe} onChange={handleChange} placeholder="I’m happiest when..., I’m really into..." maxLength="260" required />
               <em>{formData.aboutMe.length}/260</em>
             </label>
+
+            <div className="profile-field profile-field-full">
+              <span>Interests</span>
+              <small>Select a few interests to help people find common ground with you.</small>
+              <InterestPicker
+                value={formData.interests}
+                onChange={(interests) => setFormData((current) => ({ ...current, interests }))}
+              />
+            </div>
 
             <label className="profile-field profile-field-full">
               <span>Who are you looking for?</span>

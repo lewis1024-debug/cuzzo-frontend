@@ -1,0 +1,34 @@
+.interest-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.interest-chip {
+  padding: 8px 12px;
+  border: 1px solid #d5d9e2;
+  border-radius: 999px;
+  background: #fff;
+  color: #475569;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.interest-chip.selected {
+  border-color: #ff657d;
+  background: #fff0f3;
+  color: #be123c;
+}
+
+.interest-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.interest-chip:focus-visible {
+  outline: 2px solid #ff657d;
+  outline-offset: 2px;
+}

@@ -1,5 +1,6 @@
 import dns from 'node:dns';
 dns.setServers(['8.8.8.8', '1.1.1.1']);
+import { unlink } from 'node:fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import express from 'express';
@@ -15,9 +16,12 @@ import Swipe from './models/Swipe.js';
 import Match from './models/Match.js';
 import Chat from './models/Chat.js';
 import Message from './models/Message.js';
+import Report from './models/Report.js';
+import { DISCOVER_INTERESTS, DISCOVER_LOCATIONS } from './constants/discoverOptions.js';
 import authRoutes from './routes/auth.js';
 import profileRoutes from './routes/profile.js';
 import uploadRoutes from './routes/upload.js';
+import moderationRoutes from './routes/moderation.js';
 import upload from './middleware/upload.js';
 import documentUpload from './middleware/documentUpload.js';
 
@@ -46,10 +50,35 @@ const hasConversationAccess = async (userId, otherUserId) => {
     return false;
   }
 
-  return Boolean(await Match.exists({ users: { $all: [userId, otherUserId] } }));
+  const [match, block] = await Promise.all([
+    Match.exists({ users: { $all: [userId, otherUserId] } }),
+    User.exists({
+      $or: [
+        { _id: userId, blockedUsers: otherUserId },
+        { _id: otherUserId, blockedUsers: userId }
+      ]
+    })
+  ]);
+  return Boolean(match) && !block;
 };
 
+const isChatDeletedForUser = async (userId, otherUserId) => Boolean(await Chat.exists({
+  participants: { $all: [userId, otherUserId] },
+  deletedFor: userId
+}));
+
 const getConversationRoomId = (userId, otherUserId) => [userId, otherUserId].sort().join('_');
+
+const getBlockedUserIds = async (userId) => {
+  const [user, blockers] = await Promise.all([
+    User.findById(userId).select('blockedUsers').lean(),
+    User.find({ blockedUsers: userId }).select('_id').lean()
+  ]);
+  return new Set([
+    ...(user?.blockedUsers || []).map((id) => id.toString()),
+    ...blockers.map((blocker) => blocker._id.toString())
+  ]);
+};
 
 // 1. MIDDLEWARE
 app.use(cors());
@@ -77,6 +106,67 @@ const verifyToken = (req, res, next) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/profile', profileRoutes);
 app.use('/api/upload', uploadRoutes);
+app.use('/api', moderationRoutes);
+
+app.delete('/api/users/me', verifyToken, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const user = await User.findById(userId).select('profilePic photos');
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const localPhotoPaths = new Set();
+    for (const photoUrl of [user.profilePic, ...user.photos]) {
+      if (typeof photoUrl !== 'string') continue;
+
+      let photoPath;
+      try {
+        photoPath = new URL(photoUrl, 'http://localhost').pathname;
+      } catch {
+        continue;
+      }
+      if (!photoPath.startsWith('/uploads/')) continue;
+
+      let filename;
+      try {
+        filename = decodeURIComponent(photoPath.slice('/uploads/'.length));
+      } catch {
+        continue;
+      }
+      if (!filename || path.basename(filename) !== filename) continue;
+
+      const filePath = path.resolve(uploadsPath, filename);
+      if (filePath.startsWith(`${uploadsPath}${path.sep}`)) {
+        localPhotoPaths.add(filePath);
+      }
+    }
+
+    for (const filePath of localPhotoPaths) {
+      try {
+        await unlink(filePath);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
+
+    await Promise.all([
+      Match.deleteMany({ users: userId }),
+      Chat.deleteMany({ participants: userId }),
+      Message.deleteMany({ $or: [{ sender: userId }, { receiver: userId }] }),
+      Swipe.deleteMany({ $or: [{ swiper: userId }, { swiped: userId }] }),
+      Report.deleteMany({ $or: [{ reporter: userId }, { reportedUser: userId }] }),
+      User.updateMany(
+        { _id: { $ne: userId } },
+        { $pull: { likes: userId, passes: userId, matches: userId, blockedUsers: userId } }
+      )
+    ]);
+
+    await User.deleteOne({ _id: userId });
+    res.status(200).json({ message: 'Account deleted' });
+  } catch (err) {
+    console.error('Failed to delete account:', err);
+    res.status(500).json({ message: 'Could not delete account' });
+  }
+});
 
 // GET ALL USERS TO SWIPE
 app.get('/api/users', verifyToken, async (req, res) => {
@@ -84,9 +174,10 @@ app.get('/api/users', verifyToken, async (req, res) => {
     const myId = req.user.id;
     const swiped = await Swipe.find({ swiper: myId }).select('swiped');
     const swipedIds = swiped.map(s => s.swiped);
+    const blockedIds = await getBlockedUserIds(myId);
 
     const users = await User.find({
-      _id: { $ne: myId, $nin: swipedIds }
+      _id: { $ne: myId, $nin: [...swipedIds, ...blockedIds] }
     }).select(PUBLIC_PROFILE_FIELDS);
     res.json(users);
   } catch (err) {
@@ -94,10 +185,87 @@ app.get('/api/users', verifyToken, async (req, res) => {
   }
 });
 
+app.get('/api/users/discover', verifyToken, async (req, res) => {
+  try {
+    const minAgeParam = req.query.minAge;
+    const maxAgeParam = req.query.maxAge;
+    const minAge = req.query.minAge === undefined ? 18 : Number(req.query.minAge);
+    const maxAge = req.query.maxAge === undefined ? 50 : Number(req.query.maxAge);
+    const location = req.query.location === undefined ? 'All' : req.query.location;
+    const rawInterests = req.query.interests;
+    const invalidInterestTypes = rawInterests !== undefined && (
+      (Array.isArray(rawInterests) && rawInterests.some((value) => typeof value !== 'string')) ||
+      (!Array.isArray(rawInterests) && typeof rawInterests !== 'string')
+    );
+    const selectedInterests = rawInterests === undefined
+      ? []
+      : (Array.isArray(rawInterests) ? rawInterests : [rawInterests])
+        .flatMap((value) => typeof value === 'string' ? value.split(',') : [])
+        .map((interest) => interest.trim())
+        .filter(Boolean);
+
+    if (
+      (minAgeParam !== undefined && typeof minAgeParam !== 'string') ||
+      (maxAgeParam !== undefined && typeof maxAgeParam !== 'string') ||
+      !Number.isInteger(minAge) ||
+      !Number.isInteger(maxAge) ||
+      minAge < 18 ||
+      maxAge > 50 ||
+      minAge > maxAge
+    ) {
+      return res.status(400).json({ message: 'Choose an age range between 18 and 50' });
+    }
+    if (typeof location !== 'string' || !DISCOVER_LOCATIONS.includes(location)) {
+      return res.status(400).json({ message: 'Choose a valid location' });
+    }
+    if (
+      invalidInterestTypes ||
+      selectedInterests.some((interest) => !DISCOVER_INTERESTS.includes(interest))
+    ) {
+      return res.status(400).json({ message: 'Choose valid interests' });
+    }
+
+    const myId = req.user.id;
+    const [currentUser, swipes, blockedIds] = await Promise.all([
+      User.findById(myId).select('likes passes').lean(),
+      Swipe.find({ swiper: myId }).select('swiped').lean(),
+      getBlockedUserIds(myId)
+    ]);
+    if (!currentUser) return res.status(404).json({ message: 'User not found' });
+
+    const excludedIds = new Set([
+      myId,
+      ...swipes.map((swipe) => swipe.swiped.toString()),
+      ...(currentUser.likes || []).map((userId) => userId.toString()),
+      ...(currentUser.passes || []).map((userId) => userId.toString()),
+      ...blockedIds
+    ]);
+    const query = {
+      _id: { $nin: [...excludedIds] },
+      age: { $gte: minAge, $lte: maxAge },
+      ...(location !== 'All' ? { location } : {}),
+      ...(selectedInterests.length ? { interests: { $in: selectedInterests } } : {})
+    };
+
+    const users = await User.find(query).select(`${PUBLIC_PROFILE_FIELDS} interests`);
+    res.json(users);
+  } catch (err) {
+    console.error('Failed to discover users:', err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // GET SINGLE USER FOR CHAT HEADER
 app.get('/api/users/all/:id', verifyToken, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid user' });
+    }
+    if ((await getBlockedUserIds(req.user.id)).has(req.params.id)) {
+      return res.status(404).json({ message: 'User not found' });
+    }
     const user = await User.findById(req.params.id).select('name profilePic');
+    if (!user) return res.status(404).json({ message: 'User not found' });
     res.json(user);
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
@@ -110,7 +278,12 @@ app.post('/api/swipe', verifyToken, async (req, res) => {
     const { likedUserId, type } = req.body;
     const myId = req.user.id;
 
-    if (myId === likedUserId) return res.status(400).json({ message: "Can't swipe yourself" });
+    if (!mongoose.Types.ObjectId.isValid(likedUserId) || myId === likedUserId) {
+      return res.status(400).json({ message: "Can't swipe this user" });
+    }
+    if ((await getBlockedUserIds(myId)).has(likedUserId)) {
+      return res.status(403).json({ message: 'This user is blocked' });
+    }
 
     await Swipe.findOneAndUpdate(
       { swiper: myId, swiped: likedUserId },
@@ -150,10 +323,11 @@ app.post('/api/swipe', verifyToken, async (req, res) => {
 app.get('/api/matches', verifyToken, async (req, res) => {
   try {
     const myId = req.user.id;
+    const blockedIds = await getBlockedUserIds(myId);
     const matches = await Match.find({ users: myId }).populate('users', PUBLIC_PROFILE_FIELDS);
     const matchedUsers = matches.map(match =>
       match.users.find(user => user._id.toString()!== myId)
-    );
+    ).filter((user) => user && !blockedIds.has(user._id.toString()));
     res.json(matchedUsers);
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
@@ -176,11 +350,34 @@ app.post('/api/chats/start', verifyToken, async (req, res) => {
     let chat = await Chat.findOne({ participants: { $all: [myId, otherUserId] } });
     if (!chat) {
       chat = await Chat.create({ participants: [myId, otherUserId] });
+    } else if (chat.deletedFor.some((userId) => userId.toString() === myId)) {
+      await Chat.updateOne({ _id: chat._id }, { $pull: { deletedFor: myId } });
     }
     res.json(chat);
   } catch (err) {
     console.error('Failed to start chat:', err);
     res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.delete('/api/chats/:chatId', verifyToken, async (req, res) => {
+  try {
+    const { chatId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(chatId)) {
+      return res.status(400).json({ message: 'Invalid chat' });
+    }
+
+    const chat = await Chat.findOneAndUpdate(
+      { _id: chatId, participants: req.user.id },
+      { $addToSet: { deletedFor: req.user.id } },
+      { returnDocument: 'after' }
+    );
+    if (!chat) return res.status(404).json({ message: 'Chat not found' });
+
+    res.status(200).json({ message: 'Chat deleted' });
+  } catch (err) {
+    console.error('Failed to delete chat:', err);
+    res.status(500).json({ message: 'Could not delete chat' });
   }
 });
 
@@ -223,15 +420,17 @@ app.post('/api/chats/upload-document', verifyToken, documentUpload.single('docum
 app.get('/api/chats', verifyToken, async (req, res) => {
   try {
     const myId = req.user.id;
+    const blockedIds = await getBlockedUserIds(myId);
     const matches = await Match.find({ users: myId }).select('users').lean();
     const matchedUserIds = matches
       .map((match) => match.users.find((userId) => userId.toString() !== myId)?.toString())
-      .filter(Boolean);
+      .filter((userId) => userId && !blockedIds.has(userId));
     const chats = matchedUserIds.length
       ? await Chat.find({
           $and: [
             { participants: myId },
-            { participants: { $in: matchedUserIds } }
+            { participants: { $in: matchedUserIds } },
+            { deletedFor: { $ne: myId } }
           ]
         })
         .populate('participants', 'name profilePic')
@@ -257,6 +456,7 @@ app.get('/api/chats', verifyToken, async (req, res) => {
       const otherUserId = otherUser?._id.toString();
       return {
         _id: otherUser?._id,
+        chatId: chat._id.toString(),
         name: otherUser?.name || 'Match',
         profilePic: otherUser?.profilePic,
         lastMessage: {
@@ -283,6 +483,9 @@ app.get('/api/messages/:userId', verifyToken, async (req, res) => {
       return res.status(400).json({ message: 'Invalid conversation user' });
     }
     if (!(await hasConversationAccess(myId, otherId))) {
+      return res.status(403).json({ message: 'You do not have access to this conversation.' });
+    }
+    if (await isChatDeletedForUser(myId, otherId)) {
       return res.status(403).json({ message: 'You do not have access to this conversation.' });
     }
     const roomId = getConversationRoomId(myId, otherId);
@@ -380,7 +583,10 @@ io.on('connection', (socket) => {
     try {
       const otherUserId = payload?.otherUserId;
       const userId = socket.data.userId;
-      if (!(await hasConversationAccess(userId, otherUserId))) {
+      if (
+        !(await hasConversationAccess(userId, otherUserId)) ||
+        await isChatDeletedForUser(userId, otherUserId)
+      ) {
         socket.emit('chat-error', { message: 'You do not have access to this conversation.' });
         return;
       }
@@ -451,6 +657,10 @@ io.on('connection', (socket) => {
 
       if (!(await hasConversationAccess(senderId, receiverId))) {
         socket.emit('message-error', { message: 'You can only message a match.' });
+        return;
+      }
+      if (await isChatDeletedForUser(senderId, receiverId)) {
+        socket.emit('message-error', { message: 'You do not have access to this conversation.' });
         return;
       }
 

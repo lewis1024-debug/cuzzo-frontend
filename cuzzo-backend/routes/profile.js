@@ -3,6 +3,7 @@ import express from 'express';
 import authMiddleware from '../middleware/auth.js'; // add .js
 import upload from '../middleware/upload.js'; 
 import User from '../models/User.js'; // add .js
+import { DISCOVER_INTERESTS, DISCOVER_LOCATIONS } from '../constants/discoverOptions.js';
 
 const router = express.Router();
 
@@ -21,7 +22,17 @@ router.get('/me', authMiddleware, async (req, res) => {
 // 2. UPDATE profile details
 router.put('/update', authMiddleware, async (req, res) => {
   try {
-    const { name, bio, phone, email, country, state, aboutMe, lookingFor, gender, profilePic, photos } = req.body;
+    const { name, bio, phone, email, country, state, location, aboutMe, lookingFor, gender, profilePic, photos, interests } = req.body;
+
+    if (
+      interests !== undefined &&
+      (!Array.isArray(interests) || interests.some((interest) => !DISCOVER_INTERESTS.includes(interest)))
+    ) {
+      return res.status(400).json({ message: 'Choose valid interests' });
+    }
+    if (location !== undefined && (!DISCOVER_LOCATIONS.includes(location) || location === 'All')) {
+      return res.status(400).json({ message: 'Choose a valid location' });
+    }
 
     if (email) {
       const existingUser = await User.findOne({ email });
@@ -35,13 +46,15 @@ router.put('/update', authMiddleware, async (req, res) => {
       ...(bio !== undefined ? { bio } : {}),
       ...(phone !== undefined ? { phone } : {}),
       ...(email !== undefined ? { email } : {}),
-      ...(country !== undefined ? { country, location: country } : {}),
+      ...(country !== undefined ? { country } : {}),
+      ...(location !== undefined ? { location } : country !== undefined ? { location: country } : {}),
       ...(state !== undefined ? { state } : {}),
       ...(aboutMe !== undefined ? { aboutMe } : {}),
       ...(lookingFor !== undefined ? { lookingFor } : {}),
       ...(gender !== undefined ? { gender } : {}),
       ...(profilePic !== undefined ? { profilePic } : {}),
-      ...(photos !== undefined ? { photos } : {})
+      ...(photos !== undefined ? { photos } : {}),
+      ...(interests !== undefined ? { interests } : {})
     };
 
     const updatedUser = await User.findByIdAndUpdate(

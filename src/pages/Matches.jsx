@@ -4,6 +4,7 @@ import axios from 'axios';
 import { CalendarDays, Eye, Heart, MapPin, MessageCircle, Sparkles, X } from 'lucide-react';
 import './Matches.css';
 import { getProfileImage } from '../utils/avatar';
+import ProfileSafetyActions from '../components/ProfileSafetyActions';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
@@ -219,6 +220,13 @@ function Matches() {
                 Start a conversation
                 <Heart size={15} fill="currentColor" />
               </button>
+              <ProfileSafetyActions
+                userId={selectedMatch._id}
+                onBlocked={(blockedUserId) => {
+                  setMatches((current) => current.filter((user) => user._id !== blockedUserId));
+                  setSelectedMatch(null);
+                }}
+              />
             </div>
           </section>
         </div>

@@ -114,6 +114,21 @@ export const markConversationRead = (conversationId, timestamp = Date.now()) => 
   notifyChatStateChanged();
 };
 
+export const clearConversation = (conversationId) => {
+  if (!conversationId) {
+    return;
+  }
+
+  const state = getChatState();
+  delete state[conversationId];
+  saveChatState(state);
+
+  const seenState = getStorageValue(CHAT_SEEN_KEY, {});
+  delete seenState[conversationId];
+  saveStorageValue(CHAT_SEEN_KEY, seenState);
+  notifyChatStateChanged();
+};
+
 export const setConversationLastSeen = (conversationId, timestamp = Date.now()) => {
   if (!conversationId) {
     return;

@@ -1,9 +1,35 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import './SwipePage.css';
 import { useNavigate } from 'react-router-dom';
 import { rankProfilesByLocation } from '../utils/locationData';
-import { Heart, MapPin, RotateCcw, Sparkles, X } from 'lucide-react';
+import { Heart, MapPin, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import ProfileSafetyActions from '../components/ProfileSafetyActions';
+import InterestPicker from '../components/InterestPicker';
+import { DISCOVER_INTERESTS, DISCOVER_LOCATIONS } from '../utils/discoverOptions';
+
+const API_URL = "http://localhost:5000";
+const FILTER_STORAGE_KEY = 'cuzzo-discover-filters-v1';
+const DEFAULT_FILTERS = { minAge: 18, maxAge: 50, location: 'All', interests: [] };
+
+const readSavedFilters = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FILTER_STORAGE_KEY) || 'null');
+    if (!saved || typeof saved !== 'object') return DEFAULT_FILTERS;
+    const minAge = Number.isInteger(saved.minAge) ? Math.min(50, Math.max(18, saved.minAge)) : 18;
+    const maxAge = Number.isInteger(saved.maxAge) ? Math.min(50, Math.max(minAge, saved.maxAge)) : 50;
+    return {
+      minAge,
+      maxAge,
+      location: DISCOVER_LOCATIONS.includes(saved.location) ? saved.location : 'All',
+      interests: Array.isArray(saved.interests)
+        ? [...new Set(saved.interests.filter((interest) => DISCOVER_INTERESTS.includes(interest)))]
+        : []
+    };
+  } catch {
+    return DEFAULT_FILTERS;
+  }
+};
 
 function Swipe() {
   const [users, setUsers] = useState([]);
@@ -12,9 +38,36 @@ function Swipe() {
   const [match, setMatch] = useState(null);
   const [exitDir, setExitDir] = useState("");
   const [isActing, setIsActing] = useState(false);
+  const [filters, setFilters] = useState(readSavedFilters);
+  const [draftFilters, setDraftFilters] = useState(readSavedFilters);
+  const [showFilters, setShowFilters] = useState(false);
   const navigate = useNavigate();
 
-  const API_URL = "http://localhost:5000";
+  const fetchUsers = useCallback(async (token, selectedFilters) => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await axios.get(`${API_URL}/api/users/discover`, {
+        headers: { Authorization: `Bearer ${token}` },
+        params: {
+          minAge: selectedFilters.minAge,
+          maxAge: selectedFilters.maxAge,
+          location: selectedFilters.location,
+          interests: selectedFilters.interests.join(',')
+        }
+      });
+      const savedUser = JSON.parse(localStorage.getItem('user') || '{}');
+      const prioritizedProfiles = rankProfilesByLocation(res.data || [], {
+        country: savedUser.country || savedUser.location || '',
+        state: savedUser.state || ''
+      });
+      setUsers(prioritizedProfiles);
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to load users");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -24,28 +77,8 @@ function Swipe() {
       navigate('/login');
       return;
     }
-    fetchUsers(token);
-  }, [navigate]);
-
-  const fetchUsers = async (token) => {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await axios.get(`${API_URL}/api/users`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const savedUser = JSON.parse(localStorage.getItem('user') || '{}');
-      const prioritizedProfiles = rankProfilesByLocation(res.data || [], {
-        country: savedUser.country || savedUser.location || '',
-        state: savedUser.state || ''
-      });
-      setUsers(prioritizedProfiles);
-      setLoading(false);
-    } catch (err) {
-      setError(err.response?.data?.error || "Failed to load users");
-      setLoading(false);
-    }
-  };
+    fetchUsers(token, filters);
+  }, [navigate, filters, fetchUsers]);
 
   const handleAction = async (action) => {
     if (users.length === 0 || isActing) return;
@@ -86,7 +119,7 @@ function Swipe() {
 
   const handleReload = () => {
     const token = localStorage.getItem('token');
-    fetchUsers(token);
+    fetchUsers(token, filters);
   };
 
   const handleReset = async () => {
@@ -95,7 +128,7 @@ function Swipe() {
       await axios.post(`${API_URL}/api/users/reset-swipes`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      fetchUsers(token);
+      fetchUsers(token, filters);
       alert("Reset done! Swiping from start 🎉");
     } catch (err) {
       setError("Reset failed");
@@ -103,16 +136,144 @@ function Swipe() {
   };
 
   const currentProfile = users[0] || {};
+  const activeFilterCount = Number(filters.minAge !== 18 || filters.maxAge !== 50)
+    + Number(filters.location !== 'All')
+    + filters.interests.length;
+
+  const openFilters = () => {
+    setDraftFilters({ ...filters, interests: [...filters.interests] });
+    setShowFilters(true);
+  };
+
+  const applyFilters = () => {
+    const nextFilters = { ...draftFilters, interests: [...draftFilters.interests] };
+    localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify(nextFilters));
+    setFilters(nextFilters);
+    setShowFilters(false);
+  };
+
+  const clearFilters = () => {
+    const clearedFilters = { ...DEFAULT_FILTERS, interests: [] };
+    localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify(clearedFilters));
+    setDraftFilters(clearedFilters);
+    setFilters(clearedFilters);
+    setShowFilters(false);
+  };
+
+  const renderFilterButton = () => (
+    <button
+      type="button"
+      className="discover-filter-button"
+      onClick={openFilters}
+      aria-label={`Filters${activeFilterCount ? `, ${activeFilterCount} active` : ''}`}
+    >
+      <SlidersHorizontal size={16} aria-hidden="true" />
+      <span>Filter</span>
+      {activeFilterCount > 0 && <span className="discover-filter-count">{activeFilterCount}</span>}
+    </button>
+  );
+
+  const filterDialog = showFilters ? (
+    <div
+      className="discover-filter-backdrop"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) setShowFilters(false);
+      }}
+    >
+      <section
+        className="discover-filter-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="discover-filter-title"
+      >
+        <header className="discover-filter-heading">
+          <div>
+            <span className="swipe-eyebrow">PERSONALIZE YOUR DISCOVERY</span>
+            <h2 id="discover-filter-title">Filters</h2>
+          </div>
+          <button type="button" className="discover-filter-close" onClick={() => setShowFilters(false)} aria-label="Close filters">
+            <X size={20} aria-hidden="true" />
+          </button>
+        </header>
+
+        <div className="discover-filter-fields">
+          <fieldset className="discover-filter-age">
+            <legend>Age range</legend>
+            <label>
+              Minimum age <strong>{draftFilters.minAge}</strong>
+              <input
+                type="range"
+                min="18"
+                max={draftFilters.maxAge}
+                value={draftFilters.minAge}
+                onChange={(event) => setDraftFilters((current) => ({
+                  ...current,
+                  minAge: Number(event.target.value)
+                }))}
+                aria-label="Minimum age"
+              />
+            </label>
+            <label>
+              Maximum age <strong>{draftFilters.maxAge}</strong>
+              <input
+                type="range"
+                min={draftFilters.minAge}
+                max="50"
+                value={draftFilters.maxAge}
+                onChange={(event) => setDraftFilters((current) => ({
+                  ...current,
+                  maxAge: Number(event.target.value)
+                }))}
+                aria-label="Maximum age"
+              />
+            </label>
+            <div className="discover-filter-age-bounds"><span>18</span><span>50</span></div>
+          </fieldset>
+
+          <label className="discover-filter-location">
+            <span>Location</span>
+            <select
+              value={draftFilters.location}
+              onChange={(event) => setDraftFilters((current) => ({
+                ...current,
+                location: event.target.value
+              }))}
+            >
+              {DISCOVER_LOCATIONS.map((location) => (
+                <option key={location} value={location}>{location}</option>
+              ))}
+            </select>
+          </label>
+
+          <fieldset className="discover-filter-interests">
+            <legend>Interests</legend>
+            <p>Select any that you’d like to have in common.</p>
+            <InterestPicker
+              value={draftFilters.interests}
+              onChange={(interests) => setDraftFilters((current) => ({ ...current, interests }))}
+            />
+          </fieldset>
+        </div>
+
+        <div className="discover-filter-actions">
+          <button type="button" className="discover-filter-clear" onClick={clearFilters}>Clear</button>
+          <button type="button" className="discover-filter-apply" onClick={applyFilters}>Apply</button>
+        </div>
+      </section>
+    </div>
+  ) : null;
 
   if (loading) return (
     <div className="swipe-container">
       <header className="swipe-topbar">
         <h1 className="logo">CUZZO<span>.</span></h1>
+        {renderFilterButton()}
       </header>
       <div className="swipe-state-panel">
         <div className="loader" />
         <p>Finding your next connection…</p>
       </div>
+      {filterDialog}
     </div>
   );
 
@@ -120,6 +281,7 @@ function Swipe() {
     <div className="swipe-container">
       <header className="swipe-topbar">
         <h1 className="logo">CUZZO<span>.</span></h1>
+        {renderFilterButton()}
       </header>
       <div className="swipe-state-panel swipe-error-panel">
         <div className="state-icon"><X size={25} /></div>
@@ -127,6 +289,7 @@ function Swipe() {
         <p>Something got in the way. Give it another try.</p>
         <button onClick={handleReload} className="reload-btn">Try again</button>
       </div>
+      {filterDialog}
     </div>
   );
 
@@ -134,6 +297,7 @@ function Swipe() {
     <div className="swipe-container">
       <header className="swipe-topbar">
         <h1 className="logo">CUZZO<span>.</span></h1>
+        {renderFilterButton()}
       </header>
       <div className="swipe-state-panel swipe-empty-panel">
         <div className="state-icon"><Sparkles size={25} /></div>
@@ -147,6 +311,7 @@ function Swipe() {
           Reset and start again
         </button>
       </div>
+      {filterDialog}
     </div>
   );
 
@@ -154,7 +319,10 @@ function Swipe() {
     <div className="swipe-container">
       <header className="swipe-topbar">
         <h1 className="logo">CUZZO<span>.</span></h1>
-        <span className="swipe-count">{users.length} {users.length === 1 ? 'profile' : 'profiles'} left</span>
+        <div className="swipe-topbar-actions">
+          <span className="swipe-count">{users.length} {users.length === 1 ? 'profile' : 'profiles'} left</span>
+          {renderFilterButton()}
+        </div>
       </header>
 
       <main className="swipe-main">
@@ -203,29 +371,35 @@ function Swipe() {
           </div>
         )}
 
-        <div className="buttons" aria-label="Choose whether to pass or like">
-          <button
-            type="button"
-            onClick={() => handleAction('pass')}
-            className="swipe-action swipe-action-pass"
-            disabled={isActing}
-            aria-label="Pass on this profile"
-            title="Pass"
-          >
-            <X size={25} strokeWidth={2.5} />
-            <span>Pass</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleAction('like')}
-            className="swipe-action swipe-action-like"
-            disabled={isActing}
-            aria-label="Like this profile"
-            title="Like"
-          >
-            <Heart size={25} strokeWidth={2.5} />
-            <span>Like</span>
-          </button>
+        <div className="swipe-controls">
+          <div className="buttons" aria-label="Choose whether to pass or like">
+            <button
+              type="button"
+              onClick={() => handleAction('pass')}
+              className="swipe-action swipe-action-pass"
+              disabled={isActing}
+              aria-label="Pass on this profile"
+              title="Pass"
+            >
+              <X size={25} strokeWidth={2.5} />
+              <span>Pass</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAction('like')}
+              className="swipe-action swipe-action-like"
+              disabled={isActing}
+              aria-label="Like this profile"
+              title="Like"
+            >
+              <Heart size={25} strokeWidth={2.5} />
+              <span>Like</span>
+            </button>
+          </div>
+          <ProfileSafetyActions
+            userId={currentProfile._id}
+            onBlocked={(blockedUserId) => setUsers((prev) => prev.filter((user) => user._id !== blockedUserId))}
+          />
         </div>
       </main>
 
@@ -260,6 +434,7 @@ function Swipe() {
           </div>
         </div>
       )}
+      {filterDialog}
     </div>
   );
 }

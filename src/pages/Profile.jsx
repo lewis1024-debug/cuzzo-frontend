@@ -3,13 +3,15 @@ import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { countryOptions, getStateOptions } from '../utils/locationData';
+import InterestPicker from '../components/InterestPicker';
+import { DISCOVER_LOCATIONS } from '../utils/discoverOptions';
 
 const API_URL = `${(import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '')}/api`;
 
 export default function Profile() {
   const [user, setUser] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState({ name: '', email: '', bio: '', phone: '', country: '', state: '', aboutMe: '', gender: '', lookingFor: '' });
+  const [formData, setFormData] = useState({ name: '', email: '', bio: '', phone: '', country: '', state: '', location: '', aboutMe: '', gender: '', lookingFor: '', interests: [] });
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -44,9 +46,11 @@ export default function Profile() {
           phone: profileUser.phone || '',
           country: profileUser.country || profileUser.location || '',
           state: profileUser.state || '',
+          location: DISCOVER_LOCATIONS.includes(profileUser.location) ? profileUser.location : '',
           aboutMe: profileUser.aboutMe || '',
           gender: profileUser.gender || '',
-          lookingFor: profileUser.lookingFor || ''
+          lookingFor: profileUser.lookingFor || '',
+          interests: Array.isArray(profileUser.interests) ? profileUser.interests : []
         });
         localStorage.setItem('user', JSON.stringify(profileUser));
       } catch (err) {
@@ -64,9 +68,11 @@ export default function Profile() {
               phone: parsed.phone || '',
               country: parsed.country || parsed.location || '',
               state: parsed.state || '',
+              location: DISCOVER_LOCATIONS.includes(parsed.location) ? parsed.location : '',
               aboutMe: parsed.aboutMe || '',
               gender: parsed.gender || '',
-              lookingFor: parsed.lookingFor || ''
+              lookingFor: parsed.lookingFor || '',
+              interests: Array.isArray(parsed.interests) ? parsed.interests : []
             });
           } catch {
             // ignore parse errors
@@ -94,8 +100,11 @@ export default function Profile() {
     setError('');
     try {
       const token = localStorage.getItem('token');
-      const { email, ...profileData } = formData;
-      const res = await axios.put(`${API_URL}/profile/update`, profileData, {
+      const { email, location, ...profileData } = formData;
+      const res = await axios.put(`${API_URL}/profile/update`, {
+        ...profileData,
+        ...(location ? { location } : {})
+      }, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setUser(res.data);
@@ -260,6 +269,13 @@ export default function Profile() {
             <input name="phone" value={formData.phone} onChange={handleChange} placeholder="Phone" style={input} />
             <textarea name="bio" value={formData.bio} onChange={handleChange} placeholder="Bio" maxLength="150" style={{ ...input, height: '84px', resize: 'none' }} />
             <textarea name="aboutMe" value={formData.aboutMe} onChange={handleChange} placeholder="About me" maxLength="260" style={{ ...input, height: '84px', resize: 'none' }} />
+            <div style={{ textAlign: 'left' }}>
+              <p style={{ ...mutedText, marginBottom: '8px' }}>Interests</p>
+              <InterestPicker
+                value={formData.interests}
+                onChange={(interests) => setFormData((current) => ({ ...current, interests }))}
+              />
+            </div>
             <select name="country" value={formData.country} onChange={handleChange} style={input}>
               <option value="">Select country</option>
               {countryOptions.map((country) => <option key={country} value={country}>{country}</option>)}
@@ -267,6 +283,12 @@ export default function Profile() {
             <select name="state" value={formData.state} onChange={handleChange} style={input} disabled={!formData.country}>
               <option value="">Select state</option>
               {getStateOptions(formData.country).map((stateName) => <option key={stateName} value={stateName}>{stateName}</option>)}
+            </select>
+            <select name="location" value={formData.location} onChange={handleChange} style={input}>
+              <option value="">Select location</option>
+              {DISCOVER_LOCATIONS.filter((location) => location !== 'All').map((location) => (
+                <option key={location} value={location}>{location}</option>
+              ))}
             </select>
             <select name="gender" value={formData.gender} onChange={handleChange} style={input}>
               <option value="">I am...</option>
@@ -294,14 +316,18 @@ export default function Profile() {
             <p style={mutedText}>{user.email}</p>
             <p style={mutedText}><b>Phone:</b> {user.phone || 'Not set'}</p>
             <p style={mutedText}><b>Bio:</b> {user.bio || 'No bio yet'}</p>
-            <p style={mutedText}><b>Location:</b> {user.state ? `${user.state}, ${user.country || user.location || 'Unknown'}` : user.country || user.location || 'Not set'}</p>
+            <p style={mutedText}><b>Location:</b> {DISCOVER_LOCATIONS.includes(user.location) ? user.location : user.state ? `${user.state}, ${user.country || user.location || 'Unknown'}` : user.country || user.location || 'Not set'}</p>
             <p style={mutedText}><b>About:</b> {user.aboutMe || 'Tell people more about yourself'}</p>
+            <p style={mutedText}><b>Interests:</b> {user.interests?.join(', ') || 'Not set'}</p>
             <p style={mutedText}><b>Looking for:</b> {user.lookingFor || 'Not set'}</p>
             <button style={btnSecondary} onClick={() => setIsEditing(true)}>Edit Profile</button>
           </div>
         )}
 
         <div style={btnGroup}>
+          <button style={btnSecondary} onClick={() => navigate('/settings')}>
+            Settings &amp; blocked users
+          </button>
           <button style={btnPrimary} onClick={() => navigate('/complete-profile')}>
             Complete Your Profile
           </button>
