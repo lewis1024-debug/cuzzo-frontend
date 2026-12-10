@@ -4,9 +4,39 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import authMiddleware from '../middleware/auth.js';
 import nodemailer from 'nodemailer';
+import { rateLimit } from 'express-rate-limit';
 
 const router = express.Router();
 
+const registerRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+const loginRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many login attempts , Try again in 15 minutes ' }
+});
+
+const forgotPasswordRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 3,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;'
+})[character]);
 
 // Password validation middleware - MUST MATCH FRONTEND
 const validatePassword = (req, res, next) => {
@@ -32,7 +62,7 @@ const transporter = nodemailer.createTransport({
 
 // @route   POST /api/auth/register
 // @desc    Register user
-router.post('/register', validatePassword, async (req, res) => {
+router.post('/register', registerRateLimit, validatePassword, async (req, res) => {
   const { name, email, password, age, gender, lookingFor, country, state } = req.body;
 
   try {
@@ -86,7 +116,7 @@ router.post('/register', validatePassword, async (req, res) => {
   }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', loginRateLimit, async (req, res) => {
   const { email, password } = req.body;
 
   try {
@@ -129,7 +159,7 @@ router.post('/login', async (req, res) => {
 
 // @route   POST /api/auth/forgot-password
 // @desc    Send password reset email
-router.post('/forgot-password', async (req, res) => {
+router.post('/forgot-password', forgotPasswordRateLimit, async (req, res) => {
   const { email } = req.body;
   try {
     const user = await User.findOne({ email });
@@ -142,6 +172,7 @@ router.post('/forgot-password', async (req, res) => {
     const resetToken = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '15m' });
     
     const resetUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/reset-password/${resetToken}`;
+    const safeName = escapeHtml(user.name || 'there');
 
     const mailOptions = {
       from: `"CUZZO'S" <${process.env.EMAIL_USER}>`,
@@ -150,7 +181,7 @@ router.post('/forgot-password', async (req, res) => {
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto;">
           <h2 style="color: #ef4444;">CUZZO'S 🔥</h2>
-          <p>Hi ${user.name},</p>
+          <p>Hi ${safeName},</p>
           <p>We received a request to reset your password. Click the button below to set a new password.</p>
           <p>This link will expire in 15 minutes.</p>
           <a href="${resetUrl}" style="background:#ef4444;color:white;padding:12px 24px;text-decoration:none;border-radius:5px;display:inline-block;">Reset Password</a>

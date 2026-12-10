@@ -30,6 +30,27 @@ const app = express();
 const PUBLIC_PROFILE_FIELDS = 'name age location country state bio aboutMe gender lookingFor profilePic photos';
 const PORT = Number(process.env.PORT) || 5000;
 
+const markConversationMessagesRead = (myId, otherId, roomId) => Message.updateMany(
+  { room: roomId, sender: otherId, receiver: myId, isRead: false },
+  { $set: { isRead: true } }
+);
+
+const hasConversationAccess = async (userId, otherUserId) => {
+  if (
+    typeof userId !== 'string' ||
+    typeof otherUserId !== 'string' ||
+    !mongoose.Types.ObjectId.isValid(userId) ||
+    !mongoose.Types.ObjectId.isValid(otherUserId) ||
+    userId === otherUserId
+  ) {
+    return false;
+  }
+
+  return Boolean(await Match.exists({ users: { $all: [userId, otherUserId] } }));
+};
+
+const getConversationRoomId = (userId, otherUserId) => [userId, otherUserId].sort().join('_');
+
 // 1. MIDDLEWARE
 app.use(cors());
 app.use(express.json());
@@ -142,15 +163,23 @@ app.get('/api/matches', verifyToken, async (req, res) => {
 // START CHAT / CREATE CHAT HISTORY
 app.post('/api/chats/start', verifyToken, async (req, res) => {
   try {
-    const { otherUserId } = req.body;
     const myId = req.user.id;
+    const otherUserId = req.body?.otherUserId;
+
+    if (typeof otherUserId !== 'string' || !mongoose.Types.ObjectId.isValid(otherUserId)) {
+      return res.status(400).json({ message: 'Invalid conversation user' });
+    }
+    if (!(await hasConversationAccess(myId, otherUserId))) {
+      return res.status(403).json({ message: 'You can only chat with a match.' });
+    }
 
     let chat = await Chat.findOne({ participants: { $all: [myId, otherUserId] } });
-    if(!chat){
+    if (!chat) {
       chat = await Chat.create({ participants: [myId, otherUserId] });
     }
     res.json(chat);
   } catch (err) {
+    console.error('Failed to start chat:', err);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -193,22 +222,54 @@ app.post('/api/chats/upload-document', verifyToken, documentUpload.single('docum
 // GET ALL CHATS FOR NAVBAR
 app.get('/api/chats', verifyToken, async (req, res) => {
   try {
-    const chats = await Chat.find({ participants: req.user.id })
-   .populate('participants', 'name profilePic')
-   .sort({ lastMessageTime: -1 });
+    const myId = req.user.id;
+    const matches = await Match.find({ users: myId }).select('users').lean();
+    const matchedUserIds = matches
+      .map((match) => match.users.find((userId) => userId.toString() !== myId)?.toString())
+      .filter(Boolean);
+    const chats = matchedUserIds.length
+      ? await Chat.find({
+          $and: [
+            { participants: myId },
+            { participants: { $in: matchedUserIds } }
+          ]
+        })
+        .populate('participants', 'name profilePic')
+        .sort({ lastMessageTime: -1 })
+      : [];
 
-    const formattedChats = chats.map(chat => {
-      const otherUser = chat.participants.find(p => p._id.toString()!== req.user.id);
+    const unreadBySender = matchedUserIds.length ? await Message.aggregate([
+      {
+        $match: {
+          receiver: new mongoose.Types.ObjectId(myId),
+          sender: { $in: matchedUserIds.map((id) => new mongoose.Types.ObjectId(id)) },
+          isRead: false
+        }
+      },
+      { $group: { _id: '$sender', unreadCount: { $sum: 1 } } }
+    ]) : [];
+    const unreadCounts = new Map(
+      unreadBySender.map(({ _id, unreadCount }) => [_id?.toString(), unreadCount])
+    );
+
+    const formattedChats = chats.map((chat) => {
+      const otherUser = chat.participants.find((participant) => participant._id.toString() !== myId);
+      const otherUserId = otherUser?._id.toString();
       return {
-        _id: otherUser._id,
-        name: otherUser.name,
-        profilePic: otherUser.profilePic,
-        lastMessage: chat.lastMessage || "It's a Match! Say hi 👋",
-        lastMessageTime: chat.lastMessageTime
-      }
+        _id: otherUser?._id,
+        name: otherUser?.name || 'Match',
+        profilePic: otherUser?.profilePic,
+        lastMessage: {
+          text: chat.lastMessage || "It's a Match! Say hi 👋",
+          sender: chat.lastMessageSender?.toString() || ''
+        },
+        lastMessageTime: chat.lastMessageTime,
+        unreadCount: unreadCounts.get(otherUserId) || 0
+      };
     });
-    res.json(formattedChats);
+    res.json(formattedChats.filter((chat) => chat._id));
   } catch (err) {
+    console.error('Failed to load chats:', err);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -218,10 +279,37 @@ app.get('/api/messages/:userId', verifyToken, async (req, res) => {
   try {
     const myId = req.user.id;
     const otherId = req.params.userId;
-    const roomId = [myId, otherId].sort().join('_');
+    if (!mongoose.Types.ObjectId.isValid(otherId)) {
+      return res.status(400).json({ message: 'Invalid conversation user' });
+    }
+    if (!(await hasConversationAccess(myId, otherId))) {
+      return res.status(403).json({ message: 'You do not have access to this conversation.' });
+    }
+    const roomId = getConversationRoomId(myId, otherId);
+    await markConversationMessagesRead(myId, otherId, roomId);
     const messages = await Message.find({ room: roomId }).sort({ createdAt: 1 });
     res.json(messages);
   } catch (err) {
+    console.error('Failed to load messages:', err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.post('/api/messages/:userId/read', verifyToken, async (req, res) => {
+  try {
+    const myId = req.user.id;
+    const otherId = req.params.userId;
+    if (!mongoose.Types.ObjectId.isValid(otherId)) {
+      return res.status(400).json({ message: 'Invalid conversation user' });
+    }
+    if (!(await hasConversationAccess(myId, otherId))) {
+      return res.status(403).json({ message: 'You do not have access to this conversation.' });
+    }
+    const roomId = getConversationRoomId(myId, otherId);
+    const result = await markConversationMessagesRead(myId, otherId, roomId);
+    res.json({ markedRead: result.modifiedCount });
+  } catch (err) {
+    console.error('Failed to mark conversation as read:', err);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -263,26 +351,64 @@ const io = new Server(httpServer, {
 
 const connectedUsers = new Map();
 
+io.use((socket, next) => {
+  const token = socket.handshake.auth?.token;
+  if (typeof token !== 'string' || !token) {
+    return next(new Error('Authentication required'));
+  }
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const userId = decoded?.user?.id;
+    if (typeof userId !== 'string' || !mongoose.Types.ObjectId.isValid(userId)) {
+      return next(new Error('Invalid authentication'));
+    }
+
+    socket.data.userId = userId;
+    next();
+  } catch {
+    next(new Error('Invalid authentication'));
+  }
+});
+
 io.on('connection', (socket) => {
   console.log('User connected:', socket.id);
+  connectedUsers.set(socket.data.userId, socket.id);
+  socket.data.joinedRooms = new Set();
 
-  socket.on('register-user', (userId) => {
-    if (userId) {
-      connectedUsers.set(userId, socket.id);
-      socket.data.userId = userId;
+  socket.on('join-room', async (payload = {}) => {
+    try {
+      const otherUserId = payload?.otherUserId;
+      const userId = socket.data.userId;
+      if (!(await hasConversationAccess(userId, otherUserId))) {
+        socket.emit('chat-error', { message: 'You do not have access to this conversation.' });
+        return;
+      }
+
+      const roomId = getConversationRoomId(userId, otherUserId);
+      socket.join(roomId);
+      socket.data.joinedRooms.add(roomId);
+    } catch (error) {
+      console.error('Failed to authorize socket room:', error);
+      socket.emit('chat-error', { message: 'Could not open this conversation.' });
     }
-  });
-
-  socket.on('join-room', (roomId) => {
-    socket.join(roomId);
   });
 
   socket.on('send-message', async (data) => {
     try {
-      const senderId = data.sender || data.senderId;
-      const receiverId = data.receiver || data.receiverId;
-      const text = data.text?.trim();
-      const imageUrl = data.imageUrl || '';
+      if (!data || typeof data !== 'object') {
+        socket.emit('message-error', { message: 'Missing message details' });
+        return;
+      }
+
+      const senderId = socket.data.userId;
+      const receiverId = typeof data.receiver === 'string'
+        ? data.receiver
+        : typeof data.receiverId === 'string' ? data.receiverId : '';
+      const text = typeof data.text === 'string' ? data.text.trim() : '';
+      const imageUrl = typeof data.imageUrl === 'string' && /^https?:\/\//i.test(data.imageUrl)
+        ? data.imageUrl.slice(0, 2048)
+        : '';
       const imageSize = Number.isFinite(data.imageSize) && data.imageSize > 0 ? data.imageSize : 0;
       const locationData = data.location;
       const location = locationData &&
@@ -321,9 +447,14 @@ io.on('connection', (socket) => {
             text: typeof replyData.text === 'string' ? replyData.text.slice(0, 500) : ''
           }
         : null;
-      const room = data.room || [senderId, receiverId].filter(Boolean).sort().join('_') || 'global';
+      const room = getConversationRoomId(senderId, receiverId);
 
-      if (!senderId || !receiverId || (!text && !imageUrl && !location && !document)) {
+      if (!(await hasConversationAccess(senderId, receiverId))) {
+        socket.emit('message-error', { message: 'You can only message a match.' });
+        return;
+      }
+
+      if (!text && !imageUrl && !location && !document) {
         socket.emit('message-error', { message: 'Missing message details' });
         return;
       }
@@ -332,6 +463,8 @@ io.on('connection', (socket) => {
         room,
         sender: senderId,
         receiver: receiverId,
+        isDelivered: false,
+        isRead: false,
         text: text || '',
         imageUrl,
         imageSize,
@@ -355,7 +488,11 @@ io.on('connection', (socket) => {
 
       await Chat.findOneAndUpdate(
         { participants: { $all: [senderId, receiverId] } },
-        { lastMessage: text || (imageUrl ? '📷 Photo' : document ? `📄 ${document.name}` : '📍 Location shared'), lastMessageTime: new Date() },
+        {
+          lastMessage: text || (imageUrl ? '📷 Photo' : document ? `📄 ${document.name}` : '📍 Location shared'),
+          lastMessageSender: senderId,
+          lastMessageTime: new Date()
+        },
         { upsert: true, new: true, setDefaultsOnInsert: true }
       );
 
@@ -366,6 +503,8 @@ io.on('connection', (socket) => {
         io.to(connectedUsers.get(receiverId)).emit('new-message-notification', {
           conversationId: senderId,
           senderId,
+          messageId: message._id.toString(),
+          createdAt: message.createdAt,
           text: text || (imageUrl ? '📷 Photo' : document ? `📄 ${document.name}` : '📍 Location shared')
         });
       }
@@ -375,16 +514,59 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('typing', ({ room, userId }) => {
-    socket.to(room).emit('typing', { userId });
+  socket.on('typing', async (payload = {}) => {
+    try {
+      const userId = socket.data.userId;
+      const otherUserId = payload?.otherUserId;
+      if (!(await hasConversationAccess(userId, otherUserId))) return;
+      const roomId = getConversationRoomId(userId, otherUserId);
+      if (!socket.data.joinedRooms.has(roomId)) return;
+      socket.to(roomId).emit('typing', { userId });
+    } catch (error) {
+      console.error('Failed to authorize typing event:', error);
+    }
   });
 
-  socket.on('stop-typing', ({ room, userId }) => {
-    socket.to(room).emit('stop-typing', { userId });
+  socket.on('message-delivered', async (payload = {}) => {
+    try {
+      const receiverId = socket.data.userId;
+      const messageId = payload?.messageId;
+      if (!receiverId || !mongoose.Types.ObjectId.isValid(messageId)) return;
+
+      const message = await Message.findOneAndUpdate(
+        { _id: messageId, receiver: receiverId, isDelivered: false },
+        { $set: { isDelivered: true } },
+        { new: true }
+      ).select('sender');
+
+      if (!message) return;
+      const senderSocketId = connectedUsers.get(message.sender.toString());
+      if (senderSocketId) {
+        io.to(senderSocketId).emit('message-status', {
+          messageId: message._id.toString(),
+          isDelivered: true
+        });
+      }
+    } catch (error) {
+      console.error('Failed to update message delivery status:', error);
+    }
+  });
+
+  socket.on('stop-typing', async (payload = {}) => {
+    try {
+      const userId = socket.data.userId;
+      const otherUserId = payload?.otherUserId;
+      if (!(await hasConversationAccess(userId, otherUserId))) return;
+      const roomId = getConversationRoomId(userId, otherUserId);
+      if (!socket.data.joinedRooms.has(roomId)) return;
+      socket.to(roomId).emit('stop-typing', { userId });
+    } catch (error) {
+      console.error('Failed to authorize stop-typing event:', error);
+    }
   });
 
   socket.on('disconnect', () => {
-    if (socket.data.userId) {
+    if (connectedUsers.get(socket.data.userId) === socket.id) {
       connectedUsers.delete(socket.data.userId);
     }
     console.log('User disconnected:', socket.id);

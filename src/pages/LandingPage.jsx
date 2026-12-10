@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Heart, HeartHandshake, MapPin, MessageCircle, Sparkles, UserRound } from 'lucide-react';
+import HelpChatbot from '../components/HelpChatbot';
 import './LandingPage.css';
 
 const heroSlides = [
@@ -153,7 +154,7 @@ export default function LandingPage() {
         </AnimatePresence>
       </motion.section>
 
-      <section className="landing-section landing-how">
+      <section className="landing-section landing-how" id="how-cuzzo-works">
         <div className="landing-section-heading">
           <span className="landing-section-kicker">SIMPLE BY DESIGN</span>
           <h2>How Cuzzo Works</h2>
@@ -262,6 +263,7 @@ export default function LandingPage() {
           <span>© 2026 Cuzzo. Developed by Ceejay. All rights reserved.</span>
         </div>
       </footer>
+      <HelpChatbot />
     </div>
   );
 }

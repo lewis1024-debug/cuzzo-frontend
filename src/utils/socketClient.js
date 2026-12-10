@@ -3,16 +3,15 @@ import { io } from 'socket.io-client';
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
 let socket = null;
-let activeUserId = null;
+let activeToken = null;
 
-export const connectSocket = (userId) => {
-  const token = localStorage.getItem('token');
-  if (!token || !userId) {
+export const connectSocket = (token) => {
+  if (!token) {
     disconnectSocket();
     return null;
   }
 
-  if (socket && socket.connected && activeUserId === userId) {
+  if (socket && activeToken === token) {
     return socket;
   }
 
@@ -20,16 +19,8 @@ export const connectSocket = (userId) => {
     socket.disconnect();
   }
 
-  socket = io(API_URL, { transports: ['websocket'] });
-  activeUserId = userId;
-  socket.on('connect', () => {
-    socket.emit('register-user', userId);
-  });
-
-  if (socket.connected) {
-    socket.emit('register-user', userId);
-  }
-
+  socket = io(API_URL, { transports: ['websocket'], auth: { token } });
+  activeToken = token;
   return socket;
 };
 
@@ -40,5 +31,5 @@ export const disconnectSocket = () => {
     socket.disconnect();
     socket = null;
   }
-  activeUserId = null;
+  activeToken = null;
 };

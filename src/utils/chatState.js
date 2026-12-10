@@ -61,17 +61,20 @@ export const setConversationPreview = ({ conversationId, lastMessageText, lastMe
   notifyChatStateChanged();
 };
 
-export const incrementUnreadConversation = ({ conversationId, lastMessageText, lastMessageTime }) => {
-  if (!conversationId) {
+export const incrementUnreadConversation = ({
+  conversationId,
+  lastMessageText,
+  lastMessageTime,
+  senderId,
+  currentUserId
+}) => {
+  if (!conversationId || (senderId && currentUserId && String(senderId) === String(currentUserId))) {
     return;
   }
 
   const state = getChatState();
   const prev = state[conversationId] || {};
-  const lastSeenAt = getConversationLastSeen(conversationId);
-  const lastSeenTimestamp = new Date(lastSeenAt).getTime();
-  const lastMessageTimestamp = lastMessageTime ? new Date(lastMessageTime).getTime() : Date.now();
-  const shouldBeUnread = lastMessageTimestamp > lastSeenTimestamp;
+  const previousUnreadCount = Number.isFinite(prev.unreadCount) ? prev.unreadCount : 0;
 
   const nextState = {
     ...state,
@@ -79,7 +82,7 @@ export const incrementUnreadConversation = ({ conversationId, lastMessageText, l
       ...prev,
       lastMessageText: lastMessageText || prev.lastMessageText || '',
       lastMessageTime: lastMessageTime || prev.lastMessageTime || '',
-      unreadCount: shouldBeUnread ? 1 : 0
+      unreadCount: previousUnreadCount + 1
     }
   };
 
@@ -137,39 +140,42 @@ export const syncUnreadStateFromChats = (chats, activeConversationId = null) => 
   }
 
   const state = getChatState();
-  const seenState = getStorageValue(CHAT_SEEN_KEY, {});
-  const nextState = { ...state };
-  let changed = false;
+  const nextState = Object.fromEntries(
+    Object.entries(state).map(([conversationId, entry]) => [
+      conversationId,
+      { ...entry, unreadCount: 0 }
+    ])
+  );
 
   chats.forEach((chat) => {
-    const conversationId = chat?.user?._id || chat?._id;
+    const conversationId = String(chat?.user?._id || chat?._id || '');
     const lastMessageTime = chat?.lastMessageTime || chat?.updatedAt || chat?.createdAt;
 
-    if (!conversationId || !lastMessageTime) {
+    if (!conversationId) {
       return;
     }
 
-    const lastSeenAt = seenState[conversationId] || Date.now();
     const prev = state[conversationId] || {};
-    const lastMessageTimestamp = new Date(lastMessageTime).getTime();
-    const lastSeenTimestamp = new Date(lastSeenAt).getTime();
-    const isActiveConversation = conversationId === activeConversationId;
-    const shouldShowUnread = lastMessageTimestamp > lastSeenTimestamp && !isActiveConversation;
+    const lastMessage = chat?.lastMessage;
+    const lastMessageText = typeof lastMessage === 'string'
+      ? lastMessage
+      : lastMessage?.text || prev.lastMessageText || '';
+    const unreadCount = Number.isFinite(chat?.unreadCount)
+      ? Math.max(0, chat.unreadCount)
+      : 0;
+    const isActiveConversation = String(conversationId) === String(activeConversationId || '');
 
     const nextEntry = {
       ...prev,
-      lastMessageText: chat?.lastMessage || prev.lastMessageText || '',
+      lastMessageText: lastMessageText || prev.lastMessageText || '',
       lastMessageTime: lastMessageTime || prev.lastMessageTime || '',
-      unreadCount: shouldShowUnread ? Math.max(prev.unreadCount || 0, 1) : 0
+      unreadCount: isActiveConversation ? 0 : unreadCount
     };
 
-    if (JSON.stringify(nextState[conversationId]) !== JSON.stringify(nextEntry)) {
-      nextState[conversationId] = nextEntry;
-      changed = true;
-    }
+    nextState[conversationId] = nextEntry;
   });
 
-  if (changed) {
+  if (JSON.stringify(state) !== JSON.stringify(nextState)) {
     saveChatState(nextState);
     notifyChatStateChanged();
   }
@@ -177,5 +183,7 @@ export const syncUnreadStateFromChats = (chats, activeConversationId = null) => 
 
 export const getUnreadMessagesCount = () => {
   const state = getChatState();
-  return Object.values(state).reduce((sum, entry) => sum + (entry?.unreadCount || 0), 0);
+  return Object.values(state).reduce((sum, entry) => (
+    sum + (Number.isFinite(entry?.unreadCount) ? Math.max(0, entry.unreadCount) : 0)
+  ), 0);
 };

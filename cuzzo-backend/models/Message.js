@@ -24,6 +24,8 @@ const messageSchema = new mongoose.Schema({
   room: { type: String, required: true },
   sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   receiver: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  isDelivered: { type: Boolean, default: true },
+  isRead: { type: Boolean, default: true },
   text: { type: String, default: '' },
   imageUrl: { type: String, default: '' },
   imageSize: { type: Number, default: 0 },

@@ -5,6 +5,7 @@ import { Download, Eye, FileText, Image, MapPin, Plus, Reply, X } from 'lucide-r
 import './Chat.css';
 import { getProfileImage } from '../utils/avatar';
 import { incrementUnreadConversation, setConversationPreview, markConversationRead } from '../utils/chatState';
+import { parseChatText } from '../utils/parseChatText';
 import { connectSocket, disconnectSocket, getSocket } from '../utils/socketClient';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
@@ -31,7 +32,6 @@ function Chat() {
   const [sharingLocation, setSharingLocation] = useState(false);
   const [showAttachmentMenu, setShowAttachmentMenu] = useState(false);
   const [previewDocument, setPreviewDocument] = useState(null);
-  const [documentPreviewUrl, setDocumentPreviewUrl] = useState('');
   const [documentPreviewText, setDocumentPreviewText] = useState('');
   const [documentPreviewLoading, setDocumentPreviewLoading] = useState(false);
   const [documentPreviewError, setDocumentPreviewError] = useState('');
@@ -84,13 +84,7 @@ function Chat() {
     }
   })() : {};
   const myId = storedUser?._id || storedUser?.id || decodedToken.user?.id || decodedToken.id || null;
-  const roomId = [myId, userId].filter(Boolean).sort().join('_');
   const storageKey = `cuzzo-chat-${userId}`;
-
-  useEffect(() => {
-    if (!documentPreviewUrl) return undefined;
-    return () => URL.revokeObjectURL(documentPreviewUrl);
-  }, [documentPreviewUrl]);
 
   useEffect(() => {
     if (!previewDocument) return undefined;
@@ -111,7 +105,10 @@ function Chat() {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
       if (saved.length) {
-        setMessages(saved);
+        setMessages(saved.map((message) => ({
+          ...message,
+          isDelivered: message.isDelivered ?? true
+        })));
       }
     } catch {
       localStorage.removeItem(storageKey);
@@ -132,7 +129,7 @@ function Chat() {
   useEffect(() => {
     if (!token || !myId || !userId) return;
 
-    const newSocket = connectSocket(myId);
+    const newSocket = connectSocket(token);
     if (!newSocket) return;
     setSocket(newSocket);
 
@@ -149,13 +146,30 @@ function Chat() {
           text: msg.text || msg.message || '',
           imageUrl: msg.imageUrl || '',
           imageSize: msg.imageSize || 0,
+          isDelivered: msg.isDelivered ?? true,
           location: msg.location || null,
           document: msg.document || null
         }));
 
         setMessages(loadedMessages);
+        loadedMessages.forEach((message) => {
+          if (
+            !message.isDelivered &&
+            message.senderId !== myId &&
+            message.receiverId === myId &&
+            message._id
+          ) {
+            newSocket.emit('message-delivered', { messageId: message._id });
+          }
+        });
       } catch (err) {
-        console.log('Failed to load chat', err);
+        if (err.response?.status === 403) {
+          setMessages([]);
+          localStorage.removeItem(storageKey);
+          setImageError(err.response.data?.message || 'You do not have access to this conversation.');
+          return;
+        }
+        console.error('Failed to load chat:', err);
       }
     };
 
@@ -172,7 +186,7 @@ function Chat() {
 
     fetchMessages();
     fetchUser();
-    newSocket.emit('join-room', roomId);
+    newSocket.emit('join-room', { otherUserId: userId });
 
     const handleIncomingMessage = (message) => {
       const normalized = {
@@ -182,45 +196,64 @@ function Chat() {
         text: message.text || message.message || '',
         imageUrl: message.imageUrl || '',
         imageSize: message.imageSize || 0,
+        isDelivered: message.isDelivered ?? false,
         location: message.location || null,
         document: message.document || null
       };
+
+      const senderIsMe = normalized.senderId === myId;
+      const conversationId = senderIsMe ? normalized.receiverId : normalized.senderId;
+      if (!senderIsMe && normalized.receiverId === myId && normalized._id) {
+        newSocket.emit('message-delivered', { messageId: normalized._id });
+      }
+      if (conversationId !== userId) return;
 
       setMessages((prev) => {
         if (prev.some((existing) => isDuplicateMessage(normalized, existing))) {
           return prev;
         }
-
-        const nextMessages = [...prev, normalized];
-        const senderIsMe = normalized.senderId === myId;
-        const conversationId = senderIsMe ? normalized.receiverId : normalized.senderId;
-
-        if (!senderIsMe) {
-          incrementUnreadConversation({
-            conversationId,
-            lastMessageText: normalized.text || (normalized.imageUrl ? '📷 Photo' : normalized.document ? `📄 ${normalized.document.name}` : normalized.location ? '📍 Location shared' : ''),
-            lastMessageTime: normalized.createdAt || new Date().toISOString()
-          });
-        } else {
-          setConversationPreview({
-            conversationId,
-            lastMessageText: normalized.text || (normalized.imageUrl ? '📷 Photo' : normalized.document ? `📄 ${normalized.document.name}` : normalized.location ? '📍 Location shared' : ''),
-            lastMessageTime: normalized.createdAt || new Date().toISOString(),
-            unreadCount: 0
-          });
-        }
-
-        return nextMessages;
+        return [...prev, normalized];
       });
+
+      const messagePreview = normalized.text
+        || (normalized.imageUrl ? '📷 Photo' : '')
+        || (normalized.document ? `📄 ${normalized.document.name}` : '')
+        || (normalized.location ? '📍 Location shared' : '');
+      const messageTime = normalized.createdAt || new Date().toISOString();
+
+      if (!senderIsMe) {
+        markConversationRead(conversationId);
+        axios.post(`${API_URL}/api/messages/${conversationId}/read`, {}, {
+          headers: { Authorization: `Bearer ${token}` }
+        }).catch((err) => {
+          console.error('Failed to mark received message as read:', err);
+        });
+      } else {
+        setConversationPreview({
+          conversationId,
+          lastMessageText: messagePreview,
+          lastMessageTime: messageTime,
+          unreadCount: 0
+        });
+      }
     };
 
     newSocket.on('receive-message', handleIncomingMessage);
-    newSocket.on('new-message-notification', ({ conversationId, senderId, text }) => {
-      if (!conversationId || senderId === myId) return;
+    const handleMessageStatus = ({ messageId, isDelivered }) => {
+      if (!messageId) return;
+      setMessages((current) => current.map((message) => (
+        message._id === messageId ? { ...message, isDelivered: Boolean(isDelivered) } : message
+      )));
+    };
+    newSocket.on('message-status', handleMessageStatus);
+    newSocket.on('new-message-notification', ({ conversationId, senderId, text, createdAt }) => {
+      if (!conversationId || senderId === myId || conversationId === userId) return;
       incrementUnreadConversation({
         conversationId,
         lastMessageText: text || '',
-        lastMessageTime: new Date().toISOString()
+        lastMessageTime: createdAt || new Date().toISOString(),
+        senderId,
+        currentUserId: myId
       });
     });
 
@@ -229,36 +262,51 @@ function Chat() {
       setSendingImage(false);
       setSendingDocument(false);
     };
+    const handleChatError = ({ message } = {}) => {
+      setImageError(message || 'You do not have access to this conversation.');
+    };
+    const handleSocketConnectionError = () => {
+      setImageError('Unable to securely connect to chat. Please sign in again.');
+    };
     newSocket.on('message-error', handleMessageError);
+    newSocket.on('chat-error', handleChatError);
+    newSocket.on('connect_error', handleSocketConnectionError);
 
-    newSocket.on('typing', ({ userId: typingUserId }) => {
+    const handleTyping = ({ userId: typingUserId }) => {
       if (typingUserId !== myId) {
         setIsTyping(true);
         setPresence('typing');
       }
-    });
+    };
+    newSocket.on('typing', handleTyping);
 
-    newSocket.on('stop-typing', ({ userId: typingUserId }) => {
+    const handleStopTyping = ({ userId: typingUserId }) => {
       if (typingUserId !== myId) {
         setIsTyping(false);
         setPresence('online');
       }
-    });
+    };
+    newSocket.on('stop-typing', handleStopTyping);
 
     return () => {
       if (typingTimerRef.current) {
         clearTimeout(typingTimerRef.current);
       }
       newSocket.off('receive-message', handleIncomingMessage);
+      newSocket.off('message-status', handleMessageStatus);
       newSocket.off('new-message-notification');
       newSocket.off('message-error', handleMessageError);
+      newSocket.off('chat-error', handleChatError);
+      newSocket.off('connect_error', handleSocketConnectionError);
+      newSocket.off('typing', handleTyping);
+      newSocket.off('stop-typing', handleStopTyping);
       if (getSocket() === newSocket) {
         disconnectSocket();
       } else {
         newSocket.disconnect();
       }
     };
-  }, [userId, token, myId, roomId]);
+  }, [userId, token, myId]);
 
   const handleImageSelection = async (e) => {
     const file = e.target.files?.[0];
@@ -289,11 +337,7 @@ function Chat() {
       const imageUrl = response.data?.imageUrl;
       if (!imageUrl) throw new Error('The image upload did not return a URL.');
       const messageData = {
-        room: roomId,
-        sender: myId,
         receiver: userId,
-        senderId: myId,
-        receiverId: userId,
         text: newMessage.trim(),
         imageUrl,
         imageSize: response.data.imageSize,
@@ -357,11 +401,7 @@ function Chat() {
       const document = response.data;
       if (!document?.url) throw new Error('The document upload did not return a URL.');
       socket.emit('send-message', {
-        room: roomId,
-        sender: myId,
         receiver: userId,
-        senderId: myId,
-        receiverId: userId,
         text: '',
         document,
         ...(replyTarget ? { replyTo: replyTarget } : {})
@@ -403,11 +443,7 @@ function Chat() {
         }
 
         const messageData = {
-          room: roomId,
-          sender: myId,
           receiver: userId,
-          senderId: myId,
-          receiverId: userId,
           text: '',
           location: {
             latitude: coords.latitude,
@@ -467,25 +503,19 @@ function Chat() {
 
   const handlePreviewDocument = async (document) => {
     setPreviewDocument(document);
-    setDocumentPreviewUrl('');
     setDocumentPreviewText('');
     setDocumentPreviewError('');
 
     const extension = document.name.split('.').pop()?.toLowerCase();
-    if (extension !== 'txt' && extension !== 'csv' && extension !== 'pdf') {
+    if (extension !== 'txt' && extension !== 'csv') {
       setDocumentPreviewLoading(false);
       return;
     }
 
     setDocumentPreviewLoading(true);
     try {
-      if (extension === 'pdf') {
-        const response = await axios.get(document.url, { responseType: 'blob' });
-        setDocumentPreviewUrl(URL.createObjectURL(response.data));
-      } else {
-        const response = await axios.get(document.url, { responseType: 'text' });
-        setDocumentPreviewText(String(response.data).slice(0, 100000));
-      }
+      const response = await axios.get(document.url, { responseType: 'text' });
+      setDocumentPreviewText(String(response.data).slice(0, 100000));
     } catch (err) {
       setDocumentPreviewError(err.message || 'This document could not be previewed.');
     } finally {
@@ -497,17 +527,13 @@ function Chat() {
     if (!newMessage.trim() || !socket || !myId || !userId) return;
 
     const messageData = {
-      room: roomId,
-      sender: myId,
       receiver: userId,
-      senderId: myId,
-      receiverId: userId,
       text: newMessage.trim(),
       ...(replyTarget ? { replyTo: replyTarget } : {})
     };
 
     socket.emit('send-message', messageData);
-    socket.emit('stop-typing', { room: roomId, userId: myId });
+    socket.emit('stop-typing', { otherUserId: userId });
     setConversationPreview({
       conversationId: userId,
       lastMessageText: messageData.text,
@@ -526,14 +552,14 @@ function Chat() {
 
     if (!socket || !myId || !userId) return;
 
-    socket.emit('typing', { room: roomId, userId: myId });
+    socket.emit('typing', { otherUserId: userId });
 
     if (typingTimerRef.current) {
       clearTimeout(typingTimerRef.current);
     }
 
     typingTimerRef.current = setTimeout(() => {
-      socket.emit('stop-typing', { room: roomId, userId: myId });
+      socket.emit('stop-typing', { otherUserId: userId });
     }, 1400);
   };
 
@@ -566,10 +592,14 @@ function Chat() {
         ) : (
           messages.map((msg, i) => {
             const messageId = msg._id || `${msg.senderId}-${msg.createdAt}-${i}`;
+            const senderIsMe = msg.senderId === myId;
+            const senderName = senderIsMe
+              ? `You · ${storedUser.name || 'Me'}`
+              : otherUser.name || 'Match';
             return (
             <div
               key={messageId}
-              className={msg.senderId === myId ? 'message-bubble me' : 'message-bubble them'}
+              className={`message-bubble ${senderIsMe ? 'me' : 'them'}`}
               onClick={(event) => {
                 if (event.target.closest('button, a')) return;
                 setSelectedMessageId((selected) => selected === messageId ? null : messageId);
@@ -592,6 +622,7 @@ function Chat() {
               }}
               onTouchCancel={() => { swipeStartRef.current = null; }}
             >
+              <span className="message-sender-label">{senderName}</span>
               {msg.replyTo && (
                 <div className="message-reply-quote">
                   <strong>{msg.replyTo.senderName || 'Message'}</strong>
@@ -646,8 +677,38 @@ function Chat() {
                   </a>
                 </div>
               )}
-              {msg.text && <p>{msg.text}</p>}
-              <span className="time">{msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</span>
+              {msg.text && (
+                <p>
+                  {parseChatText(msg.text).map((segment, segmentIndex) => (
+                    segment.type === 'link'
+                      ? (
+                        <a
+                          key={`${messageId}-link-${segmentIndex}`}
+                          className="chat-message-link"
+                          href={segment.value}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {segment.value}
+                        </a>
+                      )
+                      : segment.value
+                  ))}
+                </p>
+              )}
+              <span className="time">
+                {msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}
+                {senderIsMe && (
+                  <span
+                    className={`message-delivery-status ${msg.isDelivered ? 'delivered' : 'sent'}`}
+                    role="img"
+                    aria-label={msg.isDelivered ? 'Delivered' : 'Sent'}
+                    title={msg.isDelivered ? 'Delivered' : 'Sent'}
+                  >
+                    {msg.isDelivered ? '✓✓' : '✓'}
+                  </span>
+                )}
+              </span>
               {selectedMessageId === messageId && (
                 <button
                   type="button"
@@ -739,7 +800,7 @@ function Chat() {
           value={newMessage}
           onChange={handleTyping}
           onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-          onBlur={() => socket?.emit('stop-typing', { room: roomId, userId: myId })}
+          onBlur={() => socket?.emit('stop-typing', { otherUserId: userId })}
           placeholder="Write a message..."
         />
         <button onClick={handleSend} disabled={sendingImage || sendingDocument}>
@@ -764,13 +825,7 @@ function Chat() {
                 <X size={20} aria-hidden="true" />
               </button>
             </header>
-            {previewDocument.name.toLowerCase().endsWith('.pdf') ? (
-              documentPreviewLoading
-                ? <div className="document-preview-unavailable">Loading preview…</div>
-                : documentPreviewError
-                  ? <div className="document-preview-unavailable">{documentPreviewError}</div>
-                  : <iframe className="document-preview-pdf" title={`Preview of ${previewDocument.name}`} src={documentPreviewUrl} />
-            ) : previewDocument.name.toLowerCase().endsWith('.txt') || previewDocument.name.toLowerCase().endsWith('.csv') ? (
+            {previewDocument.name.toLowerCase().endsWith('.txt') || previewDocument.name.toLowerCase().endsWith('.csv') ? (
               <div className="document-preview-content">
                 {documentPreviewLoading
                   ? 'Loading preview…'
@@ -778,7 +833,7 @@ function Chat() {
               </div>
             ) : (
               <div className="document-preview-unavailable">
-                Preview is not available in this browser for this document format. You can still download it.
+                Preview is not available for this document format. You can still download it.
               </div>
             )}
             <footer className="document-preview-footer">

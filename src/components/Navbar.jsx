@@ -13,8 +13,12 @@ function Navbar() {
   const newMatchesCount = 0; // Later connect to API
 
   useEffect(() => {
-    const syncUnreadCount = () => setUnreadChatCount(getUnreadMessagesCount());
-    syncUnreadCount();
+    let hasSyncedUnreadFromServer = false;
+    const syncUnreadCount = () => {
+      if (hasSyncedUnreadFromServer) {
+        setUnreadChatCount(getUnreadMessagesCount());
+      }
+    };
 
     const refreshChatsFromServer = async () => {
       const token = localStorage.getItem('token');
@@ -27,7 +31,8 @@ function Navbar() {
         const data = await res.json();
         if (Array.isArray(data)) {
           syncUnreadStateFromChats(data);
-          syncUnreadCount();
+          hasSyncedUnreadFromServer = true;
+          setUnreadChatCount(getUnreadMessagesCount());
         }
       } catch {
         // Ignore refresh errors and keep using local state.
@@ -88,7 +93,9 @@ function Navbar() {
       >
         <div className="nav-icon-wrapper">
           <FaComments className="nav-icon" />
-          {unreadChatCount > 0 && <span className="badge">{unreadChatCount}</span>}
+          {unreadChatCount > 0 && (
+            <span className="badge">{unreadChatCount > 99 ? '99+' : unreadChatCount}</span>
+          )}
         </div>
         <span className="nav-label">Chats</span>
       </NavLink>

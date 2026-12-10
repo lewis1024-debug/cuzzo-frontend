@@ -1,184 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { Eye, ImagePlus, Trash2, X } from 'lucide-react';
+import { ArrowRight, Eye, Heart, ImagePlus, Moon, Sparkles, Sun, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import './Auth.css';
-
-const inputStyle = {
-  width: '100%',
-  marginBottom: '10px',
-  padding: '12px 14px',
-  borderRadius: '12px',
-  border: '1px solid #e2e8f0',
-  fontSize: '14px',
-  fontFamily: 'Poppins, sans-serif',
-  outline: 'none',
-  boxSizing: 'border-box'
-};
-
-const photoUploadSection = {
-  marginBottom: '18px',
-  padding: '16px',
-  border: '2px dashed #cbd5e1',
-  borderRadius: '16px',
-  background: '#f8fafc',
-  textAlign: 'left'
-};
-
-const photoUploadTitle = {
-  display: 'block',
-  marginBottom: '4px',
-  color: '#334155',
-  fontWeight: 700
-};
-
-const photoUploadHint = {
-  color: '#64748b',
-  margin: '0 0 12px',
-  fontSize: '13px'
-};
-
-const photoSlots = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-  gap: '8px',
-  marginBottom: '12px'
-};
-
-const photoSlot = {
-  minWidth: 0,
-};
-
-const photoSlotImage = {
-  position: 'relative',
-  height: '90px',
-  overflow: 'hidden',
-  border: '1px solid #cbd5e1',
-  borderRadius: '12px',
-  background: '#e2e8f0'
-};
-
-const photoActionButton = {
-  position: 'absolute',
-  top: '5px',
-  right: '5px',
-  width: '30px',
-  height: '30px',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  border: 'none',
-  borderRadius: '50%',
-  background: 'rgba(255, 255, 255, 0.94)',
-  color: '#b91c1c',
-  cursor: 'pointer',
-  boxShadow: '0 1px 5px rgba(15, 23, 42, 0.25)'
-};
-
-const photoPreviewActionButton = {
-  ...photoActionButton,
-  right: '5px',
-  color: '#1d4ed8'
-};
-
-const photoDeleteActionButton = {
-  ...photoActionButton,
-  right: '41px'
-};
-
-const previewBackdrop = {
-  position: 'fixed',
-  inset: 0,
-  zIndex: 200,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  padding: '20px',
-  background: 'rgba(15, 23, 42, 0.82)'
-};
-
-const previewDialog = {
-  position: 'relative',
-  maxWidth: 'min(90vw, 760px)',
-  maxHeight: '90vh'
-};
-
-const expandedPhoto = {
-  display: 'block',
-  maxWidth: '90vw',
-  maxHeight: '85vh',
-  objectFit: 'contain',
-  borderRadius: '12px'
-};
-
-const closePreviewButton = {
-  position: 'absolute',
-  top: '-14px',
-  right: '-14px',
-  width: '36px',
-  height: '36px',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  border: 'none',
-  borderRadius: '50%',
-  background: 'white',
-  color: '#0f172a',
-  cursor: 'pointer'
-};
-
-const profilePhotoButton = {
-  width: '100%',
-  marginTop: '6px',
-  padding: '7px 4px',
-  border: '1px solid #2563eb',
-  borderRadius: '8px',
-  background: 'white',
-  color: '#2563eb',
-  fontSize: '11px',
-  fontWeight: 700,
-  cursor: 'pointer'
-};
-
-const replacePhotoButton = {
-  ...profilePhotoButton,
-  marginTop: '6px',
-  padding: '7px 4px',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: '4px',
-  fontSize: '11px'
-};
-
-const selectedProfilePhotoButton = {
-  ...profilePhotoButton,
-  background: '#2563eb',
-  color: 'white'
-};
-
-const photoPreview = {
-  width: '100%',
-  height: '100%',
-  objectFit: 'cover'
-};
-
-const photoPlaceholder = {
-  height: '100%',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  color: '#64748b',
-  fontSize: '12px',
-  fontWeight: 600
-};
-
-const photoCount = {
-  color: '#64748b',
-  margin: 0,
-  textAlign: 'center',
-  fontSize: '12px'
-};
+import './CompleteProfile.css';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
@@ -194,6 +18,10 @@ const emptyForm = {
 
 export default function CompleteProfile() {
   const [formData, setFormData] = useState(emptyForm);
+  const [theme, setTheme] = useState(() => {
+    const savedTheme = localStorage.getItem('complete-profile-theme');
+    return savedTheme === 'dark' ? 'dark' : 'light';
+  });
   const [photoItems, setPhotoItems] = useState([]);
   const [profilePhotoIndex, setProfilePhotoIndex] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -204,6 +32,10 @@ export default function CompleteProfile() {
   const replacePhotoInputRef = useRef(null);
   const replacePhotoIndexRef = useRef(null);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    localStorage.setItem('complete-profile-theme', theme);
+  }, [theme]);
 
   useEffect(() => {
     if (!previewPhoto) return undefined;
@@ -391,136 +223,194 @@ export default function CompleteProfile() {
 
   if (loading) {
     return (
-      <div className="auth-container">
-        <div className="auth-box">
-          <h2>Setting up your profile</h2>
-          <p>Loading your details...</p>
+      <div className="profile-setup-page" data-theme={theme}>
+        <div className="profile-setup-loading">
+          <span className="profile-setup-loading-icon"><Heart size={22} fill="currentColor" /></span>
+          <h1>Getting things ready</h1>
+          <p>Loading your profile details...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="auth-container">
-      <div className="auth-box" style={{ maxWidth: '560px', padding: '32px 28px' }}>
-        <h1 className="logo">CUZZO'S ✨</h1>
-        <h2 style={{ marginBottom: '6px' }}>Complete your profile</h2>
-        <p style={{ color: '#64748b', marginBottom: '18px', fontSize: '14px' }}>
-          Add a photo and share a little more about yourself before you start swiping.
-        </p>
+    <div className="profile-setup-page" data-theme={theme}>
+      <main className="profile-setup-shell">
+        <header className="profile-setup-topbar">
+          <a className="profile-setup-brand" href="/" aria-label="Cuzzo home">cuzzo<span>♥</span></a>
+          <button
+            type="button"
+            className="profile-theme-toggle"
+            onClick={() => setTheme((current) => current === 'light' ? 'dark' : 'light')}
+            aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+            aria-pressed={theme === 'dark'}
+          >
+            {theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}
+            <span>{theme === 'light' ? 'Dark mode' : 'Light mode'}</span>
+          </button>
+        </header>
 
-        {error && <p className="auth-error">{error}</p>}
-
-        <form onSubmit={handleSubmit}>
-          <div style={photoUploadSection}>
-            <label style={photoUploadTitle}>Profile pictures</label>
-            <p style={photoUploadHint}>Add or replace each photo separately. Images must be 5 MB or smaller.</p>
-            <div style={photoSlots}>
-              {Array.from({ length: 3 }, (_, index) => {
-                const photo = photoItems[index] || null;
-                const preview = photo?.preview;
-                return (
-                  <div key={index} style={photoSlot}>
-                    <div style={photoSlotImage}>
-                      {preview ? (
-                        <img src={preview} alt={`Profile photo ${index + 1} preview`} style={photoPreview} />
-                      ) : (
-                        <span style={photoPlaceholder}>+ Photo {index + 1}</span>
-                      )}
-                      {preview && (
-                        <>
-                          <button
-                            type="button"
-                            style={photoDeleteActionButton}
-                            onClick={() => handleDeletePhoto(index)}
-                            disabled={uploading || saving}
-                            aria-label={`Delete photo ${index + 1}`}
-                            title="Delete photo"
-                          >
-                            <Trash2 size={16} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            style={photoPreviewActionButton}
-                            onClick={() => setPreviewPhoto(preview)}
-                            aria-label={`Preview photo ${index + 1}`}
-                            title="Preview photo"
-                          >
-                            <Eye size={16} aria-hidden="true" />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                    {preview && (
-                      <button
-                        type="button"
-                        style={profilePhotoIndex === index ? selectedProfilePhotoButton : profilePhotoButton}
-                        onClick={() => setProfilePhotoIndex(index)}
-                        disabled={uploading || saving}
-                        aria-pressed={profilePhotoIndex === index}
-                      >
-                        {profilePhotoIndex === index ? 'Profile picture' : 'Set as profile'}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      style={replacePhotoButton}
-                      onClick={() => {
-                        replacePhotoIndexRef.current = index;
-                        replacePhotoInputRef.current?.click();
-                      }}
-                      disabled={uploading || saving}
-                    >
-                      <ImagePlus size={14} aria-hidden="true" />
-                      {preview ? 'Replace' : 'Add photo'}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-            <input
-              ref={replacePhotoInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleReplacePhoto}
-              style={{ display: 'none' }}
-            />
-            <p style={photoCount}>
-              {photoItems.filter(Boolean).length
-                ? `${photoItems.filter(Boolean).length} of 3 photos. Changes save when you continue.`
-                : 'No photos selected yet.'}
-            </p>
+        <section className="profile-setup-card" aria-labelledby="profile-setup-title">
+          <div className="profile-setup-heading">
+            <span className="profile-setup-eyebrow"><Sparkles size={14} /> YOUR STORY STARTS HERE</span>
+            <h1 id="profile-setup-title">Let’s make your profile <span>feel like you.</span></h1>
+            <p>Add a few details to help people get to know you. You can update your profile anytime.</p>
           </div>
 
-          <input name="name" value={formData.name} onChange={handleChange} placeholder="Name" style={inputStyle} />
-          <textarea name="bio" value={formData.bio} onChange={handleChange} placeholder="Short bio" maxLength="140" required style={{ ...inputStyle, minHeight: '90px' }} />
-          <input name="phone" value={formData.phone} onChange={handleChange} placeholder="Phone number" required style={inputStyle} />
-          <input name="country" value={formData.country} onChange={handleChange} placeholder="Country" required style={inputStyle} />
-          <textarea name="aboutMe" value={formData.aboutMe} onChange={handleChange} placeholder="About me" maxLength="260" required style={{ ...inputStyle, minHeight: '100px' }} />
+          {error && <p className="profile-setup-error" role="alert">{error}</p>}
 
-          <select name="gender" value={formData.gender} onChange={handleChange} style={inputStyle}>
-            <option value="">I am...</option>
-            <option value="male">Male</option>
-            <option value="female">Female</option>
-            <option value="both">Other</option>
-          </select>
+          <form className="profile-setup-form" onSubmit={handleSubmit}>
+            <section className="profile-photo-section" aria-labelledby="profile-photo-heading">
+              <div className="profile-section-heading">
+                <div>
+                  <h2 id="profile-photo-heading">Your photos</h2>
+                  <p>Choose up to 3 photos. Pick the one you want people to see first.</p>
+                </div>
+                <span className="profile-photo-count-badge">{photoItems.filter(Boolean).length}/3</span>
+              </div>
+              <div className="profile-photo-slots">
+                {Array.from({ length: 3 }, (_, index) => {
+                  const photo = photoItems[index] || null;
+                  const preview = photo?.preview;
+                  return (
+                    <div className={`profile-photo-slot ${preview ? 'has-photo' : ''}`} key={index}>
+                      <div className="profile-photo-image">
+                        {preview ? (
+                          <img src={preview} alt={`Profile photo ${index + 1} preview`} />
+                        ) : (
+                          <span><ImagePlus size={21} /> Photo {index + 1}</span>
+                        )}
+                        {preview && (
+                          <>
+                            <button
+                              type="button"
+                              className="profile-photo-action delete"
+                              onClick={() => handleDeletePhoto(index)}
+                              disabled={uploading || saving}
+                              aria-label={`Delete photo ${index + 1}`}
+                              title="Delete photo"
+                            >
+                              <Trash2 size={15} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              className="profile-photo-action preview"
+                              onClick={() => setPreviewPhoto(preview)}
+                              aria-label={`Preview photo ${index + 1}`}
+                              title="Preview photo"
+                            >
+                              <Eye size={15} aria-hidden="true" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      {preview && (
+                        <button
+                          type="button"
+                          className={`profile-select-photo ${profilePhotoIndex === index ? 'selected' : ''}`}
+                          onClick={() => setProfilePhotoIndex(index)}
+                          disabled={uploading || saving}
+                          aria-pressed={profilePhotoIndex === index}
+                        >
+                          {profilePhotoIndex === index ? 'Main photo' : 'Set as main'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="profile-replace-photo"
+                        onClick={() => {
+                          replacePhotoIndexRef.current = index;
+                          replacePhotoInputRef.current?.click();
+                        }}
+                        disabled={uploading || saving}
+                      >
+                        <ImagePlus size={14} aria-hidden="true" />
+                        {preview ? 'Replace photo' : 'Add a photo'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              <input
+                ref={replacePhotoInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleReplacePhoto}
+                className="profile-photo-file-input"
+                tabIndex={-1}
+                aria-hidden="true"
+              />
+              <p className="profile-photo-hint">Use a clear photo of yourself. Images must be 5 MB or smaller.</p>
+            </section>
 
-          <select name="lookingFor" value={formData.lookingFor} onChange={handleChange} required style={{ ...inputStyle, marginBottom: '12px' }}>
-            <option value="">Looking for...</option>
-            <option value="male">Men</option>
-            <option value="female">Women</option>
-            <option value="both">Both</option>
-          </select>
+            <div className="profile-fields-heading">
+              <h2>Your details</h2>
+              <p>A little context makes it easier to find your kind of connection.</p>
+            </div>
 
-          <button type="submit" className="btn-primary" disabled={saving || uploading}>
-            {saving ? 'Saving...' : uploading ? 'Uploading image...' : 'Continue to Swipe'}
-          </button>
-        </form>
-      </div>
+            <label className="profile-field">
+              <span>Name</span>
+              <input name="name" value={formData.name} onChange={handleChange} placeholder="What should people call you?" />
+            </label>
+
+            <label className="profile-field">
+              <span>Phone number</span>
+              <input name="phone" value={formData.phone} onChange={handleChange} placeholder="Your contact number" type="tel" required />
+            </label>
+
+            <label className="profile-field">
+              <span>Country</span>
+              <input name="country" value={formData.country} onChange={handleChange} placeholder="Where are you based?" required />
+            </label>
+
+            <label className="profile-field">
+              <span>I am</span>
+              <select name="gender" value={formData.gender} onChange={handleChange}>
+                <option value="">Choose an option</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+                <option value="both">Other</option>
+              </select>
+            </label>
+
+            <label className="profile-field profile-field-full">
+              <span>Short bio</span>
+              <small>A quick introduction people will see on your profile. Keep it light and in your own words.</small>
+              <textarea name="bio" value={formData.bio} onChange={handleChange} placeholder="A few words that capture your vibe..." maxLength="140" required />
+              <em>{formData.bio.length}/140</em>
+            </label>
+
+            <label className="profile-field profile-field-full">
+              <span>About me</span>
+              <small>Share your interests, what you enjoy doing, or something you’d love a new match to know.</small>
+              <textarea name="aboutMe" value={formData.aboutMe} onChange={handleChange} placeholder="I’m happiest when..., I’m really into..." maxLength="260" required />
+              <em>{formData.aboutMe.length}/260</em>
+            </label>
+
+            <label className="profile-field profile-field-full">
+              <span>Who are you looking for?</span>
+              <small>Choose who you’d like to meet. This helps us show you more relevant profiles.</small>
+              <select name="lookingFor" value={formData.lookingFor} onChange={handleChange} required>
+                <option value="">Choose who you’d like to meet</option>
+                <option value="male">Men</option>
+                <option value="female">Women</option>
+                <option value="both">Everyone</option>
+              </select>
+            </label>
+
+            <button type="submit" className="profile-continue-button" disabled={saving || uploading}>
+              {saving ? 'Saving your profile...' : uploading ? 'Uploading photos...' : 'Continue to discover'}
+              {!saving && !uploading && <ArrowRight size={17} />}
+            </button>
+          </form>
+          <p className="profile-setup-footnote"><Heart size={13} fill="currentColor" /> Your profile helps make meaningful connections.</p>
+        </section>
+      </main>
+
       {previewPhoto && (
-        <div style={previewBackdrop} onClick={() => setPreviewPhoto(null)}>
+        <div className="profile-preview-backdrop" onClick={() => setPreviewPhoto(null)}>
           <div
-            style={previewDialog}
+            className="profile-preview-dialog"
             role="dialog"
             aria-modal="true"
             aria-label="Profile photo preview"
@@ -528,13 +418,13 @@ export default function CompleteProfile() {
           >
             <button
               type="button"
-              style={closePreviewButton}
+              className="profile-preview-close"
               onClick={() => setPreviewPhoto(null)}
               aria-label="Close photo preview"
             >
               <X size={20} aria-hidden="true" />
             </button>
-            <img src={previewPhoto} alt="Full-size profile photo preview" style={expandedPhoto} />
+            <img src={previewPhoto} alt="Full-size profile photo preview" />
           </div>
         </div>
       )}

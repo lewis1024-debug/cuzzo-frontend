@@ -73,7 +73,9 @@ const Chats = () => {
         <div className="chat-list">
           {sortedChats.map((chat) => {
             const otherUser = chat.user || chat;
-            const lastMessage = chat.lastMessage || {};
+            const lastMessage = typeof chat.lastMessage === 'string'
+              ? { text: chat.lastMessage, sender: chat.lastMessageSender }
+              : chat.lastMessage || {};
             const lastText = lastMessage.text || 'Start a conversation';
             const isMine = lastMessage.sender === myId;
             const conversationMeta = getConversationMeta(otherUser._id);
@@ -102,7 +104,9 @@ const Chats = () => {
                     <p className="last-message">
                       {isMine ? 'You: ' : ''}{previewText || 'Start a conversation'}
                     </p>
-                    {unreadCount > 0 && <span className="unread-badge">{unreadCount}</span>}
+                    {unreadCount > 0 && (
+                      <span className="unread-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>
+                    )}
                   </div>
                 </div>
               </Link>

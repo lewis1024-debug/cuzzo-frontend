@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { CalendarDays, Eye, Heart, MapPin, MessageCircle, Sparkles, X } from 'lucide-react';
 import './Matches.css';
 import { getProfileImage } from '../utils/avatar';
 
@@ -11,9 +12,26 @@ function Matches() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedMatch, setSelectedMatch] = useState(null);
+  const [viewingPhoto, setViewingPhoto] = useState(null);
   const navigate = useNavigate();
 
   const token = localStorage.getItem('token');
+  const selectedMatchLocation = selectedMatch
+    ? [selectedMatch.state, selectedMatch.country || selectedMatch.location].filter(Boolean).join(', ')
+    : '';
+
+  useEffect(() => {
+    if (!selectedMatch && !viewingPhoto) return undefined;
+
+    const closeOnEscape = (event) => {
+      if (event.key !== 'Escape') return;
+      if (viewingPhoto) setViewingPhoto(null);
+      else setSelectedMatch(null);
+    };
+
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [selectedMatch, viewingPhoto]);
 
   const normalizeMatches = (data) => {
     if (!Array.isArray(data)) return [];
@@ -111,28 +129,121 @@ function Matches() {
             aria-label={`${selectedMatch.name}'s account`}
             onClick={(event) => event.stopPropagation()}
           >
-            <button className="match-modal-close" onClick={() => setSelectedMatch(null)} aria-label="Close account details">
-              ×
+            <button
+              type="button"
+              className="match-modal-close"
+              onClick={() => setSelectedMatch(null)}
+              aria-label="Close account details"
+            >
+              <X size={19} />
             </button>
-            <img className="match-modal-pic" src={selectedMatch.profilePic} alt={selectedMatch.name} />
-            <h2>{selectedMatch.name}</h2>
-            {selectedMatch.age && <p><b>Age:</b> {selectedMatch.age}</p>}
-            {(selectedMatch.country || selectedMatch.location) && (
-              <p><b>Location:</b> {selectedMatch.country || selectedMatch.location}</p>
-            )}
-            {selectedMatch.bio && <p>{selectedMatch.bio}</p>}
-            {selectedMatch.aboutMe && <p>{selectedMatch.aboutMe}</p>}
-            {Array.isArray(selectedMatch.photos) && selectedMatch.photos.length > 0 && (
-              <div className="match-modal-photos">
-                {selectedMatch.photos.map((photo, index) => (
-                  <img key={`${photo}-${index}`} src={photo} alt={`${selectedMatch.name}'s photo ${index + 2}`} />
-                ))}
+            <div className="match-profile-cover">
+              <img className="match-modal-pic" src={selectedMatch.profilePic} alt={selectedMatch.name} />
+              <div className="match-profile-cover-shade" />
+              <button
+                type="button"
+                className="match-photo-view-button match-photo-view-cover"
+                onClick={() => setViewingPhoto({
+                  src: selectedMatch.profilePic,
+                  alt: `${selectedMatch.name}'s profile photo`
+                })}
+                aria-label={`View ${selectedMatch.name}'s profile photo`}
+              >
+                <Eye size={17} /> <span>View photo</span>
+              </button>
+              <div className="match-profile-cover-copy">
+                <span className="match-profile-kicker"><Sparkles size={13} /> YOUR NEW CONNECTION</span>
+                <h2>{selectedMatch.name}</h2>
+                <div className="match-profile-meta">
+                  {selectedMatch.age && (
+                    <span><CalendarDays size={14} /> {selectedMatch.age}</span>
+                  )}
+                  {selectedMatchLocation && (
+                    <span>
+                      <MapPin size={14} />
+                      {selectedMatchLocation}
+                    </span>
+                  )}
+                </div>
               </div>
-            )}
-            <button className="lets-talk-btn" onClick={() => handleStartChat(selectedMatch._id)}>
-              Chat
-            </button>
+            </div>
+
+            <div className="match-profile-content">
+              {selectedMatch.bio && (
+                <section className="match-profile-about">
+                  <span className="match-profile-section-label">A LITTLE ABOUT ME</span>
+                  <p>{selectedMatch.bio}</p>
+                </section>
+              )}
+              {selectedMatch.aboutMe && (
+                <section className="match-profile-about">
+                  <span className="match-profile-section-label">GET TO KNOW {selectedMatch.name.toUpperCase()}</span>
+                  <p>{selectedMatch.aboutMe}</p>
+                </section>
+              )}
+              {Array.isArray(selectedMatch.photos) && selectedMatch.photos.length > 0 && (
+                <section className="match-profile-gallery-section">
+                  <div className="match-profile-gallery-heading">
+                    <div>
+                      <h3>More moments</h3>
+                      <p>A few more glimpses of {selectedMatch.name}.</p>
+                    </div>
+                    <span>{selectedMatch.photos.length} photos</span>
+                  </div>
+                  <div className="match-modal-photos">
+                    {selectedMatch.photos.map((photo, index) => {
+                      const photoUrl = getProfileImage(photo, selectedMatch.name);
+                      return (
+                        <button
+                          type="button"
+                          className="match-gallery-photo"
+                          key={`${photo}-${index}`}
+                          onClick={() => setViewingPhoto({
+                            src: photoUrl,
+                            alt: `${selectedMatch.name}'s photo ${index + 2}`
+                          })}
+                          aria-label={`View ${selectedMatch.name}'s photo ${index + 2}`}
+                        >
+                          <img src={photoUrl} alt="" />
+                          <span className="match-photo-view-button match-photo-view-gallery" aria-hidden="true">
+                            <Eye size={16} />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+              <button className="match-account-chat-btn" onClick={() => handleStartChat(selectedMatch._id)}>
+                <MessageCircle size={17} />
+                Start a conversation
+                <Heart size={15} fill="currentColor" />
+              </button>
+            </div>
           </section>
+        </div>
+      )}
+      {viewingPhoto && (
+        <div
+          className="match-photo-viewer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Photo viewer"
+          onClick={() => setViewingPhoto(null)}
+        >
+          <button
+            type="button"
+            className="match-photo-viewer-close"
+            onClick={() => setViewingPhoto(null)}
+            aria-label="Close photo viewer"
+          >
+            <X size={20} />
+          </button>
+          <img
+            src={viewingPhoto.src}
+            alt={viewingPhoto.alt}
+            onClick={(event) => event.stopPropagation()}
+          />
         </div>
       )}
     </div>
