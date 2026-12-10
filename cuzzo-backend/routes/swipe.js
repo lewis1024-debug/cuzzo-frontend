@@ -18,7 +18,7 @@ router.post('/', verifyToken, async (req, res) => {
     await Swipe.findOneAndUpdate(
       { swiper: myId, swiped: likedUserId },
       { type },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     // 2. CHECK FOR MATCH - did they already like me?

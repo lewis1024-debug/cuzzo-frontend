@@ -115,7 +115,7 @@ app.post('/api/swipe', verifyToken, async (req, res) => {
     await Swipe.findOneAndUpdate(
       { swiper: myId, swiped: likedUserId },
       { type },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     if (type === 'like') {
@@ -493,7 +493,7 @@ io.on('connection', (socket) => {
           lastMessageSender: senderId,
           lastMessageTime: new Date()
         },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
       );
 
       io.to(room).emit('receive-message', normalizedMessage);
@@ -536,7 +536,7 @@ io.on('connection', (socket) => {
       const message = await Message.findOneAndUpdate(
         { _id: messageId, receiver: receiverId, isDelivered: false },
         { $set: { isDelivered: true } },
-        { new: true }
+        { returnDocument: 'after' }
       ).select('sender');
 
       if (!message) return;

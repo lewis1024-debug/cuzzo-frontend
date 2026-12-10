@@ -47,7 +47,7 @@ router.put('/update', authMiddleware, async (req, res) => {
     const updatedUser = await User.findByIdAndUpdate(
       req.user.id,
       updatePayload,
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     ).select('-password');
 
     if (!updatedUser) return res.status(404).json({ message: 'User not found' });
@@ -99,7 +99,7 @@ router.post('/upload', authMiddleware, upload.fields([
         ...(primaryProfilePic ? { profilePic: primaryProfilePic } : {}),
         ...(galleryPhotos.length ? { photos: galleryPhotos } : {})
       },
-      { new: true }
+      { returnDocument: 'after' }
     ).select('-password');
 
     if (!updatedUser) return res.status(404).json({ message: 'User not found' });
