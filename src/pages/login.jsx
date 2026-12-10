@@ -11,6 +11,9 @@ const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replac
 function Login() {
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
+  const [canResendVerification, setCanResendVerification] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendMessage, setResendMessage] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
@@ -18,6 +21,8 @@ function Login() {
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
+    setCanResendVerification(false);
+    setResendMessage('');
   };
 
   const handleLogin = async (e) => {
@@ -35,9 +40,28 @@ function Login() {
       login(res.data.user, res.data.token);
       navigate('/swipe'); 
     } catch (err) {
-      setError(getAuthErrorMessage(err, 'Login failed'));
+      const responseData = err?.response?.data;
+      setError(responseData?.message || getAuthErrorMessage(err, 'Login failed'));
+      setCanResendVerification(responseData?.canResendVerification === true);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    setResendLoading(true);
+    setResendMessage('');
+
+    try {
+      const res = await axios.post(`${API_URL}/api/auth/resend-verification`, {
+        email: formData.email.trim().toLowerCase()
+      });
+      setResendMessage(res.data.message);
+      setCanResendVerification(false);
+    } catch (err) {
+      setResendMessage(getAuthErrorMessage(err, 'Could not resend verification email'));
+    } finally {
+      setResendLoading(false);
     }
   };
 
@@ -46,7 +70,7 @@ function Login() {
       <div className="auth-box">
         <h1 className="logo">CUZZO</h1>
         <h2>Login</h2>
-        {error && <p className="auth-error">{error}</p>}
+        {error && <p className="auth-error" role="alert">{error}</p>}
 
         <form onSubmit={handleLogin}>
           <input 
@@ -87,6 +111,18 @@ function Login() {
             {loading ? 'Logging in...' : 'Login'}
           </button>
         </form>
+
+        {canResendVerification && (
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={handleResendVerification}
+            disabled={resendLoading || !formData.email.trim()}
+          >
+            {resendLoading ? 'Sending...' : 'Resend verification email'}
+          </button>
+        )}
+        {resendMessage && <p className="auth-success" role="status">{resendMessage}</p>}
 
         {/* FORGOT PASSWORD LINK */}
         <p className="forgot-password">

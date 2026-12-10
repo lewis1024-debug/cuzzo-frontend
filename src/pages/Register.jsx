@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { Eye, EyeOff, Check, X } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
 import { getAuthErrorMessage } from '../utils/authError';
 import { countryOptions, getStateOptions } from '../utils/locationData';
 import './Auth.css';
@@ -14,6 +13,7 @@ function Register() {
     name: '', email: '', password: '', age: '', gender: '', lookingFor: '', country: '', state: ''
   });
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [passwordRules, setPasswordRules] = useState({
     length: false,
@@ -22,9 +22,6 @@ function Register() {
     number: false,
     special: false
   });
-  const { login } = useAuth();
-  const navigate = useNavigate();
-
   // MUST MATCH BACKEND REGEX: 1 upper, 1 lower, 1 number, 1 special, min 8
   const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
 
@@ -91,8 +88,7 @@ function Register() {
 
     try {
       const res = await axios.post(`${API_URL}/api/auth/register`, dataToSend);
-      login(res.data.user, res.data.token);
-      navigate('/complete-profile');
+      setSuccess(res.data.message || 'Check your email for a verification link.');
     } catch (err) {
       setError(getAuthErrorMessage(err, 'Registration failed'));
     }
@@ -110,97 +106,104 @@ function Register() {
       <div className="auth-box">
         <h1 className="logo">CUZZO'S 🔥</h1>
         <h2>Create Account</h2>
-        {error && <p className="auth-error">{error}</p>}
+        {success ? (
+          <>
+            <p className="auth-success" role="status">{success}</p>
+            <p className="auth-switch">
+              <Link to="/login">Continue to login</Link>
+            </p>
+          </>
+        ) : (
+          <>
+            {error && <p className="auth-error">{error}</p>}
+            <form onSubmit={handleRegister}>
+              <input name="name" placeholder="Name" onChange={handleChange} value={formData.name} required />
+              <input name="email" type="email" placeholder="Email" onChange={handleChange} value={formData.email} required />
 
-        <form onSubmit={handleRegister}>
-          <input name="name" placeholder="Name" onChange={handleChange} value={formData.name} required />
-          <input name="email" type="email" placeholder="Email" onChange={handleChange} value={formData.email} required />
-
-          {/* PASSWORD WITH EYE ICON + STRENGTH */}
-          <div className="password-wrapper">
-            <input
-              name="password"
-              type={showPassword? "text" : "password"}
-              placeholder="Password"
-              onChange={handleChange}
-              value={formData.password}
-              required
-            />
-            <button type="button" onClick={() => setShowPassword(!showPassword)} className="eye-btn">
-              {showPassword? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
-          </div>
-
-          {/* LIVE STRENGTH BAR + CHECKLIST */}
-          {formData.password && (
-            <div className="strength-wrapper">
-              <div className="strength-bar-bg">
-                <div
-                  className={`strength-bar-fill strength-${getStrengthText()}`}
-                  style={{ width: `${(passwordStrength / 5) * 100}%` }}
-                ></div>
+              <div className="password-wrapper">
+                <input
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Password"
+                  onChange={handleChange}
+                  value={formData.password}
+                  required
+                />
+                <button type="button" onClick={() => setShowPassword(!showPassword)} className="eye-btn">
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
               </div>
-              <p className={`strength-text strength-${getStrengthText()}`}>
-                Strength: {getStrengthText().charAt(0).toUpperCase() + getStrengthText().slice(1)}
-              </p>
 
-              {/* CHECKLIST */}
-              <div className="password-rules-list">
-                <Rule met={passwordRules.length} text="At least 8 characters" />
-                <Rule met={passwordRules.upper} text="1 Uppercase letter" />
-                <Rule met={passwordRules.lower} text="1 Lowercase letter" />
-                <Rule met={passwordRules.number} text="1 Number" />
-                <Rule met={passwordRules.special} text="1 Special character @$!%*?&" />
-              </div>
-            </div>
-          )}
+              {formData.password && (
+                <div className="strength-wrapper">
+                  <div className="strength-bar-bg">
+                    <div
+                      className={`strength-bar-fill strength-${getStrengthText()}`}
+                      style={{ width: `${(passwordStrength / 5) * 100}%` }}
+                    ></div>
+                  </div>
+                  <p className={`strength-text strength-${getStrengthText()}`}>
+                    Strength: {getStrengthText().charAt(0).toUpperCase() + getStrengthText().slice(1)}
+                  </p>
 
-          <input name="age" type="number" placeholder="Age 18+" onChange={handleChange} value={formData.age} min="18" required />
+                  <div className="password-rules-list">
+                    <Rule met={passwordRules.length} text="At least 8 characters" />
+                    <Rule met={passwordRules.upper} text="1 Uppercase letter" />
+                    <Rule met={passwordRules.lower} text="1 Lowercase letter" />
+                    <Rule met={passwordRules.number} text="1 Number" />
+                    <Rule met={passwordRules.special} text="1 Special character @$!%*?&" />
+                  </div>
+                </div>
+              )}
 
-          <select name="gender" value={formData.gender} onChange={handleChange} required>
-            <option value="">I am...</option>
-            <option value="male">Male</option>
-            <option value="female">Female</option>
-            <option value="other">Other</option>
-          </select>
+              <input name="age" type="number" placeholder="Age 18+" onChange={handleChange} value={formData.age} min="18" required />
 
-          <select name="lookingFor" value={formData.lookingFor} onChange={handleChange} required>
-            <option value="">Looking for...</option>
-            <option value="male">Men</option>
-            <option value="female">Women</option>
-            <option value="both">Both</option>
-          </select>
+              <select name="gender" value={formData.gender} onChange={handleChange} required>
+                <option value="">I am...</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+                <option value="other">Other</option>
+              </select>
 
-          <select name="country" value={formData.country} onChange={handleChange} required>
-            <option value="">Select country</option>
-            {countryOptions.map((country) => (
-              <option key={country} value={country}>{country}</option>
-            ))}
-          </select>
+              <select name="lookingFor" value={formData.lookingFor} onChange={handleChange} required>
+                <option value="">Looking for...</option>
+                <option value="male">Men</option>
+                <option value="female">Women</option>
+                <option value="both">Both</option>
+              </select>
 
-          <select name="state" value={formData.state} onChange={handleChange} required disabled={!formData.country}>
-            <option value="">Select state</option>
-            {getStateOptions(formData.country).map((stateName) => (
-              <option key={stateName} value={stateName}>{stateName}</option>
-            ))}
-          </select>
+              <select name="country" value={formData.country} onChange={handleChange} required>
+                <option value="">Select country</option>
+                {countryOptions.map((country) => (
+                  <option key={country} value={country}>{country}</option>
+                ))}
+              </select>
 
-          <button
-            type="submit"
-            className="btn-primary"
-            disabled={!isPasswordStrong}
-          >
-            {isPasswordStrong? 'Create Account' : 'Complete Password Requirements'}
-          </button>
-        </form>
+              <select name="state" value={formData.state} onChange={handleChange} required disabled={!formData.country}>
+                <option value="">Select state</option>
+                {getStateOptions(formData.country).map((stateName) => (
+                  <option key={stateName} value={stateName}>{stateName}</option>
+                ))}
+              </select>
 
-        <p className="auth-switch">
-          Already have an account? <Link to="/login">Login here</Link>
-        </p>
+              <button
+                type="submit"
+                className="btn-primary"
+                disabled={!isPasswordStrong}
+              >
+                {isPasswordStrong ? 'Create Account' : 'Complete Password Requirements'}
+              </button>
+            </form>
 
-        <p className="auth-legal-links">
-          By creating an account, you agree to the <Link to="/terms">Terms of Service</Link> and acknowledge the <Link to="/privacy">Privacy Policy</Link>.
-        </p>
+            <p className="auth-switch">
+              Already have an account? <Link to="/login">Login here</Link>
+            </p>
+
+            <p className="auth-legal-links">
+              By creating an account, you agree to the <Link to="/terms">Terms of Service</Link> and acknowledge the <Link to="/privacy">Privacy Policy</Link>.
+            </p>
+          </>
+        )}
       </div>
     </div>
   );

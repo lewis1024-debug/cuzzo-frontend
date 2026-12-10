@@ -1,6 +1,7 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { createHash, randomBytes } from 'node:crypto';
 import User from '../models/User.js';
 import authMiddleware from '../middleware/auth.js';
 import nodemailer from 'nodemailer';
@@ -24,6 +25,13 @@ const loginRateLimit = rateLimit({
 });
 
 const forgotPasswordRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 3,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+const resendVerificationRateLimit = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 3,
   standardHeaders: true,
@@ -58,7 +66,7 @@ const getEmailTransporter = () => {
 
   const { EMAIL_USER, EMAIL_PASS } = process.env;
   if (!EMAIL_USER || !EMAIL_PASS) {
-    throw new Error('EMAIL_USER and EMAIL_PASS must be configured to send password reset emails');
+    throw new Error('EMAIL_USER and EMAIL_PASS must be configured to send emails');
   }
 
   transporter = nodemailer.createTransport({
@@ -66,6 +74,36 @@ const getEmailTransporter = () => {
     auth: { user: EMAIL_USER, pass: EMAIL_PASS }
   });
   return transporter;
+};
+
+const createVerificationToken = () => {
+  const token = randomBytes(32).toString('hex');
+  return {
+    token,
+    hashedToken: createHash('sha256').update(token).digest('hex')
+  };
+};
+
+const sendVerificationEmail = async (user, token) => {
+  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+  const verificationUrl = `${frontendUrl}/verify-email?token=${encodeURIComponent(token)}`;
+  const safeVerificationUrl = escapeHtml(verificationUrl);
+  const safeName = escapeHtml(user.name || 'there');
+
+  await getEmailTransporter().sendMail({
+    from: `"CUZZO'S" <${process.env.EMAIL_USER}>`,
+    to: user.email,
+    subject: 'Verify your CUZZO email address',
+    text: `Hi ${user.name || 'there'}, verify your email address: ${verificationUrl}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto;">
+        <h2 style="color: #ef4444;">CUZZO'S 🔥</h2>
+        <p>Hi ${safeName},</p>
+        <p>Please verify your email address to finish creating your CUZZO account.</p>
+        <a href="${safeVerificationUrl}" style="background:#ef4444;color:white;padding:12px 24px;text-decoration:none;border-radius:5px;display:inline-block;">Verify email</a>
+      </div>
+    `
+  });
 };
 
 // @route   POST /api/auth/register
@@ -79,44 +117,44 @@ router.post('/register', registerRateLimit, validatePassword, async (req, res) =
       return res.status(400).json({ message: 'You must be at least 18 years old to join CUZZO' });
     }
 
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (!normalizedEmail) {
+      return res.status(400).json({ message: 'Email is required' });
+    }
+
     // Check if user exists
-    let user = await User.findOne({ email });
+    let user = await User.findOne({ email: normalizedEmail });
     if (user) {
       return res.status(400).json({ message: 'User already exists' });
     }
 
-    // Create user
+    const { token: verificationToken, hashedToken } = createVerificationToken();
     user = new User({
       name,
-      email,
+      email: normalizedEmail,
       password, // will be hashed in pre-save hook in User model
       age,
       gender,
       lookingFor,
       country,
-      state
+      state,
+      isVerified: false,
+      verificationToken: hashedToken
     });
 
     await user.save();
 
-    // Create JWT
-    const payload = { user: { id: user.id } };
-    const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '7d' });
+    try {
+      await sendVerificationEmail(user, verificationToken);
+    } catch (emailError) {
+      console.error('Registration verification email failed:', emailError);
+      return res.status(503).json({
+        message: 'Account created, but the verification email could not be sent. Please request a resend from the login page.'
+      });
+    }
 
     res.status(201).json({
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        age: user.age,
-        gender: user.gender,
-        lookingFor: user.lookingFor,
-        country: user.country,
-        state: user.state,
-        photos: user.photos,
-        bio: user.bio
-      }
+      message: 'Account created. Please verify your email before logging in.'
     });
   } catch (err) {
     console.error(err.message);
@@ -138,6 +176,13 @@ router.post('/login', loginRateLimit, async (req, res) => {
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       return res.status(400).json({ message: 'Invalid credentials' });
+    }
+
+    if (!user.isVerified) {
+      return res.status(403).json({
+        message: 'Please verify your email first',
+        canResendVerification: true
+      });
     }
 
     // 3. Create token
@@ -162,6 +207,62 @@ router.post('/login', loginRateLimit, async (req, res) => {
   } catch (err) {
     console.error(err.message);
     res.status(500).json({ message: 'Server error' });
+  }
+});
+
+router.get('/verify-email', async (req, res) => {
+  const { token } = req.query;
+  if (typeof token !== 'string' || !token) {
+    return res.status(400).json({ message: 'Invalid verification link' });
+  }
+
+  try {
+    const user = await User.findOneAndUpdate(
+      {
+        verificationToken: createHash('sha256').update(token).digest('hex'),
+        isVerified: false
+      },
+      {
+        $set: { isVerified: true },
+        $unset: { verificationToken: 1 }
+      },
+      { returnDocument: 'after' }
+    );
+
+    if (!user) {
+      return res.status(400).json({ message: 'Invalid verification link' });
+    }
+
+    res.status(200).json({ message: 'Email verified successfully' });
+  } catch (err) {
+    console.error('Email verification failed:', err);
+    res.status(500).json({ message: 'Could not verify email' });
+  }
+});
+
+router.post('/resend-verification', resendVerificationRateLimit, async (req, res) => {
+  const email = typeof req.body?.email === 'string'
+    ? req.body.email.trim().toLowerCase()
+    : '';
+  if (!email) {
+    return res.status(400).json({ message: 'Email is required' });
+  }
+
+  try {
+    const user = await User.findOne({ email, isVerified: false });
+    if (user) {
+      const { token, hashedToken } = createVerificationToken();
+      user.verificationToken = hashedToken;
+      await user.save();
+      await sendVerificationEmail(user, token);
+    }
+
+    res.status(200).json({
+      message: 'If an unverified account exists for this email, a verification link has been sent.'
+    });
+  } catch (err) {
+    console.error('Verification email resend failed:', err);
+    res.status(500).json({ message: 'Could not resend verification email' });
   }
 });
 

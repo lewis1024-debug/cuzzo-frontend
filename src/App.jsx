@@ -16,6 +16,7 @@ import Chats from './pages/Chats'
 import Chat from './pages/Chat'
 import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
+import VerifyEmail from './pages/VerifyEmail'
 import LegalPage from './pages/LegalPage'
 // Layout wrapper for pages with navbar
 function AppLayout({ children }) {
@@ -40,6 +41,7 @@ function AppRoutes() {
         <Route path="/terms" element={<LegalPage type="terms" />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password/:token" element={<ResetPassword />} />
+        <Route path="/verify-email" element={<VerifyEmail />} />
 
         {/* Redirect any unknown public routes to landing */}
         {/* ========== PROTECTED ROUTES - WITH NAVBAR ========== */}
