@@ -1,7 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
-import { useAuth } from '../context/AuthContext';
 import { countryOptions, getStateOptions } from '../utils/locationData';
 import InterestPicker from '../components/InterestPicker';
 import { DISCOVER_LOCATIONS } from '../utils/discoverOptions';
@@ -20,7 +19,6 @@ export default function Profile() {
   const [isCropping, setIsCropping] = useState(false);
   const fileInputRef = useRef(null);
   const navigate = useNavigate();
-  const { logout } = useAuth();
 
   // FETCH USER WHEN PAGE LOADS
   useEffect(() => {
@@ -202,13 +200,8 @@ export default function Profile() {
     }
   };
 
-  const handleLogoutClick = () => {
-    logout();
-    navigate('/login');
-  };
-
   if (!user) return (
-    <div style={container}>
+    <div className="profile-page" style={container}>
       <div style={card}>
         <h2 style={heading}>Loading your profile...</h2>
         <p style={mutedText}>Please wait a moment.</p>
@@ -217,7 +210,7 @@ export default function Profile() {
   );
 
   return (
-    <div style={container}>
+    <div className="profile-page" style={container}>
       <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@400;700&family=Poppins:wght@400;600;700&display=swap" rel="stylesheet" />
 
       <div style={card}>
@@ -326,7 +319,7 @@ export default function Profile() {
 
         <div style={btnGroup}>
           <button style={btnSecondary} onClick={() => navigate('/settings')}>
-            Settings &amp; blocked users
+            Settings
           </button>
           <button style={btnPrimary} onClick={() => navigate('/complete-profile')}>
             Complete Your Profile
@@ -336,9 +329,6 @@ export default function Profile() {
           </button>
           <button style={btnSecondary} onClick={() => navigate('/matches')}>
             My Matches
-          </button>
-          <button style={btnDanger} onClick={handleLogoutClick}>
-            Logout
           </button>
         </div>
       </div>
@@ -489,18 +479,6 @@ const btnSecondary = {
   fontSize: '15px',
   fontWeight: '700',
   cursor: 'pointer',
-};
-
-const btnDanger = {
-  padding: '12px 14px',
-  background: '#ef4444',
-  color: 'white',
-  border: 'none',
-  borderRadius: '12px',
-  fontSize: '15px',
-  fontWeight: '700',
-  cursor: 'pointer',
-  marginTop: '8px',
 };
 
 const input = {

@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import './CompleteProfile.css';
 import InterestPicker from '../components/InterestPicker';
 import { DISCOVER_LOCATIONS } from '../utils/discoverOptions';
+import { loadAppSettings, saveAppSettings } from '../utils/appSettings';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
@@ -22,10 +23,7 @@ const emptyForm = {
 
 export default function CompleteProfile() {
   const [formData, setFormData] = useState(emptyForm);
-  const [theme, setTheme] = useState(() => {
-    const savedTheme = localStorage.getItem('complete-profile-theme');
-    return savedTheme === 'dark' ? 'dark' : 'light';
-  });
+  const [theme, setTheme] = useState(() => loadAppSettings().theme);
   const [photoItems, setPhotoItems] = useState([]);
   const [profilePhotoIndex, setProfilePhotoIndex] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -38,7 +36,7 @@ export default function CompleteProfile() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    localStorage.setItem('complete-profile-theme', theme);
+    saveAppSettings({ ...loadAppSettings(), theme });
   }, [theme]);
 
   useEffect(() => {

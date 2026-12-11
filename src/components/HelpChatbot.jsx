@@ -106,6 +106,25 @@ export default function HelpChatbot() {
     }
   }, [isOpen, messages]);
 
+  useEffect(() => {
+    const openHelp = () => {
+      setComplaintOpen(false);
+      setIsOpen(true);
+    };
+    const openComplaint = () => {
+      setComplaintError('');
+      setComplaintSent(false);
+      setComplaintOpen(true);
+      setIsOpen(true);
+    };
+    window.addEventListener('cuzzo:open-help', openHelp);
+    window.addEventListener('cuzzo:open-complaint', openComplaint);
+    return () => {
+      window.removeEventListener('cuzzo:open-help', openHelp);
+      window.removeEventListener('cuzzo:open-complaint', openComplaint);
+    };
+  }, []);
+
   const sendMessage = (question) => {
     const text = question.trim();
     if (!text) return;

@@ -2,6 +2,15 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { DISCOVER_INTERESTS } from '../constants/discoverOptions.js';
 
+const preferencesSchema = new mongoose.Schema({
+  whoCanMessage: { type: String, enum: ['matches', 'nobody'], default: 'matches' },
+  showOnlineStatus: { type: Boolean, default: true },
+  readReceipts: { type: Boolean, default: true },
+  messageNotifications: { type: Boolean, default: true },
+  matchNotifications: { type: Boolean, default: true },
+  sound: { type: Boolean, default: true }
+}, { _id: false });
+
 const userSchema = new mongoose.Schema({
   // AUTH FIELDS
   name: {
@@ -66,6 +75,7 @@ const userSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User'
   }],
+  preferences: { type: preferencesSchema, default: () => ({}) },
 
   // ONLINE STATUS FIELDS
   isOnline: {

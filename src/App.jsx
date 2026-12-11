@@ -1,8 +1,10 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
-import { Suspense } from 'react'
-import { AuthProvider } from './context/AuthContext'
+import { Suspense, useEffect } from 'react'
+import { AuthProvider, useAuth } from './context/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import Navbar from './components/Navbar' // <- your navbar
+import { applyAppSettings, loadAppSettings } from './utils/appSettings'
+import './app-theme.css'
 
 // Import pages
 import LandingPage from './pages/LandingPage'
@@ -19,6 +21,17 @@ import ResetPassword from './pages/ResetPassword'
 import VerifyEmail from './pages/VerifyEmail'
 import LegalPage from './pages/LegalPage'
 import Settings from './pages/Settings'
+
+function AppPreferences() {
+  const { user } = useAuth();
+
+  useEffect(() => {
+    applyAppSettings(loadAppSettings(user?._id));
+  }, [user?._id]);
+
+  return null;
+}
+
 // Layout wrapper for pages with navbar
 function AppLayout({ children }) {
   return (
@@ -64,6 +77,7 @@ function App() {
   return (
     <AuthProvider>
       <Router>
+        <AppPreferences />
         <AppRoutes />
       </Router>
     </AuthProvider>

@@ -1,53 +1,251 @@
 .settings-page {
   min-height: 100vh;
   box-sizing: border-box;
-  padding: 28px 18px 100px;
-  background: linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%);
-  font-family: Poppins, sans-serif;
+  padding: 28px 18px 110px;
+  background: #080b14;
+  color: #f8fafc;
+  font-family: 'DM Sans', 'Segoe UI', sans-serif;
 }
 
-.settings-card {
-  width: min(100%, 560px);
-  box-sizing: border-box;
+.settings-shell {
+  width: min(100%, 780px);
   margin: 0 auto;
-  padding: 28px;
-  border-radius: 22px;
-  background: #fff;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
 }
 
-.settings-card h1 {
-  margin: 16px 0 24px;
-  color: #1e3a8a;
-  font-size: 28px;
+.settings-page-header {
+  margin-bottom: 22px;
+}
+
+.settings-page-header > p {
+  margin: 20px 0 5px;
+  color: #ff8293;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.settings-page-header h1 {
+  margin: 0;
+  font-size: clamp(30px, 6vw, 40px);
+  letter-spacing: -0.05em;
 }
 
 .settings-back-button {
-  padding: 8px 0;
-  border: 0;
-  background: transparent;
-  color: #2563eb;
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
   font: inherit;
   font-weight: 700;
   cursor: pointer;
 }
 
-.blocked-users-section h2 {
-  margin: 0 0 6px;
-  color: #0f172a;
+.settings-section {
+  margin-top: 14px;
+  padding: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.settings-section-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.settings-section-heading > span {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  border-radius: 10px;
+  background: rgba(255, 90, 95, 0.14);
+  color: #ff8293;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.settings-section-heading h2 {
+  margin: 0;
   font-size: 18px;
 }
 
-.blocked-users-section > p {
-  margin: 0 0 18px;
-  color: #64748b;
+.settings-section-heading p {
+  margin: 3px 0 0;
+  color: #9ca3af;
   font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings-row,
+.settings-link-row {
+  display: flex;
+  min-height: 58px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.settings-row-copy,
+.settings-link-row > span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-row-copy strong,
+.settings-link-row strong {
+  color: inherit;
+  font-size: 14px;
+}
+
+.settings-row-copy span,
+.settings-link-row small {
+  color: #9ca3af;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.settings-link-row {
+  width: 100%;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-link-row > svg {
+  flex: 0 0 auto;
+  color: #9ca3af;
+}
+
+.settings-link-row:hover > svg {
+  color: #ff8293;
+}
+
+.settings-toggle {
+  position: relative;
+  width: 48px;
+  height: 28px;
+  flex: 0 0 48px;
+  padding: 3px;
+  border: 0;
+  border-radius: 999px;
+  background: #475569;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+
+.settings-toggle span {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.28);
+  transition: transform 160ms ease;
+}
+
+.settings-toggle.is-on {
+  background: #ef5968;
+}
+
+.settings-toggle.is-on span {
+  transform: translateX(20px);
+}
+
+.settings-choice-group {
+  padding: 16px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.settings-control-label {
+  display: block;
+  margin-bottom: 10px;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.settings-choice-buttons,
+.settings-color-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-choice-buttons button {
+  min-height: 38px;
+  padding: 8px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-choice-buttons button.is-selected {
+  border-color: #ff8293;
+  background: rgba(255, 90, 95, 0.16);
+  color: #ffb0bb;
+}
+
+.settings-row select {
+  max-width: 150px;
+  min-height: 40px;
+  padding: 7px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  background: #172033;
+  color: #f8fafc;
+  font: inherit;
+  font-size: 12px;
+}
+
+.settings-readonly {
+  color: #9ca3af;
+  font-size: 11px;
+}
+
+.settings-subsection {
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.settings-subsection h3 {
+  margin: 0 0 5px;
+  font-size: 14px;
+}
+
+.settings-subsection > p {
+  margin: 0 0 12px;
+  color: #9ca3af;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .blocked-users-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -55,155 +253,329 @@
 
 .blocked-user-row {
   display: flex;
+  min-height: 54px;
   align-items: center;
-  gap: 12px;
-  padding: 10px;
-  border: 1px solid #e2e8f0;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 12px;
 }
 
 .blocked-user-row img {
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   object-fit: cover;
 }
 
 .blocked-user-row span {
+  min-width: 0;
   flex: 1;
-  color: #1e293b;
+  overflow: hidden;
+  color: inherit;
+  font-size: 13px;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .blocked-user-row button {
-  padding: 8px 12px;
-  border: 1px solid #2563eb;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid rgba(255, 130, 147, 0.55);
   border-radius: 999px;
-  background: white;
-  color: #2563eb;
+  background: transparent;
+  color: #ff9aa8;
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .settings-empty {
-  padding: 18px 12px;
-  border-radius: 12px;
-  background: #f8fafc;
-  color: #64748b;
+  padding: 14px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #9ca3af;
+  font-size: 12px;
   text-align: center;
 }
 
-.settings-error {
-  margin: 12px 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #fef2f2;
-  color: #b91c1c;
-  font-size: 13px;
-}
-
-.delete-account-section {
-  margin-top: 30px;
-  padding-top: 22px;
-  border-top: 1px solid #fee2e2;
-}
-
-.delete-account-section h2 {
-  margin: 0 0 6px;
-  color: #b91c1c;
-  font-size: 18px;
-}
-
-.delete-account-section > p {
-  margin: 0 0 16px;
-  color: #64748b;
-  font-size: 13px;
-}
-
-.delete-account-button {
-  padding: 10px 16px;
-  border: 1px solid #b91c1c;
+.settings-color-choice {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
   border-radius: 999px;
-  background: #b91c1c;
-  color: #fff;
+  background: transparent;
+  color: inherit;
   font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.settings-color-choice > span {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ff5a5f;
+}
+
+.settings-color-choice[data-color='blue'] > span {
+  background: #38bdf8;
+}
+
+.settings-color-choice[data-color='violet'] > span {
+  background: #a78bfa;
+}
+
+.settings-color-choice[data-color='green'] > span {
+  background: #34d399;
+}
+
+.settings-color-choice.is-selected {
+  border-color: #ff8293;
+  background: rgba(255, 90, 95, 0.12);
+}
+
+.settings-legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding-top: 15px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.settings-legal-links a {
+  color: #ff9aa8;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.settings-legal-links a:hover {
+  text-decoration: underline;
+}
+
+.settings-danger-section {
+  border-color: rgba(248, 113, 113, 0.24);
+  background: rgba(127, 29, 29, 0.11);
+}
+
+.settings-danger-section .settings-section-heading > span {
+  background: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
+}
+
+.settings-danger-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(248, 113, 113, 0.16);
+}
+
+.settings-logout-button,
+.settings-delete-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
 
-.delete-account-button:disabled {
+.settings-delete-button {
+  border-color: rgba(248, 113, 113, 0.45);
+  background: #b91c1c;
+  color: #fff;
+}
+
+.settings-logout-button:disabled,
+.settings-delete-button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
 
-.delete-account-overlay {
+.settings-error {
+  margin: 10px 0;
+  padding: 11px 13px;
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  border-radius: 12px;
+  background: rgba(127, 29, 29, 0.25);
+  color: #fecaca;
+  font-size: 13px;
+}
+
+.settings-dialog-backdrop {
   position: fixed;
   inset: 0;
   z-index: 1000;
   display: grid;
   place-items: center;
   padding: 18px;
-  background: rgba(15, 23, 42, 0.65);
+  background: rgba(2, 6, 23, 0.72);
 }
 
-.delete-account-dialog {
-  width: min(100%, 420px);
+.settings-dialog {
+  width: min(100%, 430px);
   box-sizing: border-box;
-  padding: 24px;
+  padding: 23px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  background: #111827;
+  color: #f8fafc;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
 }
 
-.delete-account-dialog h2 {
+.settings-dialog h2 {
   margin: 0 0 8px;
-  color: #b91c1c;
+  font-size: 20px;
 }
 
-.delete-account-dialog > p {
-  margin: 0 0 20px;
-  color: #475569;
+.settings-dialog > p {
+  margin: 0 0 17px;
+  color: #cbd5e1;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
-.delete-account-dialog label {
+.settings-dialog label {
   display: block;
   margin-bottom: 6px;
-  color: #334155;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
 }
 
-.delete-account-dialog input {
+.settings-dialog input {
   width: 100%;
+  min-height: 42px;
   box-sizing: border-box;
-  padding: 10px 12px;
-  border: 1px solid #cbd5e1;
+  padding: 9px 11px;
+  border: 1px solid #475569;
   border-radius: 10px;
+  background: #0f172a;
+  color: #fff;
   font: inherit;
 }
 
-.delete-account-dialog-actions {
+.settings-dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
-  margin-top: 20px;
+  gap: 9px;
+  margin-top: 18px;
 }
 
-.delete-account-dialog-actions > button:first-child {
-  padding: 10px 16px;
-  border: 1px solid #cbd5e1;
-  border-radius: 999px;
-  background: white;
-  color: #334155;
+.settings-dialog-actions > button:first-child {
+  min-height: 44px;
+  padding: 9px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
   font: inherit;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
 
-@media (max-width: 460px) {
-  .settings-card {
-    padding: 22px 16px;
+html[data-theme='light'] .settings-section {
+  border-color: #e2e8f0;
+  background: #fff;
+  color: #0f172a;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+}
+
+html[data-theme='light'] .settings-section-heading p,
+html[data-theme='light'] .settings-row-copy span,
+html[data-theme='light'] .settings-link-row small,
+html[data-theme='light'] .settings-subsection > p,
+html[data-theme='light'] .settings-empty,
+html[data-theme='light'] .settings-readonly {
+  color: #64748b;
+}
+
+html[data-theme='light'] .settings-toggle:not(.is-on) {
+  background: #cbd5e1;
+}
+
+html[data-theme='light'] .settings-choice-buttons button,
+html[data-theme='light'] .settings-color-choice {
+  border-color: #cbd5e1;
+  background: #fff;
+  color: #334155;
+}
+
+html[data-theme='light'] .settings-choice-buttons button.is-selected,
+html[data-theme='light'] .settings-color-choice.is-selected {
+  border-color: #e54858;
+  background: #fff1f2;
+  color: #be123c;
+}
+
+html[data-theme='light'] .settings-row select {
+  border-color: #cbd5e1;
+  background: #fff;
+  color: #0f172a;
+}
+
+html[data-theme='light'] .blocked-user-row {
+  border-color: #e2e8f0;
+}
+
+html[data-theme='light'] .settings-dialog {
+  border-color: #e2e8f0;
+  background: #fff;
+  color: #0f172a;
+}
+
+html[data-theme='light'] .settings-dialog > p {
+  color: #475569;
+}
+
+html[data-theme='light'] .settings-dialog input {
+  border-color: #cbd5e1;
+  background: #fff;
+  color: #0f172a;
+}
+
+@media (max-width: 540px) {
+  .settings-page {
+    padding: 18px 12px calc(100px + env(safe-area-inset-bottom));
+  }
+
+  .settings-section {
+    padding: 16px 14px;
+    border-radius: 15px;
+  }
+
+  .settings-row {
+    align-items: flex-start;
+  }
+
+  .settings-row select {
+    max-width: 125px;
+  }
+
+  .settings-danger-actions > button {
+    flex: 1 1 100%;
+  }
+
+  .settings-dialog-actions {
+    flex-direction: column-reverse;
+  }
+
+  .settings-dialog-actions > button {
+    width: 100%;
   }
 }

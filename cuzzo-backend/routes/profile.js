@@ -7,6 +7,60 @@ import { DISCOVER_INTERESTS, DISCOVER_LOCATIONS } from '../constants/discoverOpt
 
 const router = express.Router();
 
+router.get('/settings', authMiddleware, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).select('preferences');
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    res.json(user.preferences);
+  } catch (error) {
+    console.error('Failed to load account settings:', error);
+    res.status(500).json({ message: 'Could not load account settings' });
+  }
+});
+
+router.patch('/settings', authMiddleware, async (req, res) => {
+  try {
+    const { whoCanMessage, showOnlineStatus, readReceipts, messageNotifications, matchNotifications, sound } = req.body || {};
+    if (whoCanMessage !== undefined && !['matches', 'nobody'].includes(whoCanMessage)) {
+      return res.status(400).json({ message: 'Choose a valid messaging preference' });
+    }
+
+    const booleanPreferences = {
+      showOnlineStatus,
+      readReceipts,
+      messageNotifications,
+      matchNotifications,
+      sound
+    };
+    if (Object.values(booleanPreferences).some((value) => value !== undefined && typeof value !== 'boolean')) {
+      return res.status(400).json({ message: 'Settings must use true or false values' });
+    }
+
+    const updates = {
+      ...(whoCanMessage !== undefined ? { 'preferences.whoCanMessage': whoCanMessage } : {}),
+      ...Object.fromEntries(
+        Object.entries(booleanPreferences)
+          .filter(([, value]) => value !== undefined)
+          .map(([key, value]) => [`preferences.${key}`, value])
+      )
+    };
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ message: 'Choose at least one setting to update' });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: updates },
+      { returnDocument: 'after', runValidators: true }
+    ).select('preferences');
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    res.json(user.preferences);
+  } catch (error) {
+    console.error('Failed to save account settings:', error);
+    res.status(500).json({ message: 'Could not save account settings' });
+  }
+});
+
 // 1. GET current user data for profile page
 router.get('/me', authMiddleware, async (req, res) => {
   try {

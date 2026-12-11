@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Download, Eye, FileText, Image, MapPin, Plus, Reply, Trash2, X } from 'lucide-react';
+import { Download, Eye, FileText, Image, MapPin, Plus, Reply, Smile, Trash2, X } from 'lucide-react';
 import './Chat.css';
 import { getProfileImage } from '../utils/avatar';
 import { clearConversation, incrementUnreadConversation, setConversationPreview, markConversationRead } from '../utils/chatState';
@@ -10,6 +10,19 @@ import { connectSocket, disconnectSocket, getSocket } from '../utils/socketClien
 import ProfileSafetyActions from '../components/ProfileSafetyActions';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+const MESSAGE_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥'];
+
+const groupMessageReactions = (reactions, currentUserId) => {
+  const groups = new Map();
+  (reactions || []).forEach((reaction) => {
+    const userId = String(reaction.userId || reaction.user?._id || reaction.user || '');
+    const group = groups.get(reaction.emoji) || { emoji: reaction.emoji, count: 0, selected: false };
+    group.count += 1;
+    group.selected ||= userId === String(currentUserId);
+    groups.set(reaction.emoji, group);
+  });
+  return [...groups.values()];
+};
 
 const formatImageSize = (size) => {
   if (!Number.isFinite(size) || size <= 0) return 'Size unavailable';
@@ -23,6 +36,8 @@ function Chat() {
   const [newMessage, setNewMessage] = useState('');
   const [replyTarget, setReplyTarget] = useState(null);
   const [selectedMessageId, setSelectedMessageId] = useState(null);
+  const [showReactionPickerId, setShowReactionPickerId] = useState(null);
+  const [highlightedMessageId, setHighlightedMessageId] = useState(null);
   const [otherUser, setOtherUser] = useState({});
   const [chatId, setChatId] = useState('');
   const [deletingChat, setDeletingChat] = useState(false);
@@ -43,8 +58,10 @@ function Chat() {
   const { userId } = useParams();
   const navigate = useNavigate();
   const messagesEndRef = useRef(null);
+  const messageNodesRef = useRef(new Map());
   const chatActionsRef = useRef(null);
   const typingTimerRef = useRef(null);
+  const longPressTimerRef = useRef(null);
   const imageInputRef = useRef(null);
   const documentInputRef = useRef(null);
   const swipeStartRef = useRef(null);
@@ -81,6 +98,22 @@ function Chat() {
   const startReply = (message) => {
     setReplyTarget(getReplyTarget(message));
     setSelectedMessageId(null);
+    setShowReactionPickerId(null);
+  };
+
+  const scrollToOriginalMessage = (messageId) => {
+    if (!messageId) return;
+    const messageNode = messageNodesRef.current.get(String(messageId));
+    if (!messageNode) return;
+    messageNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightedMessageId(String(messageId));
+    window.setTimeout(() => setHighlightedMessageId(null), 1200);
+  };
+
+  const handleReactToMessage = (message, emoji) => {
+    if (!socket?.connected || !message._id) return;
+    socket.emit('react-to-message', { messageId: message._id, emoji });
+    setShowReactionPickerId(null);
   };
   const decodedToken = token ? (() => {
     try {
@@ -127,6 +160,10 @@ function Chat() {
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [showProfile]);
+
+  useEffect(() => () => {
+    window.clearTimeout(longPressTimerRef.current);
+  }, []);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -285,13 +322,32 @@ function Chat() {
     };
 
     newSocket.on('receive-message', handleIncomingMessage);
+    const handleMessageReactions = ({ messageId, reactions }) => {
+      setMessages((current) => current.map((message) => (
+        String(message._id) === String(messageId) ? { ...message, reactions } : message
+      )));
+    };
+    const handleReactionError = ({ message }) => {
+      setImageError(message || 'Could not update this reaction.');
+    };
+    newSocket.on('message-reactions-updated', handleMessageReactions);
+    newSocket.on('reaction-error', handleReactionError);
     const handleMessageStatus = ({ messageId, isDelivered }) => {
       if (!messageId) return;
       setMessages((current) => current.map((message) => (
         message._id === messageId ? { ...message, isDelivered: Boolean(isDelivered) } : message
       )));
     };
+    const handleMessageRead = ({ readerId }) => {
+      if (readerId !== userId) return;
+      setMessages((current) => current.map((message) => (
+        message.senderId === myId && message.receiverId === readerId
+          ? { ...message, isRead: true }
+          : message
+      )));
+    };
     newSocket.on('message-status', handleMessageStatus);
+    newSocket.on('message-read', handleMessageRead);
     newSocket.on('new-message-notification', ({ conversationId, senderId, text, createdAt }) => {
       if (!conversationId || senderId === myId || conversationId === userId) return;
       incrementUnreadConversation({
@@ -339,7 +395,10 @@ function Chat() {
         clearTimeout(typingTimerRef.current);
       }
       newSocket.off('receive-message', handleIncomingMessage);
+      newSocket.off('message-reactions-updated', handleMessageReactions);
+      newSocket.off('reaction-error', handleReactionError);
       newSocket.off('message-status', handleMessageStatus);
+      newSocket.off('message-read', handleMessageRead);
       newSocket.off('new-message-notification');
       newSocket.off('message-error', handleMessageError);
       newSocket.off('chat-error', handleChatError);
@@ -639,10 +698,12 @@ function Chat() {
         />
         <div className="chat-header-info">
           <h2>{otherUser.name || 'Chat'}</h2>
-          <p className="status">
-            <span className={`status-dot ${presence === 'typing' ? 'typing' : 'online'}`} />
-            {presence === 'typing' ? 'typing…' : 'Online now'}
-          </p>
+          {otherUser.preferences?.showOnlineStatus !== false && (
+            <p className="status">
+              <span className={`status-dot ${presence === 'typing' ? 'typing' : 'online'}`} />
+              {presence === 'typing' ? 'typing…' : 'Online now'}
+            </p>
+          )}
         </div>
         <div className="chat-header-actions" ref={chatActionsRef}>
           <button
@@ -767,38 +828,73 @@ function Chat() {
             const senderName = senderIsMe
               ? `You · ${storedUser.name || 'Me'}`
               : otherUser.name || 'Match';
+            const reactionGroups = groupMessageReactions(msg.reactions, myId);
             return (
             <div
               key={messageId}
-              className={`message-bubble ${senderIsMe ? 'me' : 'them'}`}
+              ref={(node) => {
+                if (node) messageNodesRef.current.set(String(messageId), node);
+                else messageNodesRef.current.delete(String(messageId));
+              }}
+              data-message-id={messageId}
+              className={`message-bubble ${senderIsMe ? 'me' : 'them'} ${selectedMessageId === messageId || showReactionPickerId === messageId ? 'is-selected' : ''} ${highlightedMessageId === String(messageId) ? 'is-highlighted' : ''}`}
               onClick={(event) => {
                 if (event.target.closest('button, a')) return;
                 setSelectedMessageId((selected) => selected === messageId ? null : messageId);
+                setShowReactionPickerId(null);
               }}
               onTouchStart={(event) => {
                 const touch = event.touches[0];
                 swipeStartRef.current = { messageId, x: touch.clientX, y: touch.clientY };
+                window.clearTimeout(longPressTimerRef.current);
+                longPressTimerRef.current = window.setTimeout(() => {
+                  setSelectedMessageId(messageId);
+                  setShowReactionPickerId(messageId);
+                }, 500);
+              }}
+              onTouchMove={(event) => {
+                const start = swipeStartRef.current;
+                const touch = event.touches[0];
+                if (start && (
+                  Math.abs(touch.clientX - start.x) > 12 ||
+                  Math.abs(touch.clientY - start.y) > 12
+                )) {
+                  window.clearTimeout(longPressTimerRef.current);
+                }
               }}
               onTouchEnd={(event) => {
                 const start = swipeStartRef.current;
                 const touch = event.changedTouches[0];
                 swipeStartRef.current = null;
+                window.clearTimeout(longPressTimerRef.current);
+                const deltaX = touch.clientX - (start?.x ?? touch.clientX);
                 if (
                   start?.messageId === messageId &&
-                  Math.abs(touch.clientX - start.x) > 50 &&
-                  Math.abs(touch.clientX - start.x) > Math.abs(touch.clientY - start.y) * 1.2
+                  deltaX > 50 &&
+                  deltaX > Math.abs(touch.clientY - start.y) * 1.2
                 ) {
                   startReply(msg);
                 }
               }}
-              onTouchCancel={() => { swipeStartRef.current = null; }}
+              onTouchCancel={() => {
+                swipeStartRef.current = null;
+                window.clearTimeout(longPressTimerRef.current);
+              }}
             >
               <span className="message-sender-label">{senderName}</span>
               {msg.replyTo && (
-                <div className="message-reply-quote">
+                <button
+                  type="button"
+                  className="message-reply-quote"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    scrollToOriginalMessage(msg.replyTo.messageId);
+                  }}
+                  aria-label={`Jump to message from ${msg.replyTo.senderName || 'user'}`}
+                >
                   <strong>{msg.replyTo.senderName || 'Message'}</strong>
                   <span>{msg.replyTo.text || 'Attachment'}</span>
-                </div>
+                </button>
               )}
               {msg.imageUrl && (
                 <>
@@ -871,16 +967,16 @@ function Chat() {
                 {msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}
                 {senderIsMe && (
                   <span
-                    className={`message-delivery-status ${msg.isDelivered ? 'delivered' : 'sent'}`}
+                    className={`message-delivery-status ${msg.isRead ? 'read' : msg.isDelivered ? 'delivered' : 'sent'}`}
                     role="img"
-                    aria-label={msg.isDelivered ? 'Delivered' : 'Sent'}
-                    title={msg.isDelivered ? 'Delivered' : 'Sent'}
+                    aria-label={msg.isRead ? 'Read' : msg.isDelivered ? 'Delivered' : 'Sent'}
+                    title={msg.isRead ? 'Read' : msg.isDelivered ? 'Delivered' : 'Sent'}
                   >
-                    {msg.isDelivered ? '✓✓' : '✓'}
+                    {msg.isDelivered || msg.isRead ? '✓✓' : '✓'}
                   </span>
                 )}
               </span>
-              {selectedMessageId === messageId && (
+              <div className="message-action-bar" onClick={(event) => event.stopPropagation()}>
                 <button
                   type="button"
                   className="message-reply-action"
@@ -893,6 +989,46 @@ function Chat() {
                   <Reply size={14} aria-hidden="true" />
                   Reply
                 </button>
+                <button
+                  type="button"
+                  className="message-reaction-action"
+                  onClick={() => setShowReactionPickerId((current) => current === messageId ? null : messageId)}
+                  aria-label="Add reaction"
+                  aria-expanded={showReactionPickerId === messageId}
+                >
+                  <Smile size={16} aria-hidden="true" />
+                </button>
+                {showReactionPickerId === messageId && (
+                  <div className="message-reaction-picker" aria-label="Choose a reaction">
+                    {MESSAGE_REACTIONS.map((emoji) => (
+                      <button
+                        type="button"
+                        key={emoji}
+                        onClick={() => handleReactToMessage(msg, emoji)}
+                        aria-label={`React ${emoji}`}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {reactionGroups.length > 0 && (
+                <div className="message-reactions" onClick={(event) => event.stopPropagation()}>
+                  {reactionGroups.map((reaction) => (
+                    <button
+                      type="button"
+                      key={reaction.emoji}
+                      className={reaction.selected ? 'is-selected' : ''}
+                      onClick={() => handleReactToMessage(msg, reaction.emoji)}
+                      aria-label={`${reaction.emoji}, ${reaction.count} reactions`}
+                      aria-pressed={reaction.selected}
+                    >
+                      <span>{reaction.emoji}</span>
+                      <span>{reaction.count}</span>
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
             );

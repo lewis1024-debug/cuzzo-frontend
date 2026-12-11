@@ -33,12 +33,12 @@ const uploadsPath = path.join(__dirname, 'uploads');
 dotenv.config({ path: path.join(__dirname, '.env') });
 const app = express();
 app.set('trust proxy', 1);
-const PUBLIC_PROFILE_FIELDS = 'name age location country state bio aboutMe gender lookingFor profilePic photos';
+const PUBLIC_PROFILE_FIELDS = 'name age location country state bio aboutMe gender lookingFor profilePic photos preferences.showOnlineStatus';
 const PORT = Number(process.env.PORT) || 5000;
 
 const markConversationMessagesRead = (myId, otherId, roomId) => Message.updateMany(
   { room: roomId, sender: otherId, receiver: myId, isRead: false },
-  { $set: { isRead: true } }
+  { $set: { isRead: true, isDelivered: true } }
 );
 
 const hasConversationAccess = async (userId, otherUserId) => {
@@ -70,6 +70,7 @@ const isChatDeletedForUser = async (userId, otherUserId) => Boolean(await Chat.e
 }));
 
 const getConversationRoomId = (userId, otherUserId) => [userId, otherUserId].sort().join('_');
+const ALLOWED_MESSAGE_REACTIONS = new Set(['❤️', '😂', '😮', '😢', '😡', '👍', '🔥']);
 
 const ensureConversation = async (userId, otherUserId) => {
   const participants = [userId, otherUserId];
@@ -550,7 +551,17 @@ app.get('/api/messages/:userId', verifyToken, async (req, res) => {
     }
     const roomId = getConversationRoomId(myId, otherId);
     await markConversationMessagesRead(myId, otherId, roomId);
+    const reader = await User.findById(myId).select('preferences.readReceipts').lean();
+    if (reader?.preferences?.readReceipts !== false) {
+      io.to(roomId).emit('message-read', { readerId: myId });
+    }
     const messages = await Message.find({ room: roomId }).sort({ createdAt: 1 });
+    const otherUser = await User.findById(otherId).select('preferences.readReceipts').lean();
+    if (otherUser?.preferences?.readReceipts === false) {
+      messages.forEach((message) => {
+        if (message.sender.toString() === myId) message.isRead = false;
+      });
+    }
     res.json(messages);
   } catch (err) {
     console.error('Failed to load messages:', err);
@@ -570,6 +581,10 @@ app.post('/api/messages/:userId/read', verifyToken, async (req, res) => {
     }
     const roomId = getConversationRoomId(myId, otherId);
     const result = await markConversationMessagesRead(myId, otherId, roomId);
+    const reader = await User.findById(myId).select('preferences.readReceipts').lean();
+    if (reader?.preferences?.readReceipts !== false) {
+      io.to(roomId).emit('message-read', { readerId: myId });
+    }
     res.json({ markedRead: result.modifiedCount });
   } catch (err) {
     console.error('Failed to mark conversation as read:', err);
@@ -719,6 +734,11 @@ io.on('connection', (socket) => {
         socket.emit('message-error', { message: 'You can only message a match.' });
         return;
       }
+      const receiver = await User.findById(receiverId).select('preferences.whoCanMessage').lean();
+      if (receiver?.preferences?.whoCanMessage === 'nobody') {
+        socket.emit('message-error', { message: 'This person is not accepting messages right now.' });
+        return;
+      }
       if (await isChatDeletedForUser(senderId, receiverId)) {
         socket.emit('message-error', { message: 'You do not have access to this conversation.' });
         return;
@@ -819,6 +839,72 @@ io.on('connection', (socket) => {
       }
     } catch (error) {
       console.error('Failed to update message delivery status:', error);
+    }
+  });
+
+  socket.on('react-to-message', async (payload = {}) => {
+    try {
+      const currentUserId = socket.data.userId;
+      const { messageId, emoji } = payload;
+      if (!mongoose.Types.ObjectId.isValid(messageId) || !ALLOWED_MESSAGE_REACTIONS.has(emoji)) {
+        socket.emit('reaction-error', { message: 'Invalid reaction.' });
+        return;
+      }
+
+      const message = await Message.findById(messageId).select('room sender receiver reactions');
+      if (!message) {
+        socket.emit('reaction-error', { message: 'Message not found.' });
+        return;
+      }
+      if (!message.sender || !message.receiver) {
+        socket.emit('reaction-error', { message: 'This message cannot be reacted to.' });
+        return;
+      }
+
+      const senderId = message.sender.toString();
+      const receiverId = message.receiver.toString();
+      const roomId = getConversationRoomId(senderId, receiverId);
+      if (
+        message.room !== roomId ||
+        ![senderId, receiverId].includes(currentUserId) ||
+        !(await hasConversationAccess(senderId, receiverId)) ||
+        await isChatDeletedForUser(currentUserId, currentUserId === senderId ? receiverId : senderId)
+      ) {
+        socket.emit('reaction-error', { message: 'You cannot react to this message.' });
+        return;
+      }
+
+      const existingReaction = message.reactions.find(
+        (reaction) => reaction.user.toString() === currentUserId
+      );
+      if (existingReaction?.emoji === emoji) {
+        await Message.updateOne(
+          { _id: messageId },
+          { $pull: { reactions: { user: currentUserId } } }
+        );
+      } else if (existingReaction) {
+        await Message.updateOne(
+          { _id: messageId, 'reactions.user': currentUserId },
+          { $set: { 'reactions.$.emoji': emoji } }
+        );
+      } else {
+        await Message.updateOne(
+          { _id: messageId },
+          { $push: { reactions: { user: currentUserId, emoji } } }
+        );
+      }
+
+      const updatedMessage = await Message.findById(messageId).select('reactions').lean();
+      io.to(roomId).emit('message-reactions-updated', {
+        messageId: messageId.toString(),
+        reactions: updatedMessage.reactions.map((reaction) => ({
+          userId: reaction.user.toString(),
+          emoji: reaction.emoji
+        }))
+      });
+    } catch (error) {
+      console.error('Failed to update message reaction:', error);
+      socket.emit('reaction-error', { message: 'Could not update this reaction.' });
     }
   });
 

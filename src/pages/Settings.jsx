@@ -1,26 +1,109 @@
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
-import { getProfileImage } from '../utils/avatar';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, ChevronRight, LogOut, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { getProfileImage } from '../utils/avatar';
+import HelpChatbot from '../components/HelpChatbot';
+import { loadAppSettings, saveAppSettings } from '../utils/appSettings';
 import './Settings.css';
 
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+const API_URL = `${(import.meta.env.VITE_API_URL || (import.meta.env.PROD
+  ? 'https://cuzzo-backend.onrender.com'
+  : 'http://localhost:5000')).replace(/\/$/, '')}/api`;
+const REMOTE_SETTINGS = new Set([
+  'whoCanMessage',
+  'showOnlineStatus',
+  'readReceipts',
+  'messageNotifications',
+  'matchNotifications',
+  'sound'
+]);
+const WALLPAPERS = [
+  { value: 'midnight', label: 'Midnight' },
+  { value: 'ocean', label: 'Ocean' },
+  { value: 'forest', label: 'Forest' },
+  { value: 'sunset', label: 'Sunset' }
+];
+const BUBBLE_COLORS = [
+  { value: 'coral', label: 'Coral' },
+  { value: 'blue', label: 'Blue' },
+  { value: 'violet', label: 'Violet' },
+  { value: 'green', label: 'Green' }
+];
+const FONT_SIZES = [
+  { value: 'small', label: 'Small' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'large', label: 'Large' }
+];
+
+function ToggleRow({ title, description, checked, onChange }) {
+  return (
+    <div className="settings-row">
+      <div className="settings-row-copy">
+        <strong>{title}</strong>
+        {description && <span>{description}</span>}
+      </div>
+      <button
+        type="button"
+        className={`settings-toggle ${checked ? 'is-on' : ''}`}
+        role="switch"
+        aria-checked={checked}
+        aria-label={title}
+        onClick={() => onChange(!checked)}
+      >
+        <span />
+      </button>
+    </div>
+  );
+}
+
+function ChoiceButtons({ label, value, options, onChange }) {
+  return (
+    <div className="settings-choice-group" role="group" aria-label={label}>
+      <span className="settings-control-label">{label}</span>
+      <div className="settings-choice-buttons">
+        {options.map((option) => (
+          <button
+            type="button"
+            key={option.value}
+            className={value === option.value ? 'is-selected' : ''}
+            aria-pressed={value === option.value}
+            onClick={() => onChange(option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function Settings() {
   const [blockedUsers, setBlockedUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [settingsError, setSettingsError] = useState('');
+  const [settings, setSettings] = useState(() => loadAppSettings());
+  const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
+  const token = localStorage.getItem('token');
+  const email = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('user') || 'null')?.email || user?.email || '';
+    } catch {
+      return user?.email || '';
+    }
+  })();
 
   const fetchBlockedUsers = useCallback(async () => {
     try {
-      const response = await axios.get(`${API_URL}/api/blocked`, {
+      const response = await axios.get(`${API_URL}/blocked`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
       setBlockedUsers(Array.isArray(response.data) ? response.data : []);
@@ -36,12 +119,52 @@ export default function Settings() {
     fetchBlockedUsers();
   }, [fetchBlockedUsers]);
 
+  useEffect(() => {
+    let active = true;
+    const fetchSettings = async () => {
+      try {
+        const response = await axios.get(`${API_URL}/profile/settings`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!active) return;
+        const nextSettings = { ...loadAppSettings(user?._id), ...response.data };
+        setSettings(nextSettings);
+        saveAppSettings(nextSettings, user?._id);
+        setSettingsError('');
+      } catch (err) {
+        if (active) {
+          setSettingsError(err.response?.data?.message || 'Could not load account preferences.');
+        }
+      }
+    };
+    if (token) fetchSettings();
+    return () => { active = false; };
+  }, [token, user?._id]);
+
+  const updateSetting = async (key, value) => {
+    const nextSettings = { ...settings, [key]: value };
+    setSettings(nextSettings);
+    saveAppSettings(nextSettings, user?._id);
+    setSettingsError('');
+
+    if (!REMOTE_SETTINGS.has(key)) return;
+    try {
+      await axios.patch(
+        `${API_URL}/profile/settings`,
+        { [key]: value },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+    } catch (err) {
+      setSettingsError(err.response?.data?.message || 'Could not save this account preference.');
+    }
+  };
+
   const unblockUser = async (userId) => {
     try {
-      await axios.post(`${API_URL}/api/unblock/${userId}`, {}, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      await axios.post(`${API_URL}/unblock/${userId}`, {}, {
+        headers: { Authorization: `Bearer ${token}` }
       });
-      setBlockedUsers((users) => users.filter((user) => user._id !== userId));
+      setBlockedUsers((users) => users.filter((userItem) => userItem._id !== userId));
     } catch (err) {
       setError(err.response?.data?.message || 'Could not unblock this user.');
     }
@@ -53,8 +176,8 @@ export default function Settings() {
     setDeletingAccount(true);
     setDeleteError('');
     try {
-      await axios.delete(`${API_URL}/api/users/me`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      await axios.delete(`${API_URL}/users/me`, {
+        headers: { Authorization: `Bearer ${token}` }
       });
       logout();
       navigate('/register', { replace: true, state: { accountDeleted: true } });
@@ -71,55 +194,287 @@ export default function Settings() {
     setDeleteError('');
   };
 
+  const confirmLogout = () => {
+    setShowLogoutConfirmation(false);
+    logout();
+    navigate('/login', { replace: true });
+  };
+
+  const openHelp = (eventName) => {
+    window.dispatchEvent(new Event(eventName));
+  };
+
   return (
     <main className="settings-page">
-      <section className="settings-card">
-        <button type="button" className="settings-back-button" onClick={() => navigate('/profile')}>
-          Back to profile
-        </button>
-        <h1>Settings</h1>
-        <section className="blocked-users-section" aria-labelledby="blocked-users-heading">
-          <h2 id="blocked-users-heading">Blocked users</h2>
-          <p>People you block won’t appear in your swipe deck, matches, or chats.</p>
-          {error && <div className="settings-error" role="alert">{error}</div>}
-          {loading ? (
-            <p className="settings-empty">Loading blocked users…</p>
-          ) : blockedUsers.length === 0 ? (
-            <p className="settings-empty">You haven’t blocked anyone.</p>
-          ) : (
-            <ul className="blocked-users-list">
-              {blockedUsers.map((user) => (
-                <li className="blocked-user-row" key={user._id}>
-                  <img src={getProfileImage(user.profilePic, user.name)} alt="" />
-                  <span>{user.name || 'Cuzzo user'}</span>
-                  <button type="button" onClick={() => unblockUser(user._id)}>Unblock</button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-        <section className="delete-account-section" aria-labelledby="delete-account-heading">
-          <h2 id="delete-account-heading">Delete Account</h2>
-          <p>Permanently delete your account and its associated data.</p>
-          <button
-            type="button"
-            className="delete-account-button"
-            onClick={() => setShowDeleteConfirmation(true)}
-          >
-            Delete Account
+      <div className="settings-shell">
+        <header className="settings-page-header">
+          <button type="button" className="settings-back-button" onClick={() => navigate('/profile')}>
+            <ArrowLeft size={18} aria-hidden="true" />
+            Back
           </button>
+          <p>YOUR SPACE, YOUR WAY</p>
+          <h1>Settings</h1>
+        </header>
+
+        {(settingsError || error) && (
+          <div className="settings-error" role="alert">{settingsError || error}</div>
+        )}
+
+        <section className="settings-section" aria-labelledby="appearance-heading">
+          <div className="settings-section-heading">
+            <span>01</span>
+            <div>
+              <h2 id="appearance-heading">Appearance</h2>
+              <p>Make Cuzzo feel like yours.</p>
+            </div>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <strong>Theme</strong>
+              <span>Applied across the app immediately.</span>
+            </div>
+            <div className="settings-choice-buttons">
+              {['dark', 'light'].map((theme) => (
+                <button
+                  type="button"
+                  key={theme}
+                  className={settings.theme === theme ? 'is-selected' : ''}
+                  aria-pressed={settings.theme === theme}
+                  onClick={() => updateSetting('theme', theme)}
+                >
+                  {theme === 'dark' ? 'Dark' : 'Light'}
+                </button>
+              ))}
+            </div>
+          </div>
         </section>
-      </section>
-      {showDeleteConfirmation && (
-        <div className="delete-account-overlay">
+
+        <section className="settings-section" aria-labelledby="account-heading">
+          <div className="settings-section-heading">
+            <span>02</span>
+            <div>
+              <h2 id="account-heading">Account</h2>
+              <p>Keep your account details up to date.</p>
+            </div>
+          </div>
+          <button type="button" className="settings-link-row" onClick={() => navigate('/profile')}>
+            <span><strong>Edit profile</strong><small>Update your details and photos</small></span>
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+          <button type="button" className="settings-link-row" onClick={() => navigate('/forgot-password')}>
+            <span><strong>Change password</strong><small>Send yourself a password reset link</small></span>
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <strong>Email</strong>
+              <span>{email || 'Email address not available'}</span>
+            </div>
+            <span className="settings-readonly">Account email</span>
+          </div>
+        </section>
+
+        <section className="settings-section" aria-labelledby="privacy-heading">
+          <div className="settings-section-heading">
+            <span>03</span>
+            <div>
+              <h2 id="privacy-heading">Privacy &amp; safety</h2>
+              <p>Choose what you share and who can reach you.</p>
+            </div>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <strong>Who can message me?</strong>
+              <span>Chat is limited to people you’ve matched with.</span>
+            </div>
+            <select
+              aria-label="Who can message me?"
+              value={settings.whoCanMessage}
+              onChange={(event) => updateSetting('whoCanMessage', event.target.value)}
+            >
+              <option value="matches">My matches</option>
+              <option value="nobody">Nobody</option>
+            </select>
+          </div>
+          <ToggleRow
+            title="Show online status"
+            description="Let matches see when you’re active."
+            checked={settings.showOnlineStatus}
+            onChange={(value) => updateSetting('showOnlineStatus', value)}
+          />
+          <ToggleRow
+            title="Read receipts"
+            description="Let matches know when you’ve read their messages."
+            checked={settings.readReceipts}
+            onChange={(value) => updateSetting('readReceipts', value)}
+          />
+          <div className="settings-subsection">
+            <h3>Blocked users</h3>
+            <p>People you block won’t appear in your swipe deck, matches, or chats.</p>
+            {loading ? (
+              <p className="settings-empty">Loading blocked users…</p>
+            ) : blockedUsers.length === 0 ? (
+              <p className="settings-empty">You haven’t blocked anyone.</p>
+            ) : (
+              <ul className="blocked-users-list">
+                {blockedUsers.map((blockedUser) => (
+                  <li className="blocked-user-row" key={blockedUser._id}>
+                    <img src={getProfileImage(blockedUser.profilePic, blockedUser.name)} alt="" />
+                    <span>{blockedUser.name || 'Cuzzo user'}</span>
+                    <button type="button" onClick={() => unblockUser(blockedUser._id)}>Unblock</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+
+        <section className="settings-section" aria-labelledby="notifications-heading">
+          <div className="settings-section-heading">
+            <span>04</span>
+            <div>
+              <h2 id="notifications-heading">Notifications</h2>
+              <p>Choose what you want to hear about.</p>
+            </div>
+          </div>
+          <ToggleRow
+            title="Message notifications"
+            description="Get notified about new messages."
+            checked={settings.messageNotifications}
+            onChange={(value) => updateSetting('messageNotifications', value)}
+          />
+          <ToggleRow
+            title="Match notifications"
+            description="Get notified when you make a new connection."
+            checked={settings.matchNotifications}
+            onChange={(value) => updateSetting('matchNotifications', value)}
+          />
+          <ToggleRow
+            title="Sound"
+            description="Play sounds for app notifications."
+            checked={settings.sound}
+            onChange={(value) => updateSetting('sound', value)}
+          />
+        </section>
+
+        <section className="settings-section" aria-labelledby="chat-settings-heading">
+          <div className="settings-section-heading">
+            <span>05</span>
+            <div>
+              <h2 id="chat-settings-heading">Chat</h2>
+              <p>Personalize your conversation view.</p>
+            </div>
+          </div>
+          <ChoiceButtons
+            label="Chat wallpaper"
+            value={settings.wallpaper}
+            options={WALLPAPERS}
+            onChange={(value) => updateSetting('wallpaper', value)}
+          />
+          <div className="settings-choice-group">
+            <span className="settings-control-label">Bubble color</span>
+            <div className="settings-color-options">
+              {BUBBLE_COLORS.map((color) => (
+                <button
+                  type="button"
+                  key={color.value}
+                  className={`settings-color-choice ${settings.bubbleColor === color.value ? 'is-selected' : ''}`}
+                  data-color={color.value}
+                  onClick={() => updateSetting('bubbleColor', color.value)}
+                  aria-label={`${color.label} message bubbles`}
+                  aria-pressed={settings.bubbleColor === color.value}
+                >
+                  <span />
+                  {color.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <ChoiceButtons
+            label="Font size"
+            value={settings.fontSize}
+            options={FONT_SIZES}
+            onChange={(value) => updateSetting('fontSize', value)}
+          />
+        </section>
+
+        <section className="settings-section" aria-labelledby="support-heading">
+          <div className="settings-section-heading">
+            <span>06</span>
+            <div>
+              <h2 id="support-heading">Support</h2>
+              <p>We’re here if you need a hand.</p>
+            </div>
+          </div>
+          <button type="button" className="settings-link-row" onClick={() => openHelp('cuzzo:open-help')}>
+            <span><strong>Help / FAQ</strong><small>Ask the Cuzzo Guide</small></span>
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+          <button type="button" className="settings-link-row" onClick={() => openHelp('cuzzo:open-complaint')}>
+            <span><strong>Report a problem</strong><small>Send feedback to the Cuzzo team</small></span>
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+          <div className="settings-legal-links">
+            <Link to="/terms">Terms of Service</Link>
+            <Link to="/privacy">Privacy Policy</Link>
+          </div>
+        </section>
+
+        <section className="settings-section settings-danger-section" aria-labelledby="danger-heading">
+          <div className="settings-section-heading">
+            <span>07</span>
+            <div>
+              <h2 id="danger-heading">Danger zone</h2>
+              <p>These actions affect your account.</p>
+            </div>
+          </div>
+          <div className="settings-danger-actions">
+            <button type="button" className="settings-logout-button" onClick={() => setShowLogoutConfirmation(true)}>
+              <LogOut size={17} aria-hidden="true" />
+              Log out
+            </button>
+            <button
+              type="button"
+              className="settings-delete-button"
+              onClick={() => setShowDeleteConfirmation(true)}
+            >
+              <Trash2 size={17} aria-hidden="true" />
+              Delete account
+            </button>
+          </div>
+        </section>
+      </div>
+
+      {showLogoutConfirmation && (
+        <div className="settings-dialog-backdrop" onClick={() => setShowLogoutConfirmation(false)}>
           <section
-            className="delete-account-dialog"
+            className="settings-dialog"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="delete-account-dialog-heading"
+            aria-labelledby="logout-confirmation-heading"
+            onClick={(event) => event.stopPropagation()}
           >
-            <h2 id="delete-account-dialog-heading">Delete Account</h2>
-            <p>Are you sure? This cannot be undone.</p>
+            <h2 id="logout-confirmation-heading">Log out?</h2>
+            <p>Are you sure you want to log out?</p>
+            <div className="settings-dialog-actions">
+              <button type="button" onClick={() => setShowLogoutConfirmation(false)}>Cancel</button>
+              <button type="button" className="settings-logout-button" onClick={confirmLogout}>Log out</button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {showDeleteConfirmation && (
+        <div className="settings-dialog-backdrop" onClick={closeDeleteConfirmation}>
+          <section
+            className="settings-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-account-heading"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="delete-account-heading">Delete account?</h2>
+            <p>This permanently deletes your account and its associated data.</p>
             <label htmlFor="delete-account-confirmation">Type DELETE to confirm</label>
             <input
               id="delete-account-confirmation"
@@ -130,22 +485,21 @@ export default function Settings() {
               disabled={deletingAccount}
             />
             {deleteError && <div className="settings-error" role="alert">{deleteError}</div>}
-            <div className="delete-account-dialog-actions">
-              <button type="button" onClick={closeDeleteConfirmation} disabled={deletingAccount}>
-                Cancel
-              </button>
+            <div className="settings-dialog-actions">
+              <button type="button" onClick={closeDeleteConfirmation} disabled={deletingAccount}>Cancel</button>
               <button
                 type="button"
-                className="delete-account-button"
+                className="settings-delete-button"
                 onClick={deleteAccount}
                 disabled={deleteConfirmation !== 'DELETE' || deletingAccount}
               >
-                {deletingAccount ? 'Deleting…' : 'Delete Account'}
+                {deletingAccount ? 'Deleting…' : 'Delete account'}
               </button>
             </div>
           </section>
         </div>
       )}
+      <HelpChatbot />
     </main>
   );
 }

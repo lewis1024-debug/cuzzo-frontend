@@ -20,6 +20,11 @@ const replyToSchema = new mongoose.Schema({
   text: { type: String, default: '' }
 }, { _id: false });
 
+const reactionSchema = new mongoose.Schema({
+  user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  emoji: { type: String, required: true }
+}, { _id: false });
+
 const messageSchema = new mongoose.Schema({
   room: { type: String, required: true },
   sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -32,6 +37,7 @@ const messageSchema = new mongoose.Schema({
   location: { type: locationSchema, default: undefined },
   document: { type: documentSchema, default: undefined },
   replyTo: { type: replyToSchema, default: undefined },
+  reactions: { type: [reactionSchema], default: [] },
 }, { timestamps: true });
 
 export default mongoose.model('Message', messageSchema);
