@@ -31,6 +31,7 @@ const uploadsPath = path.join(__dirname, 'uploads');
 
 dotenv.config({ path: path.join(__dirname, '.env') });
 const app = express();
+app.set('trust proxy', 1);
 const PUBLIC_PROFILE_FIELDS = 'name age location country state bio aboutMe gender lookingFor profilePic photos';
 const PORT = Number(process.env.PORT) || 5000;
 
