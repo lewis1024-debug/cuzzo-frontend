@@ -587,7 +587,7 @@
   padding: 22px;
 }
 
-.profile-section-heading {
+.profile-editor-section-heading {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -605,14 +605,15 @@
   color: #2563eb;
 }
 
-.profile-section-heading h2 {
+.profile-editor-section-heading h2 {
   margin: 3px 0 0;
-  color: #172554;
+  color: #0f172a;
   font-size: 20px;
+  font-weight: 700;
   letter-spacing: -0.045em;
 }
 
-.profile-field {
+.profile-editor-field {
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -623,18 +624,23 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #364966;
+  color: #334155;
   font-size: 12px;
-  font-weight: 750;
+  font-weight: 700;
 }
 
 .profile-field-label svg {
   color: #2563eb;
 }
 
-.profile-field input,
-.profile-field select,
-.profile-field textarea,
+.profile-bio-field .profile-field-label {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.profile-editor-field input,
+.profile-editor-field select,
+.profile-editor-field textarea,
 .profile-prompt-row input,
 .profile-prompt-row select,
 .profile-delete-confirmation input {
@@ -645,29 +651,32 @@
   border: 1px solid #dbe5f4;
   border-radius: 14px;
   outline: none;
-  background: #fff;
+  background: #f8fafc;
   box-shadow: 0 4px 14px rgba(30, 58, 138, 0.055);
-  color: #172554;
+  color: #0f172a;
+  color-scheme: light;
   font: inherit;
   font-size: 13px;
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
-.profile-field textarea {
+.profile-editor-field textarea {
   min-height: 96px;
   resize: vertical;
   line-height: 1.55;
+  font-size: 16px;
 }
 
-.profile-field input::placeholder,
-.profile-field textarea::placeholder,
+.profile-editor-field input::placeholder,
+.profile-editor-field textarea::placeholder,
 .profile-prompt-row input::placeholder {
-  color: #97a5b9;
+  color: #94a3b8;
+  opacity: 1;
 }
 
-.profile-field input:focus,
-.profile-field select:focus,
-.profile-field textarea:focus,
+.profile-editor-field input:focus,
+.profile-editor-field select:focus,
+.profile-editor-field textarea:focus,
 .profile-prompt-row input:focus,
 .profile-prompt-row select:focus,
 .profile-delete-confirmation input:focus {
@@ -675,7 +684,7 @@
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.13), 0 4px 14px rgba(30, 58, 138, 0.055);
 }
 
-.profile-field select {
+.profile-editor-field select {
   cursor: pointer;
 }
 
@@ -688,7 +697,7 @@
   position: absolute;
   right: 10px;
   bottom: 0;
-  color: #8290a4;
+  color: #64748b;
   font-size: 10px;
 }
 
@@ -1385,11 +1394,11 @@
     padding: 17px 15px;
   }
 
-  .profile-section-heading {
+  .profile-editor-section-heading {
     margin-bottom: 16px;
   }
 
-  .profile-section-heading h2 {
+  .profile-editor-section-heading h2 {
     font-size: 18px;
   }
 
@@ -1401,8 +1410,8 @@
     font-size: 11px;
   }
 
-  .profile-field input,
-  .profile-field select {
+  .profile-editor-field input,
+  .profile-editor-field select {
     min-height: 44px;
     padding: 10px;
     font-size: 12px;

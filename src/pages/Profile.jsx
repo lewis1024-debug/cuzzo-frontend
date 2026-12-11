@@ -131,7 +131,7 @@ function Toggle({ label, description, checked, onChange }) {
 
 function Field({ label, icon: Icon, children, className = '' }) {
   return (
-    <label className={`profile-field ${className}`}>
+    <label className={`profile-editor-field ${className}`}>
       <span className="profile-field-label">
         {Icon && <Icon size={16} aria-hidden="true" />}
         {label}
@@ -611,11 +611,11 @@ export default function Profile() {
         </section>
 
         <section className="profile-card profile-section-card" aria-labelledby="about-heading">
-          <div className="profile-section-heading">
+          <div className="profile-editor-section-heading">
             <span className="profile-section-icon"><Heart size={19} /></span>
             <div><p className="profile-eyebrow">THE GOOD STUFF</p><h2 id="about-heading">About you</h2></div>
           </div>
-          <label className="profile-field profile-bio-field">
+          <label className="profile-editor-field profile-bio-field">
             <span className="profile-field-label">Your bio</span>
             <textarea
               value={form.bio}
@@ -626,14 +626,14 @@ export default function Profile() {
             />
             <small className="profile-character-count">{form.bio.length} / 500</small>
           </label>
-          <label className="profile-field">
+          <label className="profile-editor-field">
             <span className="profile-field-label">A little more about me</span>
             <textarea
               value={form.aboutMe}
               onChange={(event) => updateForm('aboutMe', event.target.value)}
               maxLength={500}
               rows={3}
-              placeholder="Share a little more about your story..."
+              placeholder="Share a little more about yourself..."
             />
           </label>
 
@@ -645,7 +645,7 @@ export default function Profile() {
         </section>
 
         <section className="profile-card profile-section-card" aria-labelledby="details-heading">
-          <div className="profile-section-heading">
+          <div className="profile-editor-section-heading">
             <span className="profile-section-icon"><UserRound size={19} /></span>
             <div><p className="profile-eyebrow">THE DETAILS</p><h2 id="details-heading">A little more about you</h2></div>
           </div>
@@ -763,7 +763,7 @@ export default function Profile() {
         </section>
 
         <section className="profile-card profile-section-card" aria-labelledby="privacy-heading">
-          <div className="profile-section-heading">
+          <div className="profile-editor-section-heading">
             <span className="profile-section-icon"><ShieldCheck size={19} /></span>
             <div><p className="profile-eyebrow">YOU'RE IN CONTROL</p><h2 id="privacy-heading">Privacy &amp; discovery</h2></div>
           </div>
@@ -833,7 +833,7 @@ export default function Profile() {
         </section>
 
         <section className="profile-card profile-danger-card" aria-labelledby="danger-heading">
-          <div className="profile-section-heading">
+          <div className="profile-editor-section-heading">
             <span className="profile-section-icon is-danger"><CircleHelp size={19} /></span>
             <div><p className="profile-eyebrow">ACCOUNT</p><h2 id="danger-heading">Settings &amp; account</h2></div>
           </div>
