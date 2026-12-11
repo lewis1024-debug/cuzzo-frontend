@@ -4,7 +4,6 @@ import jwt from 'jsonwebtoken';
 import { createHash, randomBytes } from 'node:crypto';
 import User from '../models/User.js';
 import authMiddleware from '../middleware/auth.js';
-import nodemailer from 'nodemailer';
 import { rateLimit } from 'express-rate-limit';
 
 const router = express.Router();
@@ -59,21 +58,39 @@ const validatePassword = (req, res, next) => {
   next();
 };
 
-let transporter;
-
-const getEmailTransporter = () => {
-  if (transporter) return transporter;
-
-  const { EMAIL_USER, EMAIL_PASS } = process.env;
-  if (!EMAIL_USER || !EMAIL_PASS) {
-    throw new Error('EMAIL_USER and EMAIL_PASS must be configured to send emails');
+// Resend email sender - uses HTTPS so it works on Render
+const sendEmailViaResend = async ({ to, subject, html, text }) => {
+  if (!process.env.RESEND_API_KEY) {
+    throw new Error('RESEND_API_KEY must be configured to send emails');
   }
-
-  transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user: EMAIL_USER, pass: EMAIL_PASS }
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: process.env.FROM_EMAIL || 'onboarding@resend.dev',
+      to: [to],
+      subject,
+      html,
+      text,
+    }),
   });
-  return transporter;
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || 'Resend failed to send email');
+  }
+  return data;
+};
+
+// Keep same name so the rest of the file doesn't need to change
+const getEmailTransporter = () => {
+  return {
+    sendMail: async ({ from, to, subject, text, html }) => {
+      return sendEmailViaResend({ to, subject, text, html });
+    },
+  };
 };
 
 const createVerificationToken = () => {
