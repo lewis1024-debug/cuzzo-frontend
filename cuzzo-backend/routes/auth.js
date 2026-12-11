@@ -145,7 +145,7 @@ router.post('/register', registerRateLimit, validatePassword, async (req, res) =
       return res.status(400).json({ message: 'User already exists' });
     }
 
-    const { token: verificationToken, hashedToken } = createVerificationToken();
+    // const { token: verificationToken, hashedToken } = createVerificationToken();
     user = new User({
       name,
       email: normalizedEmail,
@@ -155,23 +155,25 @@ router.post('/register', registerRateLimit, validatePassword, async (req, res) =
       lookingFor,
       country,
       state,
-      isVerified: false,
-      verificationToken: hashedToken
+      isVerified: true
+      // isVerified: false,
+      // verificationToken: hashedToken
     });
 
     await user.save();
 
-    try {
-      await sendVerificationEmail(user, verificationToken);
-    } catch (emailError) {
-      console.error('Registration verification email failed:', emailError);
-      return res.status(503).json({
-        message: 'Account created, but the verification email could not be sent. Please request a resend from the login page.'
-      });
-    }
+    // Temporarily bypass verification emails for testing.
+    // try {
+    //   await sendVerificationEmail(user, verificationToken);
+    // } catch (emailError) {
+    //   console.error('Registration verification email failed:', emailError);
+    //   return res.status(503).json({
+    //     message: 'Account created, but the verification email could not be sent. Please request a resend from the login page.'
+    //   });
+    // }
 
     res.status(201).json({
-      message: 'Account created. Please verify your email before logging in.'
+      message: 'Account created. You can now log in.'
     });
   } catch (err) {
     console.error(err.message);
@@ -195,12 +197,13 @@ router.post('/login', loginRateLimit, async (req, res) => {
       return res.status(400).json({ message: 'Invalid credentials' });
     }
 
-    if (!user.isVerified) {
-      return res.status(403).json({
-        message: 'Please verify your email first',
-        canResendVerification: true
-      });
-    }
+    // Temporarily bypass email verification for testing.
+    // if (!user.isVerified) {
+    //   return res.status(403).json({
+    //     message: 'Please verify your email first',
+    //     canResendVerification: true
+    //   });
+    // }
 
     // 3. Create token
     const payload = { user: { id: user.id } };
