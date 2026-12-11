@@ -465,6 +465,11 @@
   line-height: 1.6;
 }
 
+.swipe-state-panel .swipe-error-details {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .state-icon {
   display: grid;
   width: 58px;

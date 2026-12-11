@@ -8,7 +8,9 @@ import ProfileSafetyActions from '../components/ProfileSafetyActions';
 import InterestPicker from '../components/InterestPicker';
 import { DISCOVER_INTERESTS, DISCOVER_LOCATIONS } from '../utils/discoverOptions';
 
-const API_URL = "http://localhost:5000";
+const API_URL = (import.meta.env.VITE_API_URL || (import.meta.env.PROD
+  ? 'https://cuzzo-backend.onrender.com'
+  : 'http://localhost:5000')).replace(/\/$/, '');
 const FILTER_STORAGE_KEY = 'cuzzo-discover-filters-v1';
 const DEFAULT_FILTERS = { minAge: 18, maxAge: 50, location: 'All', interests: [] };
 
@@ -46,15 +48,20 @@ function Swipe() {
   const fetchUsers = useCallback(async (token, selectedFilters) => {
     setLoading(true);
     setError("");
+    const requestConfig = {
+      url: `${API_URL}/api/users/discover`,
+      params: {
+        minAge: selectedFilters.minAge,
+        maxAge: selectedFilters.maxAge,
+        location: selectedFilters.location,
+        interests: selectedFilters.interests.join(',')
+      }
+    };
+    const requestUrl = axios.getUri(requestConfig);
     try {
-      const res = await axios.get(`${API_URL}/api/users/discover`, {
+      const res = await axios.get(requestConfig.url, {
         headers: { Authorization: `Bearer ${token}` },
-        params: {
-          minAge: selectedFilters.minAge,
-          maxAge: selectedFilters.maxAge,
-          location: selectedFilters.location,
-          interests: selectedFilters.interests.join(',')
-        }
+        params: requestConfig.params
       });
       const savedUser = JSON.parse(localStorage.getItem('user') || '{}');
       const prioritizedProfiles = rankProfilesByLocation(res.data || [], {
@@ -63,7 +70,17 @@ function Swipe() {
       });
       setUsers(prioritizedProfiles);
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to load users");
+      console.error('Failed to load users', {
+        url: requestUrl,
+        response: err.response || null,
+        error: err
+      });
+      setError({
+        title: 'Failed to load users',
+        message: err.message || 'Unknown error',
+        status: err.response?.status ?? 'No response received',
+        url: requestUrl
+      });
     } finally {
       setLoading(false);
     }
@@ -285,8 +302,16 @@ function Swipe() {
       </header>
       <div className="swipe-state-panel swipe-error-panel">
         <div className="state-icon"><X size={25} /></div>
-        <h2>{error}</h2>
-        <p>Something got in the way. Give it another try.</p>
+        <h2>{typeof error === 'string' ? error : error.title}</h2>
+        {typeof error === 'string' ? (
+          <p>Something got in the way. Give it another try.</p>
+        ) : (
+          <p className="swipe-error-details">
+            Error: {error.message}<br />
+            Status: {error.status}<br />
+            API URL: {error.url}
+          </p>
+        )}
         <button onClick={handleReload} className="reload-btn">Try again</button>
       </div>
       {filterDialog}
