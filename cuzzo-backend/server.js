@@ -44,8 +44,8 @@ const uploadsPath = path.join(__dirname, 'uploads');
 dotenv.config({ path: path.join(__dirname, '.env') });
 const app = express();
 app.set('trust proxy', 1);
-const PUBLIC_PROFILE_FIELDS = 'name age location country state bio aboutMe gender lookingFor profilePic photos preferences.showOnlineStatus';
-const DISCOVER_PROFILE_FIELDS = `${PUBLIC_PROFILE_FIELDS} interests isVerified createdAt`;
+const PUBLIC_PROFILE_FIELDS = 'name age location country state bio aboutMe gender lookingFor profilePic photos interests isVerified isOnline preferences.showOnlineStatus height relationshipStatus job education religion languages smoking drinking seekingIntent promptAnswers';
+const DISCOVER_PROFILE_FIELDS = `${PUBLIC_PROFILE_FIELDS} createdAt profilePrivacy`;
 const PORT = Number(process.env.PORT) || 5000;
 
 const markConversationMessagesRead = (myId, otherId, roomId) => Message.updateMany(
@@ -343,7 +343,7 @@ app.get('/api/users/discover', verifyToken, async (req, res) => {
 
     const myId = req.user.id;
     const [currentUser, swipes, blockedIds] = await Promise.all([
-      User.findById(myId).select('likes passes interests +locationCoordinates').lean(),
+      User.findById(myId).select('likes passes interests isVerified +locationCoordinates').lean(),
       Swipe.find({ swiper: myId }).select('swiped').lean(),
       getBlockedUserIds(myId)
     ]);
@@ -374,6 +374,9 @@ app.get('/api/users/discover', verifyToken, async (req, res) => {
     const query = {
       _id: { $nin: [...excludedIds] },
       age: { $gte: minAge, $lte: maxAge },
+      'profilePrivacy.showInSwipe': { $ne: false },
+      'profilePrivacy.incognito': { $ne: true },
+      ...(!currentUser.isVerified ? { 'profilePrivacy.whoCanSeeMe': { $ne: 'verified' } } : {}),
       ...(country && country !== 'All Countries'
         ? {
           country: countryNames.length > 1
@@ -431,7 +434,19 @@ app.get('/api/users/discover', verifyToken, async (req, res) => {
       });
     }
 
-    res.json(users.map(({ locationCoordinates, ...user }) => user));
+    res.json(users.map(({ locationCoordinates, profilePrivacy, ...user }) => ({
+      ...user,
+      ...(profilePrivacy?.showAge === false ? { age: undefined } : {}),
+      ...(profilePrivacy?.showCity === false ? { location: undefined, state: undefined } : {}),
+      ...(profilePrivacy?.showDistance !== false &&
+        Number.isFinite(currentCoordinates?.latitude) &&
+        Number.isFinite(currentCoordinates?.longitude) &&
+        Number.isFinite(locationCoordinates?.latitude) &&
+        Number.isFinite(locationCoordinates?.longitude)
+        ? { distanceKm: Math.round(distanceBetweenCoordinatesKm(currentCoordinates, locationCoordinates)) }
+        : {}),
+      isOnline: connectedUsers.has(user._id.toString()) && user.preferences?.showOnlineStatus !== false
+    })));
   } catch (err) {
     console.error('Failed to discover users:', err);
     res.status(500).json({ message: 'Server error' });

@@ -3,7 +3,7 @@ import express from 'express';
 import authMiddleware from '../middleware/auth.js'; // add .js
 import upload from '../middleware/upload.js'; 
 import User from '../models/User.js'; // add .js
-import { DISCOVER_INTERESTS, DISCOVER_LOCATIONS } from '../constants/discoverOptions.js';
+import { DISCOVER_INTERESTS } from '../constants/discoverOptions.js';
 
 const router = express.Router();
 
@@ -123,7 +123,12 @@ router.get('/me', authMiddleware, async (req, res) => {
 // 2. UPDATE profile details
 router.put('/update', authMiddleware, async (req, res) => {
   try {
-    const { name, bio, phone, email, country, state, location, aboutMe, lookingFor, gender, profilePic, photos, interests } = req.body;
+    const {
+      name, bio, phone, email, country, state, location, aboutMe, lookingFor, gender,
+      profilePic, photos, interests, age, height, relationshipStatus, job, education,
+      religion, languages, smoking, drinking, seekingIntent, promptAnswers, profilePrivacy,
+      preferences
+    } = req.body;
 
     if (
       interests !== undefined &&
@@ -131,8 +136,60 @@ router.put('/update', authMiddleware, async (req, res) => {
     ) {
       return res.status(400).json({ message: 'Choose valid interests' });
     }
-    if (location !== undefined && (!DISCOVER_LOCATIONS.includes(location) || location === 'All')) {
-      return res.status(400).json({ message: 'Choose a valid location' });
+    if (age !== undefined && (!Number.isInteger(age) || age < 18 || age > 60)) {
+      return res.status(400).json({ message: 'Age must be between 18 and 60' });
+    }
+    if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 80)) {
+      return res.status(400).json({ message: 'Name must be between 1 and 80 characters' });
+    }
+    if (bio !== undefined && (typeof bio !== 'string' || bio.length > 500)) {
+      return res.status(400).json({ message: 'Bio must be 500 characters or fewer' });
+    }
+    if (location !== undefined && (typeof location !== 'string' || location.length > 100)) {
+      return res.status(400).json({ message: 'City must be 100 characters or fewer' });
+    }
+    if (country !== undefined && (typeof country !== 'string' || country.length > 80)) {
+      return res.status(400).json({ message: 'Choose a valid country' });
+    }
+    if (photos !== undefined && (!Array.isArray(photos) || photos.some((photo) => typeof photo !== 'string'))) {
+      return res.status(400).json({ message: 'Photos must be a list of image URLs' });
+    }
+    if (languages !== undefined && (!Array.isArray(languages) || languages.length > 20 || languages.some((language) => typeof language !== 'string' || language.length > 50))) {
+      return res.status(400).json({ message: 'Choose up to 20 valid languages' });
+    }
+    if (promptAnswers !== undefined && (
+      !Array.isArray(promptAnswers) ||
+      promptAnswers.length > 3 ||
+      promptAnswers.some((item) => !item || typeof item.prompt !== 'string' || typeof item.answer !== 'string' || item.prompt.length > 120 || item.answer.length > 300)
+    )) {
+      return res.status(400).json({ message: 'Add up to three valid prompt answers' });
+    }
+    if (profilePrivacy !== undefined) {
+      const validVisibility = ['everyone', 'verified'];
+      const validBooleans = ['showInSwipe', 'showAge', 'showDistance', 'showCity', 'incognito'];
+      if (
+        !profilePrivacy ||
+        typeof profilePrivacy !== 'object' ||
+        Array.isArray(profilePrivacy) ||
+        (profilePrivacy.whoCanSeeMe !== undefined && !validVisibility.includes(profilePrivacy.whoCanSeeMe)) ||
+        validBooleans.some((key) => profilePrivacy[key] !== undefined && typeof profilePrivacy[key] !== 'boolean')
+      ) {
+        return res.status(400).json({ message: 'Choose valid profile privacy settings' });
+      }
+    }
+    if (preferences?.showOnlineStatus !== undefined && typeof preferences.showOnlineStatus !== 'boolean') {
+      return res.status(400).json({ message: 'Online status must use a true or false value' });
+    }
+
+    const validSelects = {
+      smoking: ['', 'Prefer not to say', 'Never', 'Socially', 'Often'],
+      drinking: ['', 'Prefer not to say', 'Never', 'Socially', 'Often'],
+      seekingIntent: ['', 'Friendship', 'Dating', 'Serious', 'Just vibing']
+    };
+    for (const [field, values] of Object.entries(validSelects)) {
+      if (req.body[field] !== undefined && !values.includes(req.body[field])) {
+        return res.status(400).json({ message: `Choose a valid ${field} option` });
+      }
     }
 
     if (email) {
@@ -142,17 +199,38 @@ router.put('/update', authMiddleware, async (req, res) => {
       }
     }
 
+    const currentUser = await User.findById(req.user.id).select('profilePic photos');
+    if (!currentUser) return res.status(404).json({ message: 'User not found' });
+    const nextProfilePic = profilePic !== undefined ? profilePic : currentUser.profilePic;
+    const nextPhotos = photos !== undefined ? photos : (Array.isArray(currentUser.photos) ? currentUser.photos : []);
+    if ((nextProfilePic ? 1 : 0) + nextPhotos.length > 6) {
+      return res.status(400).json({ message: 'You can have up to 6 profile photos' });
+    }
+
     const updatePayload = {
       ...(name !== undefined ? { name } : {}),
       ...(bio !== undefined ? { bio } : {}),
       ...(phone !== undefined ? { phone } : {}),
       ...(email !== undefined ? { email } : {}),
       ...(country !== undefined ? { country } : {}),
-      ...(location !== undefined ? { location } : country !== undefined ? { location: country } : {}),
+      ...(location !== undefined ? { location } : {}),
       ...(state !== undefined ? { state } : {}),
       ...(aboutMe !== undefined ? { aboutMe } : {}),
       ...(lookingFor !== undefined ? { lookingFor } : {}),
       ...(gender !== undefined ? { gender } : {}),
+      ...(age !== undefined ? { age } : {}),
+      ...(height !== undefined ? { height } : {}),
+      ...(relationshipStatus !== undefined ? { relationshipStatus } : {}),
+      ...(job !== undefined ? { job } : {}),
+      ...(education !== undefined ? { education } : {}),
+      ...(religion !== undefined ? { religion } : {}),
+      ...(languages !== undefined ? { languages } : {}),
+      ...(smoking !== undefined ? { smoking } : {}),
+      ...(drinking !== undefined ? { drinking } : {}),
+      ...(seekingIntent !== undefined ? { seekingIntent } : {}),
+      ...(promptAnswers !== undefined ? { promptAnswers } : {}),
+      ...(profilePrivacy !== undefined ? { profilePrivacy } : {}),
+      ...(preferences?.showOnlineStatus !== undefined ? { 'preferences.showOnlineStatus': preferences.showOnlineStatus } : {}),
       ...(profilePic !== undefined ? { profilePic } : {}),
       ...(photos !== undefined ? { photos } : {}),
       ...(interests !== undefined ? { interests } : {})
@@ -167,7 +245,44 @@ router.put('/update', authMiddleware, async (req, res) => {
     if (!updatedUser) return res.status(404).json({ message: 'User not found' });
     res.json(updatedUser);
   } catch (err) {
+    console.error('Failed to update profile:', err);
     res.status(500).json({ message: 'Server error' });
+  }
+});
+
+router.post('/photo', authMiddleware, upload.single('photo'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ message: 'Choose a photo to upload' });
+
+    const buildUrl = (file) => {
+      if (file.path && /^https?:\/\//i.test(file.path)) return file.path;
+      if (file.secure_url) return file.secure_url;
+      if (file.url) return file.url;
+      const filename = file.filename || (file.path ? path.basename(file.path) : '');
+      if (!filename) return '';
+      const publicBase = process.env.PUBLIC_API_URL?.replace(/\/$/, '');
+      return publicBase
+        ? `${publicBase}/uploads/${encodeURIComponent(filename)}`
+        : `${req.protocol}://${req.get('host')}/uploads/${encodeURIComponent(filename)}`;
+    };
+
+    const photoUrl = buildUrl(req.file);
+    if (!photoUrl) return res.status(500).json({ message: 'Could not create a URL for this photo' });
+
+    const user = await User.findById(req.user.id).select('-password');
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    const placeholderPhoto = user.profilePic?.includes('via.placeholder.com');
+    const gallery = [...(placeholderPhoto ? [] : [user.profilePic]), ...user.photos].filter(Boolean);
+    if (gallery.length >= 6) return res.status(400).json({ message: 'You can have up to 6 profile photos' });
+
+    const nextGallery = [...new Set([...gallery, photoUrl])];
+    user.profilePic = nextGallery[0];
+    user.photos = nextGallery.slice(1);
+    await user.save();
+    res.json(user);
+  } catch (error) {
+    console.error('Failed to add profile photo:', error);
+    res.status(500).json({ message: 'Could not add this profile photo' });
   }
 });
 

@@ -277,8 +277,8 @@
 
 .profile-name-row {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  gap: 8px;
 }
 
 .profile-name-row h2 {
@@ -298,6 +298,22 @@
   font-weight: 500;
 }
 
+.swipe-verified-badge {
+  flex: 0 0 auto;
+  color: #93c5fd;
+  fill: rgba(37, 99, 235, 0.3);
+}
+
+.swipe-online-indicator {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  border: 2px solid rgba(15, 23, 42, 0.8);
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 0 1px #4ade80;
+}
+
 .profile-location {
   display: flex;
   align-items: center;
@@ -305,6 +321,10 @@
   margin: 6px 0 0;
   color: rgba(255, 255, 255, 0.82);
   font-size: 13px;
+}
+
+.swipe-distance {
+  color: rgba(255, 255, 255, 0.68);
 }
 
 .profile-location svg {
@@ -347,6 +367,44 @@
 .profile-badge.secondary {
   border-color: rgba(255, 130, 147, 0.28);
   background: rgba(255, 91, 115, 0.16);
+}
+
+.swipe-profile-interests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.swipe-profile-interests > span {
+  padding: 5px 8px;
+  border: 1px solid rgba(191, 219, 254, 0.22);
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.24);
+  color: #eff6ff;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.swipe-profile-prompt {
+  margin-top: 11px;
+}
+
+.swipe-profile-prompt > span {
+  color: #bfdbfe;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.swipe-profile-prompt > p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 3px 0 0;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 12px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .swipe-controls {

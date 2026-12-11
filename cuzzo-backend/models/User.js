@@ -11,6 +11,20 @@ const preferencesSchema = new mongoose.Schema({
   sound: { type: Boolean, default: true }
 }, { _id: false });
 
+const profilePrivacySchema = new mongoose.Schema({
+  whoCanSeeMe: { type: String, enum: ['everyone', 'verified'], default: 'everyone' },
+  showInSwipe: { type: Boolean, default: true },
+  showAge: { type: Boolean, default: true },
+  showDistance: { type: Boolean, default: true },
+  showCity: { type: Boolean, default: true },
+  incognito: { type: Boolean, default: false }
+}, { _id: false });
+
+const promptAnswerSchema = new mongoose.Schema({
+  prompt: { type: String, maxlength: 120, default: '' },
+  answer: { type: String, maxlength: 300, default: '' }
+}, { _id: false });
+
 const discoverFiltersSchema = new mongoose.Schema({
   minAge: { type: Number, min: 18, max: 60, default: 18 },
   maxAge: { type: Number, min: 18, max: 60, default: 60 },
@@ -62,12 +76,23 @@ const userSchema = new mongoose.Schema({
   // PROFILE FIELDS
   age: { type: Number },
   location: { type: String },
+  state: { type: String, maxlength: 100, default: '' },
   country: { type: String },
-  bio: { type: String },
-  aboutMe: { type: String },
+  bio: { type: String, maxlength: 500, default: '' },
+  aboutMe: { type: String, maxlength: 500, default: '' },
   phone: { type: String, default: '' },
   gender: { type: String, default: '' },
   lookingFor: { type: String, default: '' },
+  height: { type: String, default: '' },
+  relationshipStatus: { type: String, default: '' },
+  job: { type: String, maxlength: 100, default: '' },
+  education: { type: String, default: '' },
+  religion: { type: String, maxlength: 100, default: '' },
+  languages: { type: [{ type: String, maxlength: 50 }], default: [] },
+  smoking: { type: String, enum: ['', 'Prefer not to say', 'Never', 'Socially', 'Often'], default: '' },
+  drinking: { type: String, enum: ['', 'Prefer not to say', 'Never', 'Socially', 'Often'], default: '' },
+  seekingIntent: { type: String, enum: ['', 'Friendship', 'Dating', 'Serious', 'Just vibing'], default: '' },
+  promptAnswers: { type: [promptAnswerSchema], default: [] },
   profilePic: {
     type: String,
     default: 'https://via.placeholder.com/350x450/ff9a9e/ffffff?text=CUZZO'
@@ -76,6 +101,7 @@ const userSchema = new mongoose.Schema({
     type: [String],
     default: []
   },
+  profilePrivacy: { type: profilePrivacySchema, default: () => ({}) },
   interests: {
     type: [{ type: String, enum: DISCOVER_INTERESTS }],
     default: []

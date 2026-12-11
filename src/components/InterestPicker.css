@@ -4,6 +4,31 @@
   gap: 14px;
 }
 
+.interest-search input {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 1px solid #dbe5f4;
+  border-radius: 14px;
+  outline: none;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(30, 58, 138, 0.06);
+  color: #172554;
+  font: inherit;
+}
+
+.interest-search input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.interest-selected {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .interest-group {
   display: flex;
   flex-direction: column;
@@ -25,7 +50,7 @@
 
 .interest-chip {
   padding: 8px 12px;
-  border: 1px solid #d5d9e2;
+  border: 1px solid #dbe5f4;
   border-radius: 999px;
   background: #fff;
   color: #475569;
@@ -37,9 +62,9 @@
 }
 
 .interest-chip.selected {
-  border-color: #ff657d;
-  background: #fff0f3;
-  color: #be123c;
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
 }
 
 .interest-chip:disabled {
@@ -48,6 +73,18 @@
 }
 
 .interest-chip:focus-visible {
-  outline: 2px solid #ff657d;
+  outline: 2px solid #2563eb;
   outline-offset: 2px;
+}
+
+.interest-picker .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

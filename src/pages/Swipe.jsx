@@ -3,7 +3,7 @@ import axios from 'axios';
 import './SwipePage.css';
 import { useNavigate } from 'react-router-dom';
 import { rankProfilesByLocation } from '../utils/locationData';
-import { Heart, MapPin, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { BadgeCheck, Heart, MapPin, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import ProfileSafetyActions from '../components/ProfileSafetyActions';
 import InterestPicker from '../components/InterestPicker';
 import { DISCOVER_INTERESTS } from '../utils/discoverOptions';
@@ -586,16 +586,38 @@ function Swipe() {
               <div className="card-info">
                 <div className="profile-name-row">
                   <h2>{currentProfile.name}</h2>
-                  <span className="profile-age">{currentProfile.age || 24}</span>
+                  {currentProfile.age != null && <span className="profile-age">{currentProfile.age}</span>}
+                  {currentProfile.isVerified && <BadgeCheck className="swipe-verified-badge" size={19} aria-label="Verified" />}
+                  {currentProfile.isOnline && <span className="swipe-online-indicator" aria-label="Online" />}
                 </div>
-                <p className="profile-location"><MapPin size={15} /> {currentProfile.location || "Lagos, NG"}</p>
-                <p className="bio">{currentProfile.bio || "CEO energy. Building the future."}</p>
+                {(currentProfile.location || currentProfile.country) && (
+                  <p className="profile-location">
+                    <MapPin size={15} />
+                    {currentProfile.location && currentProfile.country && currentProfile.location !== currentProfile.country
+                      ? `${currentProfile.location}, ${currentProfile.country}`
+                      : currentProfile.location || currentProfile.country}
+                    {currentProfile.distanceKm != null && <span className="swipe-distance"> · {currentProfile.distanceKm} km away</span>}
+                  </p>
+                )}
+                {currentProfile.bio && <p className="bio">{currentProfile.bio}</p>}
                 <div className="profile-badge-row">
                   <span className="profile-badge">
                     {currentProfile.gender ? currentProfile.gender.charAt(0).toUpperCase() + currentProfile.gender.slice(1) : 'Other'}
                   </span>
                   {currentProfile.lookingFor ? <span className="profile-badge secondary">Looking for {currentProfile.lookingFor}</span> : null}
+                  {currentProfile.seekingIntent ? <span className="profile-badge secondary">{currentProfile.seekingIntent}</span> : null}
                 </div>
+                {currentProfile.interests?.length > 0 && (
+                  <div className="swipe-profile-interests">
+                    {currentProfile.interests.slice(0, 3).map((interest) => <span key={interest}>{interest}</span>)}
+                  </div>
+                )}
+                {currentProfile.promptAnswers?.filter((item) => item.prompt && item.answer).map((item) => (
+                  <div className="swipe-profile-prompt" key={item.prompt}>
+                    <span>{item.prompt}</span>
+                    <p>{item.answer}</p>
+                  </div>
+                ))}
               </div>
             </article>
           </div>
