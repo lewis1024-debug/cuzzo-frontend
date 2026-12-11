@@ -11,6 +11,7 @@ node_modules
 dist
 dist-ssr
 *.local
+/cuzzo-backend/private-uploads/
 
 # Editor directories and files
 .vscode/*

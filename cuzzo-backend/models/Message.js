@@ -34,10 +34,19 @@ const messageSchema = new mongoose.Schema({
   text: { type: String, default: '' },
   imageUrl: { type: String, default: '' },
   imageSize: { type: Number, default: 0 },
+  viewOnce: { type: Boolean, default: false },
+  viewOnceStatus: { type: String, enum: ['available', 'viewed', 'expired'], default: undefined },
+  viewOncePreview: { type: String, maxlength: 6000, default: '' },
+  viewOnceAssetId: { type: String, default: '', select: false },
+  viewOnceMimeType: { type: String, default: '', select: false },
+  viewOnceExpiresAt: { type: Date, default: undefined },
+  viewOnceViewedAt: { type: Date, default: undefined },
   location: { type: locationSchema, default: undefined },
   document: { type: documentSchema, default: undefined },
   replyTo: { type: replyToSchema, default: undefined },
   reactions: { type: [reactionSchema], default: [] },
 }, { timestamps: true });
+
+messageSchema.index({ viewOnce: 1, viewOnceStatus: 1, viewOnceExpiresAt: 1 });
 
 export default mongoose.model('Message', messageSchema);

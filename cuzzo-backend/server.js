@@ -1,6 +1,7 @@
 import dns from 'node:dns';
 dns.setServers(['8.8.8.8', '1.1.1.1']);
-import { unlink } from 'node:fs/promises';
+import { open, rename, unlink } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import express from 'express';
@@ -26,6 +27,15 @@ import moderationRoutes from './routes/moderation.js';
 import supportRoutes from './routes/support.js';
 import upload from './middleware/upload.js';
 import documentUpload from './middleware/documentUpload.js';
+import viewOnceUpload from './middleware/viewOnceUpload.js';
+import {
+  cleanupOldViewOnceUploads,
+  deleteViewOnceAsset,
+  ensureViewOnceDirectory,
+  getViewOnceAssetPath,
+  isValidViewOnceAssetId,
+  VIEW_ONCE_MAX_AGE_MS
+} from './utils/viewOnceMedia.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -568,6 +578,19 @@ app.post('/api/chats/upload-image', verifyToken, upload.single('image'), (req, r
   res.json({ imageUrl, imageSize: req.file.size });
 });
 
+app.post('/api/chats/upload-view-once', verifyToken, viewOnceUpload.single('image'), (req, res) => {
+  if (!req.file) return res.status(400).json({ message: 'No image uploaded' });
+  const ownerPrefix = `${req.user.id}-`;
+  if (!req.file.filename.startsWith(ownerPrefix)) {
+    return res.status(500).json({ message: 'Could not prepare the private image' });
+  }
+  res.json({
+    assetId: req.file.filename.slice(ownerPrefix.length),
+    imageSize: req.file.size,
+    mimeType: req.file.mimetype
+  });
+});
+
 app.post('/api/chats/upload-document', verifyToken, documentUpload.single('document'), (req, res) => {
   if (!req.file) return res.status(400).json({ message: 'No document uploaded' });
 
@@ -657,6 +680,15 @@ app.get('/api/messages/:userId', verifyToken, async (req, res) => {
       return res.status(403).json({ message: 'You do not have access to this conversation.' });
     }
     const roomId = getConversationRoomId(myId, otherId);
+    const expiredMessages = await Message.find({
+      room: roomId,
+      viewOnce: true,
+      viewOnceStatus: 'available',
+      viewOnceExpiresAt: { $lte: new Date() }
+    }).select('sender +viewOnceAssetId').lean();
+    for (const message of expiredMessages) {
+      await expireViewOnceMessage(message);
+    }
     await markConversationMessagesRead(myId, otherId, roomId);
     const reader = await User.findById(myId).select('preferences.readReceipts').lean();
     if (reader?.preferences?.readReceipts !== false) {
@@ -673,6 +705,157 @@ app.get('/api/messages/:userId', verifyToken, async (req, res) => {
   } catch (err) {
     console.error('Failed to load messages:', err);
     res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.get('/api/messages/:messageId/view-once/image', verifyToken, async (req, res) => {
+  const { messageId } = req.params;
+  if (!mongoose.Types.ObjectId.isValid(messageId)) {
+    return res.status(400).json({ message: 'Invalid message' });
+  }
+
+  let message;
+  let fileHandle;
+  let streamStarted = false;
+  try {
+    message = await Message.findById(messageId)
+      .select('+viewOnceAssetId +viewOnceMimeType')
+      .lean();
+    if (!message?.viewOnce) {
+      return res.status(404).json({ message: 'View Once photo not found' });
+    }
+    if (message.receiver?.toString() !== req.user.id) {
+      return res.status(403).json({ message: 'Only the recipient can open this photo.' });
+    }
+    const senderId = message.sender?.toString();
+    if (
+      !senderId ||
+      !(await hasConversationAccess(senderId, req.user.id)) ||
+      await isChatDeletedForUser(req.user.id, senderId)
+    ) {
+      return res.status(403).json({ message: 'You do not have access to this conversation.' });
+    }
+
+    const now = new Date();
+    if (
+      message.viewOnceStatus !== 'available' ||
+      !message.viewOnceExpiresAt ||
+      message.viewOnceExpiresAt <= now
+    ) {
+      if (message.viewOnceStatus === 'available') {
+        await expireViewOnceMessage(message);
+      }
+      const currentMessage = await Message.findById(messageId).select('viewOnceStatus').lean();
+      const viewOnceStatus = currentMessage?.viewOnceStatus || 'expired';
+      return res.status(410).json({
+        message: viewOnceStatus === 'viewed'
+          ? 'This photo has already been viewed.'
+          : 'This photo has expired.',
+        viewOnceStatus
+      });
+    }
+
+    const filePath = getViewOnceAssetPath(senderId, message.viewOnceAssetId);
+    if (!filePath) {
+      await expireViewOnceMessage(message);
+      return res.status(410).json({
+        message: 'This photo has expired.',
+        viewOnceStatus: 'expired'
+      });
+    }
+
+    try {
+      fileHandle = await open(filePath, 'r');
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      await expireViewOnceMessage(message);
+      return res.status(410).json({
+        message: 'This photo has expired.',
+        viewOnceStatus: 'expired'
+      });
+    }
+
+    const viewedAt = new Date();
+    const claimedMessage = await Message.findOneAndUpdate(
+      {
+        _id: messageId,
+        receiver: req.user.id,
+        viewOnce: true,
+        viewOnceStatus: 'available',
+        viewOnceExpiresAt: { $gt: viewedAt }
+      },
+      {
+        $set: {
+          viewOnceStatus: 'viewed',
+          viewOnceViewedAt: viewedAt,
+          viewOnceAssetId: '',
+          viewOncePreview: ''
+        }
+      },
+      { returnDocument: 'after' }
+    ).select('room viewOnceMimeType').lean();
+
+    if (!claimedMessage) {
+      await fileHandle.close();
+      fileHandle = null;
+      const currentMessage = await Message.findById(messageId).select('viewOnceStatus').lean();
+      if (currentMessage?.viewOnceStatus === 'available') {
+        await expireViewOnceMessage(message);
+      }
+      const latestStatus = (await Message.findById(messageId).select('viewOnceStatus').lean())
+        ?.viewOnceStatus || 'expired';
+      return res.status(410).json({
+        message: latestStatus === 'viewed'
+          ? 'This photo has already been viewed.'
+          : 'This photo has expired.',
+        viewOnceStatus: latestStatus
+      });
+    }
+
+    try {
+      emitViewOnceUpdate(claimedMessage._id, claimedMessage.room, 'viewed', viewedAt);
+      res.set({
+        'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+        Pragma: 'no-cache',
+        Expires: '0',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Type': claimedMessage.viewOnceMimeType || 'application/octet-stream'
+      });
+      const imageStream = fileHandle.createReadStream({ autoClose: true });
+      streamStarted = true;
+      await pipeline(imageStream, res);
+    } catch (error) {
+      console.error('Failed to stream view-once image:', error);
+      if (!res.headersSent) res.status(500).json({ message: 'Could not open this photo.' });
+    } finally {
+      if (!streamStarted && fileHandle) {
+        try {
+          await fileHandle.close();
+        } catch (error) {
+          if (error.code !== 'EBADF') {
+            console.error('Failed to close view-once image:', error);
+          }
+        }
+        fileHandle = null;
+      }
+      try {
+        await deleteViewOnceAsset(senderId, message.viewOnceAssetId);
+      } catch (error) {
+        console.error('Failed to delete viewed view-once image:', error);
+      }
+    }
+  } catch (error) {
+    if (fileHandle && !streamStarted) {
+      try {
+        await fileHandle.close();
+      } catch (closeError) {
+        if (closeError.code !== 'EBADF') {
+          console.error('Failed to close view-once image:', closeError);
+        }
+      }
+    }
+    console.error('Failed to open view-once image:', error);
+    res.status(500).json({ message: 'Could not open this photo.' });
   }
 });
 
@@ -735,6 +918,68 @@ const io = new Server(httpServer, {
 });
 
 const connectedUsers = new Map();
+const VIEW_ONCE_MIME_TYPES = {
+  '.jpg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp'
+};
+
+const emitViewOnceUpdate = (messageId, room, status, viewedAt = null) => {
+  io.to(room).emit('view-once-updated', {
+    messageId: messageId.toString(),
+    viewOnceStatus: status,
+    ...(viewedAt ? { viewOnceViewedAt: viewedAt } : {})
+  });
+};
+
+const expireViewOnceMessage = async (message) => {
+  const updatedMessage = await Message.findOneAndUpdate(
+    { _id: message._id, viewOnce: true, viewOnceStatus: 'available' },
+    { $set: { viewOnceStatus: 'expired', viewOnceAssetId: '', viewOncePreview: '' } },
+    { returnDocument: 'after' }
+  ).select('room viewOnceStatus').lean();
+  if (!updatedMessage) return false;
+
+  emitViewOnceUpdate(updatedMessage._id, updatedMessage.room, 'expired');
+  try {
+    await deleteViewOnceAsset(message.sender?.toString(), message.viewOnceAssetId);
+  } catch (error) {
+    console.error('Failed to delete expired view-once image:', error);
+  }
+  return true;
+};
+
+const expireAvailableViewOnceMessages = async () => {
+  const expiredMessages = await Message.find({
+    viewOnce: true,
+    viewOnceStatus: 'available',
+    viewOnceExpiresAt: { $lte: new Date() }
+  }).select('room sender +viewOnceAssetId').lean();
+
+  for (const message of expiredMessages) {
+    await expireViewOnceMessage(message);
+  }
+};
+
+let viewOnceCleanupRunning = false;
+const startViewOnceCleanup = () => {
+  const cleanExpiredImages = async () => {
+    if (viewOnceCleanupRunning) return;
+    viewOnceCleanupRunning = true;
+    try {
+      await ensureViewOnceDirectory();
+      await expireAvailableViewOnceMessages();
+      await cleanupOldViewOnceUploads();
+    } catch (error) {
+      console.error('Failed to clean up expired view-once images:', error);
+    } finally {
+      viewOnceCleanupRunning = false;
+    }
+  };
+  void cleanExpiredImages();
+  const cleanupInterval = setInterval(cleanExpiredImages, 60 * 1000);
+  cleanupInterval.unref();
+};
 
 io.use((socket, next) => {
   const token = socket.handshake.auth?.token;
@@ -791,10 +1036,15 @@ io.on('connection', (socket) => {
     socket.data.joinedRooms.delete(roomId);
   });
 
-  socket.on('send-message', async (data) => {
+  socket.on('send-message', async (data, acknowledge) => {
+    const respond = typeof acknowledge === 'function' ? acknowledge : () => {};
+    const rejectMessage = (message) => {
+      socket.emit('message-error', { message });
+      respond({ error: message });
+    };
     try {
       if (!data || typeof data !== 'object') {
-        socket.emit('message-error', { message: 'Missing message details' });
+        rejectMessage('Missing message details');
         return;
       }
 
@@ -807,6 +1057,32 @@ io.on('connection', (socket) => {
         ? data.imageUrl.slice(0, 2048)
         : '';
       const imageSize = Number.isFinite(data.imageSize) && data.imageSize > 0 ? data.imageSize : 0;
+      const viewOnce = data.viewOnce === true;
+      const viewOnceAssetId = typeof data.viewOnceAssetId === 'string' ? data.viewOnceAssetId : '';
+      const viewOnceMimeType = typeof data.viewOnceMimeType === 'string' ? data.viewOnceMimeType : '';
+      const viewOncePreview = typeof data.viewOncePreview === 'string' ? data.viewOncePreview : '';
+      if (data.viewOnce !== undefined && typeof data.viewOnce !== 'boolean') {
+        rejectMessage('Invalid View Once settings.');
+        return;
+      }
+      if (
+        (viewOnce && (
+          !isValidViewOnceAssetId(viewOnceAssetId) ||
+          !VIEW_ONCE_MIME_TYPES[path.extname(viewOnceAssetId)] ||
+          VIEW_ONCE_MIME_TYPES[path.extname(viewOnceAssetId)] !== viewOnceMimeType ||
+          viewOncePreview.length > 6000 ||
+          !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(viewOncePreview) ||
+          (typeof data.imageUrl === 'string' && data.imageUrl.length > 0)
+        )) ||
+        (!viewOnce && (
+          data.viewOnceAssetId !== undefined ||
+          data.viewOnceMimeType !== undefined ||
+          data.viewOncePreview !== undefined
+        ))
+      ) {
+        rejectMessage('Invalid View Once image.');
+        return;
+      }
       const locationData = data.location;
       const location = locationData &&
         Number.isFinite(locationData.latitude) &&
@@ -847,25 +1123,48 @@ io.on('connection', (socket) => {
       const room = getConversationRoomId(senderId, receiverId);
 
       if (!(await hasConversationAccess(senderId, receiverId))) {
-        socket.emit('message-error', { message: 'You can only message a match.' });
+        rejectMessage('You can only message a match.');
         return;
       }
       const receiver = await User.findById(receiverId).select('preferences.whoCanMessage').lean();
       if (receiver?.preferences?.whoCanMessage === 'nobody') {
-        socket.emit('message-error', { message: 'This person is not accepting messages right now.' });
+        rejectMessage('This person is not accepting messages right now.');
         return;
       }
       if (await isChatDeletedForUser(senderId, receiverId)) {
-        socket.emit('message-error', { message: 'You do not have access to this conversation.' });
+        rejectMessage('You do not have access to this conversation.');
         return;
       }
 
-      if (!text && !imageUrl && !location && !document) {
-        socket.emit('message-error', { message: 'Missing message details' });
+      if (!text && !imageUrl && !viewOnceAssetId && !location && !document) {
+        rejectMessage('Missing message details');
         return;
+      }
+
+      const messageId = new mongoose.Types.ObjectId();
+      let storedViewOnceAssetId = '';
+      if (viewOnce) {
+        const sourcePath = getViewOnceAssetPath(senderId, viewOnceAssetId);
+        const extension = path.extname(viewOnceAssetId);
+        storedViewOnceAssetId = `${messageId.toString()}${extension}`;
+        const targetPath = getViewOnceAssetPath(senderId, storedViewOnceAssetId);
+        if (!sourcePath || !targetPath) {
+          rejectMessage('Invalid View Once image.');
+          return;
+        }
+        try {
+          await rename(sourcePath, targetPath);
+        } catch (error) {
+          if (error.code === 'ENOENT') {
+            rejectMessage('This image upload has expired. Select it again.');
+            return;
+          }
+          throw error;
+        }
       }
 
       const payload = {
+        _id: messageId,
         room,
         sender: senderId,
         receiver: receiverId,
@@ -874,14 +1173,36 @@ io.on('connection', (socket) => {
         text: text || '',
         imageUrl,
         imageSize,
+        ...(viewOnce ? {
+          viewOnce: true,
+          viewOnceStatus: 'available',
+          viewOnceAssetId: storedViewOnceAssetId,
+          viewOnceMimeType,
+          viewOncePreview,
+          viewOnceExpiresAt: new Date(Date.now() + VIEW_ONCE_MAX_AGE_MS)
+        } : {}),
         ...(location ? { location } : {}),
         ...(document ? { document } : {}),
         ...(replyTo ? { replyTo } : {})
       };
 
-      const message = await Message.create(payload);
-      const normalizedMessage = {
-        ...message.toObject(),
+      let message;
+      try {
+        message = await Message.create(payload);
+      } catch (error) {
+        if (storedViewOnceAssetId) {
+          try {
+            await deleteViewOnceAsset(senderId, storedViewOnceAssetId);
+          } catch (cleanupError) {
+            console.error('Failed to clean up unsaved view-once image:', cleanupError);
+          }
+        }
+        throw error;
+      }
+      const normalizedMessage = message.toObject();
+      delete normalizedMessage.viewOnceAssetId;
+      delete normalizedMessage.viewOnceMimeType;
+      Object.assign(normalizedMessage, {
         senderId,
         receiverId,
         text: text || '',
@@ -890,13 +1211,13 @@ io.on('connection', (socket) => {
         ...(location ? { location } : {}),
         ...(document ? { document } : {}),
         ...(replyTo ? { replyTo } : {})
-      };
+      });
 
       const chat = await ensureConversation(senderId, receiverId);
       await Chat.updateOne(
         { _id: chat._id },
         { $set: {
-          lastMessage: text || (imageUrl ? '📷 Photo' : document ? `📄 ${document.name}` : '📍 Location shared'),
+          lastMessage: text || (viewOnce ? '📷 View once photo' : imageUrl ? '📷 Photo' : document ? `📄 ${document.name}` : '📍 Location shared'),
           lastMessageSender: senderId,
           lastMessageTime: new Date()
         } }
@@ -911,12 +1232,13 @@ io.on('connection', (socket) => {
           senderId,
           messageId: message._id.toString(),
           createdAt: message.createdAt,
-          text: text || (imageUrl ? '📷 Photo' : document ? `📄 ${document.name}` : '📍 Location shared')
+          text: text || (viewOnce ? '📷 View once photo' : imageUrl ? '📷 Photo' : document ? `📄 ${document.name}` : '📍 Location shared')
         });
       }
+      respond({ messageId: message._id.toString() });
     } catch (error) {
       console.error('Socket message error:', error);
-      socket.emit('message-error', { message: 'Failed to send message' });
+      rejectMessage('Failed to send message');
     }
   });
 
@@ -1063,6 +1385,7 @@ const connectToMongo = async () => {
   try {
     await mongoose.connect(process.env.MONGO_URI);
     console.log('MongoDB Connected');
+    startViewOnceCleanup();
   } catch (err) {
     console.error('MongoDB Error:', err.message);
   }
