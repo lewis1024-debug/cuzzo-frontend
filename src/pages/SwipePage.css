@@ -686,58 +686,66 @@
   animation: swipe-left 0.38s cubic-bezier(0.45, 0, 1, 1) both;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .swipe-container {
-    padding-right: 18px;
-    padding-left: 18px;
+    box-sizing: border-box;
+    height: 100dvh;
+    min-height: 100dvh;
+    padding-right: 16px;
+    padding-left: 16px;
+    padding-top: max(14px, env(safe-area-inset-top));
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
   }
 
   .swipe-topbar {
-    margin-bottom: 17px;
+    flex: 0 0 auto;
+    margin-bottom: 12px;
   }
 
   .swipe-main {
+    width: min(100%, 430px);
+    min-height: 0;
     grid-template-areas:
       'intro'
       'card'
       'actions';
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto;
-    align-content: start;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    align-content: stretch;
     row-gap: 0;
   }
 
   .swipe-intro {
-    padding: 0 0 17px;
+    min-width: 0;
+    padding: 0;
+    margin-bottom: 10px;
     text-align: center;
   }
 
-  .swipe-intro h2 {
-    margin: 9px 0 6px;
-    font-size: clamp(1.65rem, 7vw, 2.25rem);
-    line-height: 1.08;
-  }
-
-  .swipe-intro h2 br {
-    display: none;
-  }
-
+  .swipe-intro h2,
   .swipe-intro p {
     display: none;
   }
 
   .swipe-eyebrow {
-    font-size: 9px;
+    font-size: 10px;
+    letter-spacing: 0.12em;
   }
 
   .swipe-card-stack {
-    width: min(100%, 420px);
-    height: clamp(390px, 56svh, 560px);
+    width: min(100%, 430px, 42dvh);
+    height: min(56dvh, calc(100dvh - 272px - env(safe-area-inset-bottom)));
+    max-height: 100%;
+    aspect-ratio: 3 / 4;
+  }
+
+  .swipe-controls {
+    gap: 7px;
   }
 
   .buttons {
-    gap: 27px;
-    margin-top: 15px;
+    gap: 24px;
+    margin-top: 8px;
   }
 
   .swipe-action {
@@ -757,17 +765,8 @@
 }
 
 @media (max-width: 380px) {
-  .swipe-container {
-    padding-right: 14px;
-    padding-left: 14px;
-  }
-
   .swipe-topbar {
-    margin-bottom: 12px;
-  }
-
-  .swipe-card-stack {
-    height: clamp(360px, 53svh, 500px);
+    margin-bottom: 8px;
   }
 
   .card-info {
@@ -779,7 +778,7 @@
   }
 }
 
-@media (max-height: 700px) and (min-width: 761px) {
+@media (max-height: 700px) and (min-width: 768px) {
   .swipe-container {
     padding-bottom: 85px;
   }
