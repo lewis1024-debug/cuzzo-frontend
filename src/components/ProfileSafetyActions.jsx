@@ -6,7 +6,7 @@ import './ProfileSafetyActions.css';
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 const reportReasons = ['Fake', 'Harassment', 'Inappropriate', 'Spam'];
 
-export default function ProfileSafetyActions({ userId, onBlocked }) {
+export default function ProfileSafetyActions({ userId, onBlocked, onAction, menu = false }) {
   const [showReport, setShowReport] = useState(false);
   const [reason, setReason] = useState(reportReasons[0]);
   const [details, setDetails] = useState('');
@@ -19,6 +19,7 @@ export default function ProfileSafetyActions({ userId, onBlocked }) {
     try {
       await axios.post(`${API_URL}/api/block/${userId}`, {}, { headers });
       window.alert('User blocked');
+      onAction?.();
       onBlocked?.(userId);
     } catch (err) {
       window.alert(err.response?.data?.message || 'Could not block this user. Please try again.');
@@ -33,6 +34,7 @@ export default function ProfileSafetyActions({ userId, onBlocked }) {
       await axios.post(`${API_URL}/api/report/${userId}`, { reason, details }, { headers });
       setShowReport(false);
       setDetails('');
+      onAction?.();
       window.alert('Report submitted');
     } catch (err) {
       setError(err.response?.data?.message || 'Could not submit your report. Please try again.');
@@ -43,11 +45,15 @@ export default function ProfileSafetyActions({ userId, onBlocked }) {
 
   return (
     <>
-      <div className="safety-actions">
-        <button type="button" className="safety-action-button" onClick={blockUser}>
+      <div
+        className="safety-actions"
+        role={menu ? 'group' : undefined}
+        aria-label={menu ? 'Safety actions' : undefined}
+      >
+        <button type="button" role={menu ? 'menuitem' : undefined} className="safety-action-button" onClick={blockUser}>
           <Ban size={15} /> Block
         </button>
-        <button type="button" className="safety-action-button" onClick={() => setShowReport(true)}>
+        <button type="button" role={menu ? 'menuitem' : undefined} className="safety-action-button" onClick={() => setShowReport(true)}>
           <Flag size={15} /> Report
         </button>
       </div>

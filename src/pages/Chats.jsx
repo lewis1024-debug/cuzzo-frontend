@@ -51,11 +51,18 @@ const Chats = () => {
       setLoading(false);
     };
 
+    if (!token) {
+      setLoading(false);
+      return undefined;
+    }
+
     handleRefresh();
     fetchChats();
+    const intervalId = window.setInterval(fetchChats, 12000);
     window.addEventListener('chat-state-updated', handleRefresh);
 
     return () => {
+      window.clearInterval(intervalId);
       window.removeEventListener('chat-state-updated', handleRefresh);
     };
   }, [token]);

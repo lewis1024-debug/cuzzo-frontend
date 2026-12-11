@@ -5,6 +5,10 @@ import './Navbar.css';
 import { FaComments } from 'react-icons/fa'; // for Chats
 import { getUnreadMessagesCount, syncUnreadStateFromChats } from '../utils/chatState';
 
+const API_URL = `${(import.meta.env.VITE_API_URL || (import.meta.env.PROD
+  ? 'https://cuzzo-backend.onrender.com'
+  : 'http://localhost:5000')).replace(/\/$/, '')}/api`;
+
 function Navbar() {
   const navigate = useNavigate();
   const [clicked, setClicked] = useState(null);
@@ -25,22 +29,23 @@ function Navbar() {
       if (!token) return;
 
       try {
-        const res = await fetch('http://localhost:5000/api/chats', {
+        const res = await fetch(`${API_URL}/chats`, {
           headers: { Authorization: `Bearer ${token}` }
         });
+        if (!res.ok) throw new Error(`Failed to load chats (${res.status})`);
         const data = await res.json();
         if (Array.isArray(data)) {
           syncUnreadStateFromChats(data);
           hasSyncedUnreadFromServer = true;
           setUnreadChatCount(getUnreadMessagesCount());
         }
-      } catch {
-        // Ignore refresh errors and keep using local state.
+      } catch (error) {
+        console.error('Failed to refresh unread chat count:', error);
       }
     };
 
     refreshChatsFromServer();
-    const intervalId = window.setInterval(refreshChatsFromServer, 8000);
+    const intervalId = window.setInterval(refreshChatsFromServer, 12000);
     window.addEventListener('chat-state-updated', syncUnreadCount);
     return () => {
       window.clearInterval(intervalId);

@@ -26,6 +26,8 @@ function Chat() {
   const [otherUser, setOtherUser] = useState({});
   const [chatId, setChatId] = useState('');
   const [deletingChat, setDeletingChat] = useState(false);
+  const [showChatActions, setShowChatActions] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
   const [socket, setSocket] = useState(null);
   const [isTyping, setIsTyping] = useState(false);
   const [presence, setPresence] = useState('online');
@@ -41,6 +43,7 @@ function Chat() {
   const { userId } = useParams();
   const navigate = useNavigate();
   const messagesEndRef = useRef(null);
+  const chatActionsRef = useRef(null);
   const typingTimerRef = useRef(null);
   const imageInputRef = useRef(null);
   const documentInputRef = useRef(null);
@@ -97,6 +100,33 @@ function Chat() {
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [previewDocument]);
+
+  useEffect(() => {
+    if (!showChatActions) return undefined;
+    const handlePointerDown = (event) => {
+      if (!chatActionsRef.current?.contains(event.target)) {
+        setShowChatActions(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setShowChatActions(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showChatActions]);
+
+  useEffect(() => {
+    if (!showProfile) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setShowProfile(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [showProfile]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -614,20 +644,115 @@ function Chat() {
             {presence === 'typing' ? 'typing…' : 'Online now'}
           </p>
         </div>
-        <ProfileSafetyActions userId={userId} onBlocked={() => navigate('/chats')} />
-        {chatId && (
+        <div className="chat-header-actions" ref={chatActionsRef}>
           <button
             type="button"
-            className="delete-chat-button"
-            onClick={handleDeleteChat}
-            disabled={deletingChat}
-            aria-label="Delete Chat"
+            className="chat-menu-trigger"
+            onClick={() => setShowChatActions((open) => !open)}
+            aria-label="Conversation options"
+            aria-haspopup="menu"
+            aria-expanded={showChatActions}
           >
-            <Trash2 size={15} aria-hidden="true" />
-            {deletingChat ? 'Deleting…' : 'Delete Chat'}
+            ⋮
           </button>
-        )}
+          {showChatActions && (
+            <div className="chat-actions-menu" role="menu" aria-label="Conversation actions">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setShowChatActions(false);
+                  setShowProfile(true);
+                }}
+              >
+                <Eye size={17} aria-hidden="true" />
+                View Profile
+              </button>
+              <ProfileSafetyActions
+                userId={userId}
+                onAction={() => setShowChatActions(false)}
+                onBlocked={() => navigate('/chats')}
+                menu
+              />
+              {chatId && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="chat-delete-menu-item"
+                  onClick={() => {
+                    setShowChatActions(false);
+                    handleDeleteChat();
+                  }}
+                  disabled={deletingChat}
+                >
+                  <Trash2 size={17} aria-hidden="true" />
+                  {deletingChat ? 'Deleting…' : 'Delete Chat'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
+
+      {showProfile && (
+        <div className="chat-profile-backdrop" onClick={() => setShowProfile(false)}>
+          <section
+            className="chat-profile-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${otherUser.name || 'User'}'s profile`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="chat-profile-cover">
+              <img
+                src={getProfileImage(otherUser.profilePic, otherUser.name || 'Chat')}
+                alt={otherUser.name || 'Chat'}
+              />
+              <button
+                type="button"
+                className="chat-profile-close"
+                onClick={() => setShowProfile(false)}
+                aria-label="Close profile"
+              >
+                <X size={19} />
+              </button>
+            </div>
+            <div className="chat-profile-content">
+              <h2>{otherUser.name || 'Profile'}</h2>
+              {(otherUser.age || otherUser.state || otherUser.country || otherUser.location) && (
+                <p className="chat-profile-meta">
+                  {otherUser.age ? `${otherUser.age}` : ''}
+                  {otherUser.age && (otherUser.state || otherUser.country || otherUser.location) ? ' · ' : ''}
+                  {[otherUser.state, otherUser.country || otherUser.location].filter(Boolean).join(', ')}
+                </p>
+              )}
+              {otherUser.bio && (
+                <section>
+                  <h3>A little about me</h3>
+                  <p>{otherUser.bio}</p>
+                </section>
+              )}
+              {otherUser.aboutMe && (
+                <section>
+                  <h3>Get to know {otherUser.name}</h3>
+                  <p>{otherUser.aboutMe}</p>
+                </section>
+              )}
+              {Array.isArray(otherUser.photos) && otherUser.photos.length > 0 && (
+                <div className="chat-profile-photos">
+                  {otherUser.photos.map((photo, index) => (
+                    <img
+                      key={`${photo}-${index}`}
+                      src={getProfileImage(photo, otherUser.name || 'Chat')}
+                      alt={`${otherUser.name || 'User'} photo ${index + 1}`}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
 
       <div className="chat-messages">
         {messages.length === 0 ? (

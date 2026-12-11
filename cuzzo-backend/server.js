@@ -329,7 +329,7 @@ app.get('/api/users/all/:id', verifyToken, async (req, res) => {
     if ((await getBlockedUserIds(req.user.id)).has(req.params.id)) {
       return res.status(404).json({ message: 'User not found' });
     }
-    const user = await User.findById(req.params.id).select('name profilePic');
+    const user = await User.findById(req.params.id).select(PUBLIC_PROFILE_FIELDS);
     if (!user) return res.status(404).json({ message: 'User not found' });
     res.json(user);
   } catch (err) {
