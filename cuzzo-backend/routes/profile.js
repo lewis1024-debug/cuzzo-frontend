@@ -7,6 +7,53 @@ import { DISCOVER_INTERESTS, DISCOVER_LOCATIONS } from '../constants/discoverOpt
 
 const router = express.Router();
 
+router.get('/location', authMiddleware, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).select('+locationCoordinates').lean();
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    const { latitude, longitude } = user.locationCoordinates || {};
+    res.json({
+      enabled: Number.isFinite(latitude) && Number.isFinite(longitude)
+    });
+  } catch (error) {
+    console.error('Failed to check distance-filter location:', error);
+    res.status(500).json({ message: 'Could not check location settings' });
+  }
+});
+
+router.patch('/location', authMiddleware, async (req, res) => {
+  const { latitude, longitude, clear } = req.body || {};
+  const hasValidCoordinates = Number.isFinite(latitude)
+    && latitude >= -90
+    && latitude <= 90
+    && Number.isFinite(longitude)
+    && longitude >= -180
+    && longitude <= 180;
+  if (clear !== true && (clear !== undefined || !hasValidCoordinates)) {
+    return res.status(400).json({ message: 'Provide valid coordinates or clear the saved location' });
+  }
+
+  try {
+    const update = clear
+      ? { $unset: { locationCoordinates: 1 } }
+      : {
+        $set: {
+          locationCoordinates: {
+            latitude,
+            longitude,
+            updatedAt: new Date()
+          }
+        }
+      };
+    const user = await User.findByIdAndUpdate(req.user.id, update, { returnDocument: 'after' });
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    res.json({ enabled: !clear });
+  } catch (error) {
+    console.error('Failed to update distance-filter location:', error);
+    res.status(500).json({ message: 'Could not update location settings' });
+  }
+});
+
 router.get('/settings', authMiddleware, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select('preferences');

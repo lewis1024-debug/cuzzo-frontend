@@ -17,7 +17,8 @@ import Match from './models/Match.js';
 import Chat from './models/Chat.js';
 import Message from './models/Message.js';
 import Report from './models/Report.js';
-import { DISCOVER_INTERESTS, DISCOVER_LOCATIONS } from './constants/discoverOptions.js';
+import { DISCOVER_INTERESTS } from './constants/discoverOptions.js';
+import { countSharedInterests, distanceBetweenCoordinatesKm, hasProfilePhoto } from './utils/discovery.js';
 import authRoutes from './routes/auth.js';
 import profileRoutes from './routes/profile.js';
 import uploadRoutes from './routes/upload.js';
@@ -34,6 +35,7 @@ dotenv.config({ path: path.join(__dirname, '.env') });
 const app = express();
 app.set('trust proxy', 1);
 const PUBLIC_PROFILE_FIELDS = 'name age location country state bio aboutMe gender lookingFor profilePic photos preferences.showOnlineStatus';
+const DISCOVER_PROFILE_FIELDS = `${PUBLIC_PROFILE_FIELDS} interests isVerified createdAt`;
 const PORT = Number(process.env.PORT) || 5000;
 
 const markConversationMessagesRead = (myId, otherId, roomId) => Message.updateMany(
@@ -71,6 +73,14 @@ const isChatDeletedForUser = async (userId, otherUserId) => Boolean(await Chat.e
 
 const getConversationRoomId = (userId, otherUserId) => [userId, otherUserId].sort().join('_');
 const ALLOWED_MESSAGE_REACTIONS = new Set(['❤️', '😂', '😮', '😢', '😡', '👍', '🔥']);
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const countryAliases = {
+  'United States': ['United States of America', 'USA', 'US'],
+  'United Kingdom': ['UK', 'Britain', 'Great Britain'],
+  'United Arab Emirates': ['UAE'],
+  'Côte d’Ivoire': ["Cote d'Ivoire", 'Ivory Coast'],
+  Czechia: ['Czech Republic']
+};
 
 const ensureConversation = async (userId, otherUserId) => {
   const participants = [userId, otherUserId];
@@ -256,8 +266,15 @@ app.get('/api/users/discover', verifyToken, async (req, res) => {
     const minAgeParam = req.query.minAge;
     const maxAgeParam = req.query.maxAge;
     const minAge = req.query.minAge === undefined ? 18 : Number(req.query.minAge);
-    const maxAge = req.query.maxAge === undefined ? 50 : Number(req.query.maxAge);
-    const location = req.query.location === undefined ? 'All' : req.query.location;
+    const maxAge = req.query.maxAge === undefined ? 60 : Number(req.query.maxAge);
+    const country = req.query.country === undefined ? 'All Countries' : req.query.country;
+    const city = req.query.city === undefined ? '' : req.query.city;
+    const rawDistanceKm = req.query.distanceKm;
+    const distanceKm = rawDistanceKm === undefined || rawDistanceKm === '' || rawDistanceKm === 'null'
+      ? null
+      : Number(rawDistanceKm);
+    const gender = req.query.gender === undefined ? 'all' : req.query.gender;
+    const sortBy = req.query.sortBy === undefined ? 'compatible' : req.query.sortBy;
     const rawInterests = req.query.interests;
     const invalidInterestTypes = rawInterests !== undefined && (
       (Array.isArray(rawInterests) && rawInterests.some((value) => typeof value !== 'string')) ||
@@ -269,6 +286,12 @@ app.get('/api/users/discover', verifyToken, async (req, res) => {
         .flatMap((value) => typeof value === 'string' ? value.split(',') : [])
         .map((interest) => interest.trim())
         .filter(Boolean);
+    const parseBooleanQuery = (value) => value === undefined || value === 'false'
+      ? false
+      : value === 'true' ? true : null;
+    const verifiedOnly = parseBooleanQuery(req.query.verifiedOnly);
+    const onlineOnly = parseBooleanQuery(req.query.onlineOnly);
+    const hasPhoto = parseBooleanQuery(req.query.hasPhoto);
 
     if (
       (minAgeParam !== undefined && typeof minAgeParam !== 'string') ||
@@ -276,13 +299,30 @@ app.get('/api/users/discover', verifyToken, async (req, res) => {
       !Number.isInteger(minAge) ||
       !Number.isInteger(maxAge) ||
       minAge < 18 ||
-      maxAge > 50 ||
+      maxAge > 60 ||
       minAge > maxAge
     ) {
-      return res.status(400).json({ message: 'Choose an age range between 18 and 50' });
+      return res.status(400).json({ message: 'Choose an age range between 18 and 60' });
     }
-    if (typeof location !== 'string' || !DISCOVER_LOCATIONS.includes(location)) {
-      return res.status(400).json({ message: 'Choose a valid location' });
+    if (
+      typeof country !== 'string' ||
+      country.length > 80 ||
+      typeof city !== 'string' ||
+      city.length > 100
+    ) {
+      return res.status(400).json({ message: 'Choose a valid country and city' });
+    }
+    if (distanceKm !== null && ![5, 10, 25, 50, 100].includes(distanceKm)) {
+      return res.status(400).json({ message: 'Choose a valid distance' });
+    }
+    if (!['all', 'women', 'men', 'non-binary'].includes(gender)) {
+      return res.status(400).json({ message: 'Choose a valid gender filter' });
+    }
+    if (!['compatible', 'newest', 'closest'].includes(sortBy)) {
+      return res.status(400).json({ message: 'Choose a valid sort order' });
+    }
+    if (verifiedOnly === null || onlineOnly === null || hasPhoto === null) {
+      return res.status(400).json({ message: 'Boolean filters must be true or false' });
     }
     if (
       invalidInterestTypes ||
@@ -293,11 +333,18 @@ app.get('/api/users/discover', verifyToken, async (req, res) => {
 
     const myId = req.user.id;
     const [currentUser, swipes, blockedIds] = await Promise.all([
-      User.findById(myId).select('likes passes').lean(),
+      User.findById(myId).select('likes passes interests +locationCoordinates').lean(),
       Swipe.find({ swiper: myId }).select('swiped').lean(),
       getBlockedUserIds(myId)
     ]);
     if (!currentUser) return res.status(404).json({ message: 'User not found' });
+    const currentCoordinates = currentUser.locationCoordinates;
+    if (
+      (distanceKm !== null || sortBy === 'closest') &&
+      (!Number.isFinite(currentCoordinates?.latitude) || !Number.isFinite(currentCoordinates?.longitude))
+    ) {
+      return res.status(400).json({ message: 'Enable location by applying a distance or Closest sort filter.' });
+    }
 
     const excludedIds = new Set([
       myId,
@@ -306,15 +353,75 @@ app.get('/api/users/discover', verifyToken, async (req, res) => {
       ...(currentUser.passes || []).map((userId) => userId.toString()),
       ...blockedIds
     ]);
+    const genderPatterns = {
+      women: /^(female|woman|women)$/i,
+      men: /^(male|man|men)$/i,
+      'non-binary': /^non[\s-]?binary$/i
+    };
+    const countryNames = Object.hasOwn(countryAliases, country)
+      ? [country, ...countryAliases[country]]
+      : [country];
     const query = {
       _id: { $nin: [...excludedIds] },
       age: { $gte: minAge, $lte: maxAge },
-      ...(location !== 'All' ? { location } : {}),
-      ...(selectedInterests.length ? { interests: { $in: selectedInterests } } : {})
+      ...(country && country !== 'All Countries'
+        ? {
+          country: countryNames.length > 1
+            ? { $in: countryNames.map((name) => new RegExp(`^${escapeRegex(name)}$`, 'i')) }
+            : { $regex: `^${escapeRegex(country)}$`, $options: 'i' }
+        }
+        : {}),
+      ...(city ? {
+        $or: [
+          { state: { $regex: escapeRegex(city), $options: 'i' } },
+          { location: { $regex: escapeRegex(city), $options: 'i' } }
+        ]
+      } : {}),
+      ...(selectedInterests.length ? { interests: { $in: selectedInterests } } : {}),
+      ...(gender !== 'all' ? { gender: genderPatterns[gender] } : {}),
+      ...(verifiedOnly ? { isVerified: true } : {})
     };
 
-    const users = await User.find(query).select(`${PUBLIC_PROFILE_FIELDS} interests`);
-    res.json(users);
+    let users = await User.find(query).select(`${DISCOVER_PROFILE_FIELDS} +locationCoordinates`).lean();
+    if (onlineOnly) {
+      users = users.filter((user) => (
+        connectedUsers.has(user._id.toString()) &&
+        user.preferences?.showOnlineStatus !== false
+      ));
+    }
+    if (hasPhoto) {
+      users = users.filter(hasProfilePhoto);
+    }
+
+    if (distanceKm !== null || sortBy === 'closest') {
+      const usersWithDistance = users
+        .map((user) => ({
+          user,
+          distance: Number.isFinite(user.locationCoordinates?.latitude)
+            && Number.isFinite(user.locationCoordinates?.longitude)
+            ? distanceBetweenCoordinatesKm(currentCoordinates, user.locationCoordinates)
+            : null
+        }))
+        .filter(({ distance }) => distance !== null && (distanceKm === null || distance <= distanceKm));
+
+      if (sortBy === 'closest') {
+        usersWithDistance.sort((first, second) => first.distance - second.distance);
+      }
+      users = usersWithDistance.map(({ user }) => user);
+    }
+
+    if (sortBy === 'newest') {
+      users.sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt));
+    } else if (sortBy === 'compatible') {
+      const currentInterests = [...new Set([...(currentUser.interests || []), ...selectedInterests])];
+      users.sort((first, second) => {
+        const firstShared = countSharedInterests(currentInterests, first.interests);
+        const secondShared = countSharedInterests(currentInterests, second.interests);
+        return secondShared - firstShared;
+      });
+    }
+
+    res.json(users.map(({ locationCoordinates, ...user }) => user));
   } catch (err) {
     console.error('Failed to discover users:', err);
     res.status(500).json({ message: 'Server error' });
@@ -673,6 +780,15 @@ io.on('connection', (socket) => {
       console.error('Failed to authorize socket room:', error);
       socket.emit('chat-error', { message: 'Could not open this conversation.' });
     }
+  });
+
+  socket.on('leave-room', (payload = {}) => {
+    const otherUserId = payload?.otherUserId;
+    if (typeof otherUserId !== 'string' || !mongoose.Types.ObjectId.isValid(otherUserId)) return;
+    const roomId = getConversationRoomId(socket.data.userId, otherUserId);
+    if (!socket.data.joinedRooms.has(roomId)) return;
+    socket.leave(roomId);
+    socket.data.joinedRooms.delete(roomId);
   });
 
   socket.on('send-message', async (data) => {

@@ -1,5 +1,24 @@
 .interest-picker {
   display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.interest-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.interest-group h3 {
+  margin: 0;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.interest-group-options {
+  display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }

@@ -6,27 +6,48 @@ import { rankProfilesByLocation } from '../utils/locationData';
 import { Heart, MapPin, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import ProfileSafetyActions from '../components/ProfileSafetyActions';
 import InterestPicker from '../components/InterestPicker';
-import { DISCOVER_INTERESTS, DISCOVER_LOCATIONS } from '../utils/discoverOptions';
+import { DISCOVER_INTERESTS } from '../utils/discoverOptions';
+import { COUNTRIES } from '../utils/countries';
 
 const API_URL = (import.meta.env.VITE_API_URL || (import.meta.env.PROD
   ? 'https://cuzzo-backend.onrender.com'
   : 'http://localhost:5000')).replace(/\/$/, '');
 const FILTER_STORAGE_KEY = 'cuzzo-discover-filters-v1';
-const DEFAULT_FILTERS = { minAge: 18, maxAge: 50, location: 'All', interests: [] };
+const DISTANCE_OPTIONS = [5, 10, 25, 50, 100];
+const GENDER_OPTIONS = ['all', 'women', 'men', 'non-binary'];
+const DEFAULT_FILTERS = {
+  minAge: 18,
+  maxAge: 60,
+  country: 'All Countries',
+  city: '',
+  interests: [],
+  gender: 'all',
+  verifiedOnly: false,
+  onlineOnly: false,
+  distanceKm: null
+};
 
 const readSavedFilters = () => {
   try {
     const saved = JSON.parse(localStorage.getItem(FILTER_STORAGE_KEY) || 'null');
-    if (!saved || typeof saved !== 'object') return DEFAULT_FILTERS;
-    const minAge = Number.isInteger(saved.minAge) ? Math.min(50, Math.max(18, saved.minAge)) : 18;
-    const maxAge = Number.isInteger(saved.maxAge) ? Math.min(50, Math.max(minAge, saved.maxAge)) : 50;
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return DEFAULT_FILTERS;
+    const minAge = Number.isInteger(saved.minAge) ? Math.min(60, Math.max(18, saved.minAge)) : 18;
+    const maxAge = Number.isInteger(saved.maxAge) ? Math.min(60, Math.max(minAge, saved.maxAge)) : 60;
+    const legacyCities = ['Lagos', 'Abuja', 'Port Harcourt', 'Ibadan', 'Enugu', 'Kano', 'Other'];
     return {
       minAge,
       maxAge,
-      location: DISCOVER_LOCATIONS.includes(saved.location) ? saved.location : 'All',
+      country: COUNTRIES.includes(saved.country) ? saved.country : 'All Countries',
+      city: typeof saved.city === 'string'
+        ? saved.city.slice(0, 100)
+        : legacyCities.includes(saved.location) ? saved.location : '',
       interests: Array.isArray(saved.interests)
         ? [...new Set(saved.interests.filter((interest) => DISCOVER_INTERESTS.includes(interest)))]
-        : []
+        : [],
+      gender: GENDER_OPTIONS.includes(saved.gender) ? saved.gender : 'all',
+      verifiedOnly: saved.verifiedOnly === true,
+      onlineOnly: saved.onlineOnly === true,
+      distanceKm: DISTANCE_OPTIONS.includes(saved.distanceKm) ? saved.distanceKm : null
     };
   } catch {
     return DEFAULT_FILTERS;
@@ -43,6 +64,9 @@ function Swipe() {
   const [filters, setFilters] = useState(readSavedFilters);
   const [draftFilters, setDraftFilters] = useState(readSavedFilters);
   const [showFilters, setShowFilters] = useState(false);
+  const [hasLocation, setHasLocation] = useState(false);
+  const [isUpdatingLocation, setIsUpdatingLocation] = useState(false);
+  const [locationMessage, setLocationMessage] = useState('');
   const navigate = useNavigate();
 
   const fetchUsers = useCallback(async (token, selectedFilters) => {
@@ -53,8 +77,13 @@ function Swipe() {
       params: {
         minAge: selectedFilters.minAge,
         maxAge: selectedFilters.maxAge,
-        location: selectedFilters.location,
-        interests: selectedFilters.interests.join(',')
+        country: selectedFilters.country,
+        city: selectedFilters.city,
+        interests: selectedFilters.interests.join(','),
+        gender: selectedFilters.gender,
+        verifiedOnly: selectedFilters.verifiedOnly,
+        onlineOnly: selectedFilters.onlineOnly,
+        distanceKm: selectedFilters.distanceKm ?? undefined
       }
     };
     const requestUrl = axios.getUri(requestConfig);
@@ -153,16 +182,93 @@ function Swipe() {
   };
 
   const currentProfile = users[0] || {};
-  const activeFilterCount = Number(filters.minAge !== 18 || filters.maxAge !== 50)
-    + Number(filters.location !== 'All')
-    + filters.interests.length;
+  const activeFilterCount = Number(filters.minAge !== 18 || filters.maxAge !== 60)
+    + Number(filters.country !== 'All Countries' || filters.city !== '')
+    + filters.interests.length
+    + Number(filters.gender !== 'all')
+    + Number(filters.verifiedOnly)
+    + Number(filters.onlineOnly)
+    + Number(filters.distanceKm !== null);
 
-  const openFilters = () => {
+  const openFilters = async () => {
     setDraftFilters({ ...filters, interests: [...filters.interests] });
     setShowFilters(true);
+    setLocationMessage('');
+    try {
+      const token = localStorage.getItem('token');
+      const response = await axios.get(`${API_URL}/api/profile/location`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setHasLocation(response.data.enabled === true);
+    } catch (locationError) {
+      console.error('Failed to check distance-filter location', locationError);
+      setLocationMessage(locationError.response?.data?.message || 'Could not check your location settings.');
+    }
+  };
+
+  const enableDistanceFilters = () => {
+    if (!navigator.geolocation) {
+      setLocationMessage('This browser does not support location access.');
+      return;
+    }
+
+    setIsUpdatingLocation(true);
+    setLocationMessage('');
+    navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+      try {
+        const token = localStorage.getItem('token');
+        const response = await axios.patch(`${API_URL}/api/profile/location`, {
+          latitude: coords.latitude,
+          longitude: coords.longitude
+        }, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        setHasLocation(response.data.enabled === true);
+        setLocationMessage('Location is enabled for distance filtering only.');
+      } catch (locationError) {
+        console.error('Failed to enable distance filters', locationError);
+        setLocationMessage(locationError.response?.data?.message || 'Could not save your location.');
+      } finally {
+        setIsUpdatingLocation(false);
+      }
+    }, (locationError) => {
+      const message = locationError.code === 1
+        ? 'Location permission was denied. Allow it in your browser settings to use distance filters.'
+        : locationError.code === 3
+          ? 'Location request timed out. Please try again.'
+          : 'Your location could not be determined. Please try again.';
+      setLocationMessage(message);
+      setIsUpdatingLocation(false);
+    }, { maximumAge: 300000, timeout: 10000 });
+  };
+
+  const disableDistanceFilters = async () => {
+    setIsUpdatingLocation(true);
+    setLocationMessage('');
+    try {
+      const token = localStorage.getItem('token');
+      await axios.patch(`${API_URL}/api/profile/location`, { clear: true }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const nextFilters = { ...filters, distanceKm: null };
+      localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify(nextFilters));
+      setFilters(nextFilters);
+      setDraftFilters((current) => ({ ...current, distanceKm: null }));
+      setHasLocation(false);
+      setLocationMessage('Distance filtering and your saved location are turned off.');
+    } catch (locationError) {
+      console.error('Failed to disable distance filters', locationError);
+      setLocationMessage(locationError.response?.data?.message || 'Could not clear your saved location.');
+    } finally {
+      setIsUpdatingLocation(false);
+    }
   };
 
   const applyFilters = () => {
+    if (draftFilters.distanceKm !== null && !hasLocation) {
+      setLocationMessage('Enable location access before choosing a distance.');
+      return;
+    }
     const nextFilters = { ...draftFilters, interests: [...draftFilters.interests] };
     localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify(nextFilters));
     setFilters(nextFilters);
@@ -235,7 +341,7 @@ function Swipe() {
               <input
                 type="range"
                 min={draftFilters.minAge}
-                max="50"
+                max="60"
                 value={draftFilters.maxAge}
                 onChange={(event) => setDraftFilters((current) => ({
                   ...current,
@@ -244,23 +350,122 @@ function Swipe() {
                 aria-label="Maximum age"
               />
             </label>
-            <div className="discover-filter-age-bounds"><span>18</span><span>50</span></div>
+            <div className="discover-filter-age-bounds"><span>18</span><span>60</span></div>
           </fieldset>
 
           <label className="discover-filter-location">
-            <span>Location</span>
+            <span>Country</span>
             <select
-              value={draftFilters.location}
+              value={draftFilters.country}
               onChange={(event) => setDraftFilters((current) => ({
                 ...current,
-                location: event.target.value
+                country: event.target.value
               }))}
             >
-              {DISCOVER_LOCATIONS.map((location) => (
-                <option key={location} value={location}>{location}</option>
+              <option value="All Countries">All Countries</option>
+              {COUNTRIES.map((country) => (
+                <option key={country} value={country}>{country}</option>
               ))}
             </select>
           </label>
+
+          <label className="discover-filter-location">
+            <span>City or region <small>(optional)</small></span>
+            <input
+              type="text"
+              maxLength={100}
+              value={draftFilters.city}
+              onChange={(event) => setDraftFilters((current) => ({
+                ...current,
+                city: event.target.value
+              }))}
+              placeholder="Any city or region"
+            />
+          </label>
+
+          <label className="discover-filter-location">
+            <span>Gender</span>
+            <select
+              value={draftFilters.gender}
+              onChange={(event) => setDraftFilters((current) => ({
+                ...current,
+                gender: event.target.value
+              }))}
+            >
+              <option value="all">Any gender</option>
+              <option value="women">Women</option>
+              <option value="men">Men</option>
+              <option value="non-binary">Non-binary</option>
+            </select>
+          </label>
+
+          <fieldset className="discover-filter-toggles">
+            <legend>Show me</legend>
+            <label>
+              <input
+                type="checkbox"
+                checked={draftFilters.verifiedOnly}
+                onChange={(event) => setDraftFilters((current) => ({
+                  ...current,
+                  verifiedOnly: event.target.checked
+                }))}
+              />
+              <span>Verified profiles only</span>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={draftFilters.onlineOnly}
+                onChange={(event) => setDraftFilters((current) => ({
+                  ...current,
+                  onlineOnly: event.target.checked
+                }))}
+              />
+              <span>Online now only</span>
+            </label>
+          </fieldset>
+
+          <fieldset className="discover-filter-distance">
+            <legend>Distance</legend>
+            <p>Your precise location is used only to calculate distance and is never shown on your profile.</p>
+            {hasLocation ? (
+              <>
+                <label className="discover-filter-location">
+                  <span>Within</span>
+                  <select
+                    value={draftFilters.distanceKm ?? ''}
+                    onChange={(event) => setDraftFilters((current) => ({
+                      ...current,
+                      distanceKm: event.target.value ? Number(event.target.value) : null
+                    }))}
+                  >
+                    <option value="">Any distance</option>
+                    {DISTANCE_OPTIONS.map((distance) => (
+                      <option key={distance} value={distance}>{distance} km</option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="discover-location-opt-in"
+                  onClick={disableDistanceFilters}
+                  disabled={isUpdatingLocation}
+                >
+                  Turn off location
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="discover-location-opt-in"
+                onClick={enableDistanceFilters}
+                disabled={isUpdatingLocation}
+              >
+                {isUpdatingLocation ? 'Checking location…' : 'Enable distance filters'}
+              </button>
+            )}
+            {locationMessage && <p className="discover-location-message" role="status">{locationMessage}</p>}
+          </fieldset>
 
           <fieldset className="discover-filter-interests">
             <legend>Interests</legend>

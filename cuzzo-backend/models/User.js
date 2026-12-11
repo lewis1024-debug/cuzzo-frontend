@@ -11,6 +11,29 @@ const preferencesSchema = new mongoose.Schema({
   sound: { type: Boolean, default: true }
 }, { _id: false });
 
+const discoverFiltersSchema = new mongoose.Schema({
+  minAge: { type: Number, min: 18, max: 60, default: 18 },
+  maxAge: { type: Number, min: 18, max: 60, default: 60 },
+  country: { type: String, default: 'All Countries' },
+  city: { type: String, default: '' },
+  distanceKm: { type: Number, enum: [5, 10, 25, 50, 100, null], default: null },
+  interests: {
+    type: [{ type: String, enum: DISCOVER_INTERESTS }],
+    default: []
+  },
+  gender: { type: String, enum: ['all', 'women', 'men', 'non-binary'], default: 'all' },
+  verifiedOnly: { type: Boolean, default: false },
+  onlineOnly: { type: Boolean, default: false },
+  hasPhoto: { type: Boolean, default: false },
+  sortBy: { type: String, enum: ['compatible', 'newest', 'closest'], default: 'compatible' }
+}, { _id: false });
+
+const locationCoordinatesSchema = new mongoose.Schema({
+  latitude: { type: Number, min: -90, max: 90, required: true },
+  longitude: { type: Number, min: -180, max: 180, required: true },
+  updatedAt: { type: Date, default: Date.now }
+}, { _id: false });
+
 const userSchema = new mongoose.Schema({
   // AUTH FIELDS
   name: {
@@ -76,6 +99,16 @@ const userSchema = new mongoose.Schema({
     ref: 'User'
   }],
   preferences: { type: preferencesSchema, default: () => ({}) },
+  discoverFilters: {
+    type: discoverFiltersSchema,
+    default: () => ({}),
+    select: false
+  },
+  locationCoordinates: {
+    type: locationCoordinatesSchema,
+    default: undefined,
+    select: false
+  },
 
   // ONLINE STATUS FIELDS
   isOnline: {
