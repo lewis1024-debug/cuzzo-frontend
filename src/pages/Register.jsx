@@ -105,7 +105,9 @@ function Register() {
   return (
     <div className="auth-container">
       <div className="auth-box">
-        <h1 className="logo">CUZZO'S 🔥</h1>
+        <Link to="/" className="auth-logo-link" aria-label="Cuzzo home">
+          <h1 className="logo">CUZZO'S 🔥</h1>
+        </Link>
         <h2>Create Account</h2>
         {location.state?.accountDeleted && (
           <p className="auth-success" role="status">Account deleted</p>

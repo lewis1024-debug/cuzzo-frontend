@@ -34,6 +34,22 @@
   font-weight: 400;
 }
 
+.auth-logo-link {
+  display: inline-block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.auth-logo-link:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid #e88759;
+  outline-offset: 4px;
+}
+
+.auth-logo-link .logo {
+  cursor: pointer;
+}
+
 .auth-box input {
   width: 100%;
   padding: 14px;

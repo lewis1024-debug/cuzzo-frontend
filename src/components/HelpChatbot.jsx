@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Bot, MessageCircle, Send, Sparkles, X } from 'lucide-react';
+import axios from 'axios';
+import { ArrowLeft, ArrowRight, Bot, CheckCircle2, MessageCircle, Send, Sparkles, X } from 'lucide-react';
 import './HelpChatbot.css';
+
+const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
 const suggestedQuestions = [
   'How does matching work?',
@@ -83,6 +86,11 @@ export default function HelpChatbot() {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
+  const [complaintOpen, setComplaintOpen] = useState(false);
+  const [complaint, setComplaint] = useState({ category: 'App issue', email: '', message: '' });
+  const [complaintLoading, setComplaintLoading] = useState(false);
+  const [complaintError, setComplaintError] = useState('');
+  const [complaintSent, setComplaintSent] = useState(false);
   const [messages, setMessages] = useState([
     {
       id: 1,
@@ -111,6 +119,27 @@ export default function HelpChatbot() {
     setInput('');
   };
 
+  const submitComplaint = async (event) => {
+    event.preventDefault();
+    setComplaintError('');
+    setComplaintLoading(true);
+
+    try {
+      await axios.post(`${API_URL}/api/support/complaints`, complaint);
+      setComplaintSent(true);
+    } catch (error) {
+      setComplaintError(error?.response?.data?.message || 'We could not send your feedback. Please try again.');
+    } finally {
+      setComplaintLoading(false);
+    }
+  };
+
+  const closeComplaintForm = () => {
+    setComplaintOpen(false);
+    setComplaintSent(false);
+    setComplaintError('');
+  };
+
   return (
     <div className="help-chatbot">
       {isOpen && (
@@ -137,43 +166,117 @@ export default function HelpChatbot() {
           <div className="help-chat-intro">
             <span><Sparkles size={14} /> YOUR CUZZO GUIDE</span>
             <p>Questions about finding your way around? I’m all ears.</p>
+            <button
+              type="button"
+              className="help-chat-feedback-link"
+              onClick={() => setComplaintOpen(true)}
+            >
+              <MessageCircle size={14} /> Share feedback or report a challenge
+              <ArrowRight size={14} />
+            </button>
           </div>
 
-          <div className="help-chat-messages" ref={messageListRef} role="log" aria-live="polite">
-            {messages.map((message) => (
-              <div className={`help-chat-message ${message.sender}`} key={message.id}>
-                {message.sender === 'bot' && (
-                  <span className="help-chat-message-icon" aria-hidden="true">
-                    <Sparkles size={13} />
-                  </span>
-                )}
-                <div>
-                  <p>{message.text}</p>
-                  {message.action && (
-                    <button
-                      type="button"
-                      className="help-chat-action"
-                      onClick={() => navigate(message.action.path)}
-                    >
-                      {message.action.label} <ArrowRight size={14} />
-                    </button>
-                  )}
+          {complaintOpen ? (
+            <div className="help-chat-messages help-chat-feedback-content">
+              <button type="button" className="help-chat-back" onClick={closeComplaintForm}>
+                <ArrowLeft size={14} /> Back to guide
+              </button>
+              {complaintSent ? (
+                <div className="help-chat-feedback-success" role="status">
+                  <span><CheckCircle2 size={26} /></span>
+                  <h3>Thanks for letting us know</h3>
+                  <p>Your feedback has been sent to the Cuzzo team. It helps us make the app better.</p>
+                  <button type="button" onClick={closeComplaintForm}>Back to chat</button>
                 </div>
-              </div>
-            ))}
-            {messages.length === 1 && (
-              <div className="help-chat-suggestions">
-                <span>QUICK QUESTIONS</span>
-                {suggestedQuestions.map((question) => (
-                  <button type="button" key={question} onClick={() => sendMessage(question)}>
-                    {question} <ArrowRight size={13} />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+              ) : (
+                <>
+                  <div className="help-chat-feedback-heading">
+                    <span><Sparkles size={15} /></span>
+                    <div>
+                      <h3>Tell us what’s up</h3>
+                      <p>Share an app issue, a challenge, or an idea. We’re listening.</p>
+                    </div>
+                  </div>
+                  <form className="help-chat-feedback-form" onSubmit={submitComplaint}>
+                    <label htmlFor="help-feedback-category">What’s this about?</label>
+                    <select
+                      id="help-feedback-category"
+                      value={complaint.category}
+                      onChange={(event) => setComplaint({ ...complaint, category: event.target.value })}
+                    >
+                      <option>App issue</option>
+                      <option>Challenge I’m facing</option>
+                      <option>Suggestion</option>
+                      <option>Other</option>
+                    </select>
 
-          <form
+                    <label htmlFor="help-feedback-message">Your message</label>
+                    <textarea
+                      id="help-feedback-message"
+                      value={complaint.message}
+                      onChange={(event) => setComplaint({ ...complaint, message: event.target.value })}
+                      placeholder="Tell us what happened or how we can help..."
+                      minLength={10}
+                      maxLength={2000}
+                      required
+                    />
+                    <span className="help-chat-character-count">{complaint.message.length}/2000</span>
+
+                    <label htmlFor="help-feedback-email">Email for a reply <span>(optional)</span></label>
+                    <input
+                      id="help-feedback-email"
+                      type="email"
+                      value={complaint.email}
+                      onChange={(event) => setComplaint({ ...complaint, email: event.target.value })}
+                      placeholder="you@example.com"
+                      maxLength={254}
+                    />
+                    <p className="help-chat-feedback-note">Please don’t include passwords or sensitive personal information.</p>
+                    {complaintError && <p className="help-chat-feedback-error" role="alert">{complaintError}</p>}
+                    <button type="submit" disabled={complaintLoading || complaint.message.trim().length < 10}>
+                      {complaintLoading ? 'Sending...' : 'Send to Cuzzo'} <ArrowRight size={15} />
+                    </button>
+                  </form>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="help-chat-messages" ref={messageListRef} role="log" aria-live="polite">
+              {messages.map((message) => (
+                <div className={`help-chat-message ${message.sender}`} key={message.id}>
+                  {message.sender === 'bot' && (
+                    <span className="help-chat-message-icon" aria-hidden="true">
+                      <Sparkles size={13} />
+                    </span>
+                  )}
+                  <div>
+                    <p>{message.text}</p>
+                    {message.action && (
+                      <button
+                        type="button"
+                        className="help-chat-action"
+                        onClick={() => navigate(message.action.path)}
+                      >
+                        {message.action.label} <ArrowRight size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {messages.length === 1 && (
+                <div className="help-chat-suggestions">
+                  <span>QUICK QUESTIONS</span>
+                  {suggestedQuestions.map((question) => (
+                    <button type="button" key={question} onClick={() => sendMessage(question)}>
+                      {question} <ArrowRight size={13} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {!complaintOpen && <form
             className="help-chat-form"
             onSubmit={(event) => {
               event.preventDefault();
@@ -191,8 +294,8 @@ export default function HelpChatbot() {
             <button type="submit" disabled={!input.trim()} aria-label="Send message">
               <Send size={17} />
             </button>
-          </form>
-          <div className="help-chat-footnote">Cuzzo Guide <span>·</span> Here for the basics</div>
+          </form>}
+          <div className="help-chat-footnote">{complaintOpen ? 'Your voice helps us grow' : <>Cuzzo Guide <span>·</span> Here for the basics</>}</div>
         </section>
       )}
 

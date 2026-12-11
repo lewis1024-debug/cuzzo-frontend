@@ -1,0 +1,48 @@
+import express from 'express';
+import { rateLimit } from 'express-rate-limit';
+import SupportComplaint from '../models/SupportComplaint.js';
+
+const router = express.Router();
+const categories = ['App issue', 'Challenge I’m facing', 'Suggestion', 'Other'];
+
+const complaintRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many feedback submissions. Please try again later.' }
+});
+
+router.post('/complaints', complaintRateLimit, async (req, res) => {
+  try {
+    const { category, message, email = '' } = req.body || {};
+    const trimmedMessage = typeof message === 'string' ? message.trim() : '';
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : null;
+
+    if (!categories.includes(category)) {
+      return res.status(400).json({ message: 'Choose a valid feedback category' });
+    }
+    if (trimmedMessage.length < 10 || trimmedMessage.length > 2000) {
+      return res.status(400).json({ message: 'Your message must be between 10 and 2000 characters' });
+    }
+    if (
+      normalizedEmail === null ||
+      normalizedEmail.length > 254 ||
+      (normalizedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail))
+    ) {
+      return res.status(400).json({ message: 'Enter a valid email address or leave it blank' });
+    }
+
+    await SupportComplaint.create({
+      category,
+      message: trimmedMessage,
+      email: normalizedEmail
+    });
+    res.status(201).json({ message: 'Feedback sent to Cuzzo' });
+  } catch (error) {
+    console.error('Failed to save support complaint:', error);
+    res.status(500).json({ message: 'Could not send your feedback' });
+  }
+});
+
+export default router;

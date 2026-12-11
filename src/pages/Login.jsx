@@ -68,7 +68,9 @@ function Login() {
   return (
     <div className="auth-container">
       <div className="auth-box">
-        <h1 className="logo">CUZZO</h1>
+        <Link to="/" className="auth-logo-link" aria-label="Cuzzo home">
+          <h1 className="logo">CUZZO</h1>
+        </Link>
         <h2>Login</h2>
         {error && <p className="auth-error" role="alert">{error}</p>}
 

@@ -163,6 +163,36 @@
   line-height: 1.55;
 }
 
+.help-chat-feedback-link {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: 1px solid #f3dbe2;
+  border-radius: 11px;
+  background: #fff;
+  color: #c83d60;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  text-align: left;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.help-chat-feedback-link svg:last-child {
+  margin-left: auto;
+}
+
+.help-chat-feedback-link:hover {
+  transform: translateY(-1px);
+  border-color: #efb8c6;
+  background: #fffafb;
+}
+
 .help-chat-messages {
   display: flex;
   flex: 1;
@@ -172,6 +202,189 @@
   padding: 18px 16px;
   scrollbar-color: #d7dced transparent;
   scrollbar-width: thin;
+}
+
+.help-chat-feedback-content {
+  gap: 13px;
+}
+
+.help-chat-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #68748d;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.help-chat-feedback-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.help-chat-feedback-heading > span,
+.help-chat-feedback-success > span {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 12px;
+  background: #fff0f3;
+  color: #e04b6e;
+}
+
+.help-chat-feedback-heading h3,
+.help-chat-feedback-success h3 {
+  margin: 0;
+  color: #27334e;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.help-chat-feedback-heading p,
+.help-chat-feedback-success p {
+  margin: 4px 0 0;
+  color: #778198;
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.help-chat-feedback-form {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.help-chat-feedback-form label {
+  margin-top: 3px;
+  color: #3a4560;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.help-chat-feedback-form label span {
+  color: #9299a8;
+  font-weight: 400;
+}
+
+.help-chat-feedback-form input,
+.help-chat-feedback-form select,
+.help-chat-feedback-form textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 10px 11px;
+  border: 1px solid #e7eaf1;
+  border-radius: 11px;
+  outline: none;
+  background: #f8f9fc;
+  color: #27334e;
+  font: inherit;
+  font-size: 10px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.help-chat-feedback-form textarea {
+  min-height: 94px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.help-chat-feedback-form input:focus,
+.help-chat-feedback-form select:focus,
+.help-chat-feedback-form textarea:focus {
+  border-color: #9eafe0;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(49, 86, 170, 0.09);
+}
+
+.help-chat-character-count {
+  margin-top: -4px;
+  color: #9aa2b2;
+  font-size: 9px;
+  text-align: right;
+}
+
+.help-chat-feedback-note {
+  margin: 1px 0 0;
+  color: #9299a8;
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.help-chat-feedback-error {
+  margin: 0;
+  color: #ba344d;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.help-chat-feedback-form > button,
+.help-chat-feedback-success > button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 3px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(120deg, #f16a83, #df3f68);
+  box-shadow: 0 7px 16px rgba(212, 48, 91, 0.18);
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+.help-chat-feedback-form > button:hover:not(:disabled),
+.help-chat-feedback-success > button:hover {
+  transform: translateY(-1px);
+}
+
+.help-chat-feedback-form > button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.help-chat-feedback-success {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 10px;
+  text-align: center;
+}
+
+.help-chat-feedback-success > span {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 13px;
+  border-radius: 17px;
+  background: #e9f9f1;
+  color: #278b5d;
+}
+
+.help-chat-feedback-success p {
+  max-width: 230px;
+  margin-top: 7px;
+}
+
+.help-chat-feedback-success > button {
+  min-width: 145px;
+  padding: 0 14px;
+  margin-top: 19px;
 }
 
 .help-chat-message {
@@ -360,8 +573,12 @@
 .help-chat-toggle:focus-visible,
 .help-chat-close:focus-visible,
 .help-chat-action:focus-visible,
+.help-chat-feedback-link:focus-visible,
+.help-chat-back:focus-visible,
 .help-chat-suggestions button:focus-visible,
-.help-chat-form > button:focus-visible {
+.help-chat-form > button:focus-visible,
+.help-chat-feedback-form > button:focus-visible,
+.help-chat-feedback-success > button:focus-visible {
   outline: 2px solid #ff8296;
   outline-offset: 3px;
 }
@@ -416,6 +633,12 @@
   .help-chat-toggle,
   .help-chat-close,
   .help-chat-action,
+  .help-chat-feedback-link,
+  .help-chat-feedback-form input,
+  .help-chat-feedback-form select,
+  .help-chat-feedback-form textarea,
+  .help-chat-feedback-form > button,
+  .help-chat-feedback-success > button,
   .help-chat-suggestions button,
   .help-chat-form input,
   .help-chat-form > button {

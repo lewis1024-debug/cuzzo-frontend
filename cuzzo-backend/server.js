@@ -22,6 +22,7 @@ import authRoutes from './routes/auth.js';
 import profileRoutes from './routes/profile.js';
 import uploadRoutes from './routes/upload.js';
 import moderationRoutes from './routes/moderation.js';
+import supportRoutes from './routes/support.js';
 import upload from './middleware/upload.js';
 import documentUpload from './middleware/documentUpload.js';
 
@@ -108,6 +109,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/profile', profileRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api', moderationRoutes);
+app.use('/api/support', supportRoutes);
 
 app.delete('/api/users/me', verifyToken, async (req, res) => {
   try {
