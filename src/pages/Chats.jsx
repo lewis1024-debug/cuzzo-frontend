@@ -5,7 +5,9 @@ import './Chat.css';
 import { getProfileImage } from '../utils/avatar';
 import { getConversationMeta, markConversationRead, syncUnreadStateFromChats } from '../utils/chatState';
 
-const API_URL = 'http://localhost:5000/api';
+const API_URL = `${(import.meta.env.VITE_API_URL || (import.meta.env.PROD
+  ? 'https://cuzzo-backend.onrender.com'
+  : 'http://localhost:5000')).replace(/\/$/, '')}/api`;
 
 const Chats = () => {
   const [chats, setChats] = useState([]);

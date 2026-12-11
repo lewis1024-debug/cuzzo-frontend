@@ -71,6 +71,68 @@ const isChatDeletedForUser = async (userId, otherUserId) => Boolean(await Chat.e
 
 const getConversationRoomId = (userId, otherUserId) => [userId, otherUserId].sort().join('_');
 
+const ensureConversation = async (userId, otherUserId) => {
+  const participants = [userId, otherUserId];
+  const roomId = getConversationRoomId(userId, otherUserId);
+  const keyedChat = await Chat.findOne({ participantKey: roomId });
+  if (keyedChat) {
+    await Chat.updateOne(
+      { _id: keyedChat._id },
+      { $addToSet: { participants: { $each: participants } } }
+    );
+    return Chat.findById(keyedChat._id);
+  }
+
+  const existingChat = await Chat.findOne({ participants: { $all: participants } });
+  if (existingChat) {
+    try {
+      await Chat.updateOne({ _id: existingChat._id }, { $set: { participantKey: roomId } });
+    } catch (error) {
+      if (error?.code !== 11000) throw error;
+      const concurrentChat = await Chat.findOne({ participantKey: roomId });
+      if (concurrentChat) return concurrentChat;
+      throw error;
+    }
+    return Chat.findById(existingChat._id);
+  }
+
+  if (await Message.exists({ room: roomId })) {
+    const partialChat = await Chat.findOne({
+      participants: { $in: participants, $size: 1 }
+    });
+    if (partialChat) {
+      try {
+        await Chat.updateOne(
+          { _id: partialChat._id },
+          {
+            $addToSet: { participants: { $each: participants } },
+            $set: { participantKey: roomId }
+          }
+        );
+      } catch (error) {
+        if (error?.code !== 11000) throw error;
+        const concurrentChat = await Chat.findOne({ participantKey: roomId });
+        if (concurrentChat) return concurrentChat;
+        throw error;
+      }
+      return Chat.findById(partialChat._id);
+    }
+  }
+
+  try {
+    return await Chat.findOneAndUpdate(
+      { participantKey: roomId },
+      { $setOnInsert: { participants, participantKey: roomId } },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+    );
+  } catch (error) {
+    if (error?.code !== 11000) throw error;
+    const concurrentChat = await Chat.findOne({ participantKey: roomId });
+    if (concurrentChat) return concurrentChat;
+    throw error;
+  }
+};
+
 const getBlockedUserIds = async (userId) => {
   const [user, blockers] = await Promise.all([
     User.findById(userId).select('blockedUsers').lean(),
@@ -306,6 +368,7 @@ app.post('/api/swipe', verifyToken, async (req, res) => {
         if (!match) {
           match = await Match.create({ users: [myId, likedUserId] });
         }
+        await ensureConversation(myId, likedUserId);
         const matchedUser = await User.findById(likedUserId).select(PUBLIC_PROFILE_FIELDS);
         return res.status(200).json({
           match: true,
@@ -350,10 +413,8 @@ app.post('/api/chats/start', verifyToken, async (req, res) => {
       return res.status(403).json({ message: 'You can only chat with a match.' });
     }
 
-    let chat = await Chat.findOne({ participants: { $all: [myId, otherUserId] } });
-    if (!chat) {
-      chat = await Chat.create({ participants: [myId, otherUserId] });
-    } else if (chat.deletedFor.some((userId) => userId.toString() === myId)) {
+    const chat = await ensureConversation(myId, otherUserId);
+    if (chat.deletedFor.some((userId) => userId.toString() === myId)) {
       await Chat.updateOne({ _id: chat._id }, { $pull: { deletedFor: myId } });
     }
     res.json(chat);
@@ -428,17 +489,13 @@ app.get('/api/chats', verifyToken, async (req, res) => {
     const matchedUserIds = matches
       .map((match) => match.users.find((userId) => userId.toString() !== myId)?.toString())
       .filter((userId) => userId && !blockedIds.has(userId));
-    const chats = matchedUserIds.length
-      ? await Chat.find({
-          $and: [
-            { participants: myId },
-            { participants: { $in: matchedUserIds } },
-            { deletedFor: { $ne: myId } }
-          ]
-        })
-        .populate('participants', 'name profilePic')
-        .sort({ lastMessageTime: -1 })
-      : [];
+    await Promise.all(matchedUserIds.map((userId) => ensureConversation(myId, userId)));
+    const chats = await Chat.find({
+      participants: myId,
+      deletedFor: { $ne: myId }
+    })
+      .populate('participants', 'name profilePic')
+      .sort({ lastMessageTime: -1 });
 
     const unreadBySender = matchedUserIds.length ? await Message.aggregate([
       {
@@ -469,8 +526,8 @@ app.get('/api/chats', verifyToken, async (req, res) => {
         lastMessageTime: chat.lastMessageTime,
         unreadCount: unreadCounts.get(otherUserId) || 0
       };
-    });
-    res.json(formattedChats.filter((chat) => chat._id));
+    }).filter((chat) => chat._id && matchedUserIds.includes(chat._id.toString()));
+    res.json(formattedChats);
   } catch (err) {
     console.error('Failed to load chats:', err);
     res.status(500).json({ message: 'Server error' });
@@ -699,14 +756,14 @@ io.on('connection', (socket) => {
         ...(replyTo ? { replyTo } : {})
       };
 
-      await Chat.findOneAndUpdate(
-        { participants: { $all: [senderId, receiverId] } },
-        {
+      const chat = await ensureConversation(senderId, receiverId);
+      await Chat.updateOne(
+        { _id: chat._id },
+        { $set: {
           lastMessage: text || (imageUrl ? '📷 Photo' : document ? `📄 ${document.name}` : '📍 Location shared'),
           lastMessageSender: senderId,
           lastMessageTime: new Date()
-        },
-        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+        } }
       );
 
       io.to(room).emit('receive-message', normalizedMessage);
