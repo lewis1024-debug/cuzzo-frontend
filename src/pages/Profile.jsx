@@ -180,7 +180,7 @@ export default function Profile() {
     setLoading(true);
     const token = localStorage.getItem('token');
     if (!token) {
-      navigate('/login', { replace: true });
+      setLoading(false);
       return;
     }
     try {

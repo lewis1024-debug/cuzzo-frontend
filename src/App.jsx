@@ -1,5 +1,5 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
-import { Suspense, useEffect } from 'react'
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { Suspense, useEffect, useLayoutEffect } from 'react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import Navbar from './components/Navbar' // <- your navbar
@@ -43,6 +43,15 @@ function AppLayout({ children }) {
 }
 
 function AppRoutes() {
+  const { finishLogout, isLoggingOut } = useAuth();
+  const { pathname } = useLocation();
+
+  useLayoutEffect(() => {
+    if (isLoggingOut && (pathname === '/' || pathname === '/register')) {
+      finishLogout();
+    }
+  }, [finishLogout, isLoggingOut, pathname]);
+
   return (
     <Suspense fallback={<div style={{textAlign: 'center', marginTop: '50px'}}>Loading Cuzzo...</div>}>
       <Routes>

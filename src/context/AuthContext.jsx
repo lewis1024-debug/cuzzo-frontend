@@ -30,9 +30,11 @@ const clearAuth = () => {
 export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(localStorage.getItem('token'));
   const [user, setUser] = useState(readStoredUser);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const login = useCallback((newUser, newToken) => {
     persistAuth(newUser, newToken);
+    setIsLoggingOut(false);
     setToken(newToken);
     setUser(newUser);
   }, []);
@@ -41,7 +43,10 @@ export const AuthProvider = ({ children }) => {
     clearAuth();
     setToken(null);
     setUser(null);
+    setIsLoggingOut(true);
   }, []);
+
+  const finishLogout = useCallback(() => setIsLoggingOut(false), []);
 
   const updateUser = useCallback((updatedUser) => {
     if (!updatedUser) return;
@@ -52,7 +57,7 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ token, user, login, logout, updateUser, isAuthenticated: !!token }}>
+    <AuthContext.Provider value={{ token, user, login, logout, finishLogout, isLoggingOut, updateUser, isAuthenticated: !!token }}>
       {children}
     </AuthContext.Provider>
   );
