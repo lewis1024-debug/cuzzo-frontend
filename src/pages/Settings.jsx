@@ -197,7 +197,7 @@ export default function Settings() {
   const confirmLogout = () => {
     setShowLogoutConfirmation(false);
     logout();
-    navigate('/login', { replace: true });
+    navigate('/', { replace: true });
   };
 
   const openHelp = (eventName) => {

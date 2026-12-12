@@ -368,7 +368,7 @@ export default function Profile() {
   const confirmLogout = () => {
     setShowLogoutConfirmation(false);
     logout();
-    navigate('/login', { replace: true });
+    navigate('/', { replace: true });
   };
 
   const deleteAccount = async () => {

@@ -1,12 +1,13 @@
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
-export default function Logout({ setUser }) { // we get setUser from App.jsx
+export default function Logout() {
   const navigate = useNavigate();
+  const { logout } = useAuth();
 
   const handleLogout = () => {
-    localStorage.removeItem('cuzzoUser'); // 1. Clear storage
-    setUser(null); // 2. Clear state in App.jsx
-    navigate('/'); // 3. Send to landing page
+    logout();
+    navigate('/', { replace: true });
   };
 
   const handleCancel = () => {

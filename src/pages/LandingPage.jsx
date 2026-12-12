@@ -103,7 +103,7 @@ export default function LandingPage() {
             <h1>{heroSlides[slide].title}<br /><span>{heroSlides[slide].subtitle}</span></h1>
             <p>{heroSlides[slide].text}</p>
             <button type="button" className="landing-cta" onClick={() => navigate('/register')}>
-              Start Dating Now <span aria-hidden="true">→</span>
+              Get Started <span aria-hidden="true">→</span>
             </button>
             <div className="landing-dots" aria-label="Choose a featured message">
               {heroSlides.map((item, index) => (
