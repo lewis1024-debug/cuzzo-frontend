@@ -45,8 +45,18 @@ dotenv.config({ path: path.join(__dirname, '.env') });
 const app = express();
 app.set('trust proxy', 1);
 const PUBLIC_PROFILE_FIELDS = 'name age location country state bio aboutMe gender lookingFor profilePic photos interests isVerified isOnline preferences.showOnlineStatus height relationshipStatus job education religion languages smoking drinking seekingIntent promptAnswers';
+const PUBLIC_PROFILE_FIELDS_WITH_PRIVACY = `${PUBLIC_PROFILE_FIELDS} profilePrivacy`;
 const DISCOVER_PROFILE_FIELDS = `${PUBLIC_PROFILE_FIELDS} createdAt profilePrivacy`;
 const PORT = Number(process.env.PORT) || 5000;
+
+const serializePublicProfile = (user) => {
+  const { profilePrivacy, ...profile } = user.toObject();
+  if (profilePrivacy?.showCity === false) {
+    delete profile.location;
+    delete profile.state;
+  }
+  return profile;
+};
 
 const markConversationMessagesRead = (myId, otherId, roomId) => Message.updateMany(
   { room: roomId, sender: otherId, receiver: myId, isRead: false },
@@ -264,8 +274,8 @@ app.get('/api/users', verifyToken, async (req, res) => {
 
     const users = await User.find({
       _id: { $ne: myId, $nin: [...swipedIds, ...blockedIds] }
-    }).select(PUBLIC_PROFILE_FIELDS);
-    res.json(users);
+    }).select(PUBLIC_PROFILE_FIELDS_WITH_PRIVACY);
+    res.json(users.map(serializePublicProfile));
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
   }
@@ -462,9 +472,9 @@ app.get('/api/users/all/:id', verifyToken, async (req, res) => {
     if ((await getBlockedUserIds(req.user.id)).has(req.params.id)) {
       return res.status(404).json({ message: 'User not found' });
     }
-    const user = await User.findById(req.params.id).select(PUBLIC_PROFILE_FIELDS);
+    const user = await User.findById(req.params.id).select(PUBLIC_PROFILE_FIELDS_WITH_PRIVACY);
     if (!user) return res.status(404).json({ message: 'User not found' });
-    res.json(user);
+    res.json(serializePublicProfile(user));
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
   }
@@ -502,11 +512,11 @@ app.post('/api/swipe', verifyToken, async (req, res) => {
           match = await Match.create({ users: [myId, likedUserId] });
         }
         await ensureConversation(myId, likedUserId);
-        const matchedUser = await User.findById(likedUserId).select(PUBLIC_PROFILE_FIELDS);
+        const matchedUser = await User.findById(likedUserId).select(PUBLIC_PROFILE_FIELDS_WITH_PRIVACY);
         return res.status(200).json({
           match: true,
           message: "It's a Match!",
-          matchedUser
+          matchedUser: matchedUser ? serializePublicProfile(matchedUser) : null
         });
       }
     }
