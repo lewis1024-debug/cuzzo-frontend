@@ -207,7 +207,7 @@ router.post('/login', loginRateLimit, async (req, res) => {
 
     // 3. Create token
     const payload = { user: { id: user.id } };
-    const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1h' });
 
     res.json({
       token,

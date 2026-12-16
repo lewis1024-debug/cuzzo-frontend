@@ -7,6 +7,7 @@ import { applyAppSettings, loadAppSettings } from './utils/appSettings'
 import './app-theme.css'
 
 // Import pages
+import { useInactivityLogout } from './hooks/useInactivityLogout'
 import LandingPage from './pages/LandingPage'
 import Login from './pages/Login'
 import Register from './pages/Register'
@@ -45,6 +46,9 @@ function AppLayout({ children }) {
 function AppRoutes() {
   const { finishLogout, isLoggingOut } = useAuth();
   const { pathname } = useLocation();
+
+  // ADD THIS - 1 line, right here
+  useInactivityLogout();
 
   useLayoutEffect(() => {
     if (isLoggingOut && (pathname === '/' || pathname === '/register')) {
