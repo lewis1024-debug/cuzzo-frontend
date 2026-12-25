@@ -1,3 +1,4 @@
+import ImageCropper from '../components/ImageCropper';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import {
@@ -22,6 +23,8 @@ const EMPTY_PRIVACY = {
   showCity: true,
   incognito: false
 };
+
+
 const PROFILE_PROMPTS = [
   'My ideal Sunday is...',
   'Green flag in a person is...',
@@ -167,6 +170,7 @@ export default function Profile() {
   const touchStartX = useRef(null);
   const navigate = useNavigate();
   const { updateUser, logout } = useAuth();
+  const [cropImageSrc, setCropImageSrc] = useState(null);
 
   const isDirty = useMemo(
     () => Boolean(form && savedForm && JSON.stringify(form) !== JSON.stringify(savedForm)),
@@ -267,10 +271,8 @@ export default function Profile() {
     }
   };
 
-  const addPhoto = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file || !form) return;
+  const addPhoto = async (file) => {
+  if (!file || !form) return;
     if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
       setError('Choose an image no larger than 5 MB.');
       return;
@@ -583,7 +585,12 @@ export default function Profile() {
               type="file"
               accept="image/*"
               className="profile-visually-hidden"
-              onChange={addPhoto}
+              onChange={(e) => {
+                const file = e.target.files[0];
+                if (file) 
+              setCropImageSrc(URL.createObjectURL(file));
+                e.target.value = '';
+              }}
               disabled={uploading || form.photos.length >= 6}
             />
           </div>
@@ -931,6 +938,18 @@ export default function Profile() {
           </section>
         </div>
       )}
-    </main>
-  );
-}
+        {cropImageSrc && (
+          <ImageCropper
+            imageSrc={cropImageSrc}
+            onCancel={() => setCropImageSrc(null)}
+            onCropDone={(croppedBlob) => {
+              const croppedFile = new 
+        File([croppedBlob], 'photo.jpg', { type: 'image/jpeg' });
+              addPhoto(croppedFile);
+              setCropImageSrc(null);
+            }}
+          />
+        )}
+     </main>
+    );
+    }

@@ -906,3 +906,33 @@
     transition: none;
   }
 }
+
+.landing-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.landing-logo-img {
+  height: 50px;
+  width: 50px;
+  border-radius: 20px;
+  object-fit: cover;
+  background: #000000;
+  padding: 1.5px;
+  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.25);
+  filter: brightness(1.0) contrast(1.0) saturate(1.4);
+}
+
+.landing-brand:hover .landing-logo-img {
+  transform: scale(1.09);
+}
+
+.landing-brand-text {
+  font-family: 'Pacifico', cursive !important;
+  color: oklab(92.212% 0.00832 0.00249 / 0.745) !important;
+  font-weight: 400 !important;
+  font-size: 32px !important;
+}

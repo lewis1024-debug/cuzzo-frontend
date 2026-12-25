@@ -1114,7 +1114,15 @@
   box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
 }
 
-.profile-preview-photo,
+.profile-preview-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  height: auto;
+  object-fit: cover;
+  object-position: top center;
+}
+
 .profile-preview-placeholder {
   display: grid;
   width: 100%;
@@ -1122,7 +1130,6 @@
   place-items: center;
   background: #eff6ff;
   color: #2563eb;
-  object-fit: cover;
 }
 
 .profile-preview-copy {

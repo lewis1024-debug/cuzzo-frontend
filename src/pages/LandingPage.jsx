@@ -71,7 +71,19 @@ export default function LandingPage() {
   return (
     <div className="landing-page">
       <nav className="landing-nav" aria-label="Main navigation">
-        <h2 className="landing-brand">Cuzzo <span aria-hidden="true">♥</span></h2>
+        
+  <a 
+  href="/" 
+  className="landing-brand" 
+  onClick={(e) => {
+    e.preventDefault();
+    window.location.reload();
+  }}
+>
+  <img src="/cuzzo-logo.png" alt="Cuzzo logo" className="landing-logo-img" />
+  <span className="landing-brand-text">Cuzzo</span>
+</a>
+  
         <div className="landing-nav-actions">
           <button type="button" className="landing-nav-btn" onClick={() => navigate('/login')}>Login</button>
           <button type="button" className="landing-nav-btn landing-nav-btn-primary" onClick={() => navigate('/register')}>Register</button>
@@ -258,10 +270,52 @@ export default function LandingPage() {
           </div>
         </div>
         <div className="landing-footer-bottom">
-          <span>Contact: support@cuzzo.com</span>
-          <span>Follow us: Instagram | Twitter | TikTok</span>
-          <span>© 2026 Cuzzo. Developed by Ceejay. All rights reserved.</span>
-        </div>
+  <span>
+    Contact:{" "}
+    <a href="mailto:cuzzowebsupport@gmail.com">
+      cuzzowebsupport@gmail.com
+    </a>
+  </span>
+
+  <span>
+  Follow us:{" "}
+  <a
+    href="https://instagram.com/cuzzo_app"
+    target="_blank"
+    rel="noreferrer"
+  >
+    Instagram
+  </a>{" "}
+  |{" "}
+  <a
+    href="https://x.com/cuzzo_app"
+    target="_blank"
+    rel="noreferrer"
+  >
+    Twitter
+  </a>{" "}
+  |{" "}
+  <a
+    href="https://www.tiktok.com/@cuzzo_app"
+    target="_blank"
+    rel="noreferrer"
+  >
+    TikTok
+  </a>
+</span>
+
+  <span>
+    © 2026 Cuzzo. Developed by{" "}
+    <a
+      href="https://instagram.com/lewis_jay10"
+      target="_blank"
+      rel="noreferrer"
+    >
+      Ceejay
+    </a>
+    . All rights reserved.
+  </span>
+</div>
       </footer>
       <HelpChatbot />
     </div>

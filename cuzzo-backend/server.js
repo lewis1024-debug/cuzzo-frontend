@@ -25,6 +25,7 @@ import profileRoutes from './routes/profile.js';
 import uploadRoutes from './routes/upload.js';
 import moderationRoutes from './routes/moderation.js';
 import supportRoutes from './routes/support.js';
+import userRoutes from './routes/user.js';
 import upload from './middleware/upload.js';
 import documentUpload from './middleware/documentUpload.js';
 import viewOnceUpload from './middleware/viewOnceUpload.js';
@@ -267,7 +268,7 @@ app.delete('/api/users/me', verifyToken, async (req, res) => {
 // GET ALL USERS TO SWIPE
 app.get('/api/users', verifyToken, async (req, res) => {
   try {
-    const myId = req.user.id;
+    const myId = req.user.id || req.user._id || req.user.userId || req.user.user?._id;
     const swiped = await Swipe.find({ swiper: myId }).select('swiped');
     const swipedIds = swiped.map(s => s.swiped);
     const blockedIds = await getBlockedUserIds(myId);
@@ -481,10 +482,11 @@ app.get('/api/users/all/:id', verifyToken, async (req, res) => {
 });
 
 // POST SWIPE + CHECK FOR MATCH
-app.post('/api/swipe', verifyToken, async (req, res) => {
+app.post('/api/swipe', 
+  verifyToken, async (req, res) => {
   try {
     const { likedUserId, type } = req.body;
-    const myId = req.user.id;
+    const myId = req.user.id || req.user._id || req.user.userId || req.user.user?.id;
 
     if (!mongoose.Types.ObjectId.isValid(likedUserId) || myId === likedUserId) {
       return res.status(400).json({ message: "Can't swipe this user" });

@@ -13,7 +13,7 @@ const verifyToken = (req, res, next) => {
   if (!token) return res.status(401).json({ message: "No token" });
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
+    req.user = decoded.user || decoded;
     next();
   } catch {
     res.status(401).json({ message: "Invalid token" });
@@ -23,12 +23,13 @@ const verifyToken = (req, res, next) => {
 // GET ALL USERS TO SWIPE
 router.get('/', verifyToken, async (req, res) => {
   try {
-    const myId = req.user.id;
+    const myId = req.user.id || req.user._id || req.user.userId || req.user.user?._id;
     const swiped = await Swipe.find({ swiper: myId }).select('swiped');
     const swipedIds = swiped.map(s => s.swiped);
     
     const users = await User.find({ 
-      _id: { $ne: myId, $nin: swipedIds } 
+      _id: { $ne: myId, $nin: swipedIds },
+      isDeleted: { $ne: true } // Exclude deactivated users
     }).select('-password');
     res.json(users);
   } catch (err) {
@@ -77,5 +78,55 @@ router.post('/reset-swipes', verifyToken, async (req, res) => {
     res.status(500).json({ message: 'Server error' });
   }
 });
+// DELETE /users/me - HARD DELETE ACCOUNT
+router.delete('/me', verifyToken, async (req, res) => {
+  try {
+    const myId = req.user.id || req.user._id || req.user.userId || req.user.user?._id;
+console.log('DELETE HIT - trying to delete id:', myId, 'full user:', req.user);
 
+    // 1. Delete all data linked to this user
+    await Promise.all([
+      Swipe.deleteMany({ $or: [{ swiper: myId }, { swiped: myId }] }),
+      Match.deleteMany({ $or: [{ users: myId }, { user1: myId }, { user2: myId }] }),
+      Message.deleteMany({ $or: [{ sender: myId }, { receiver: myId }] }),
+    ]);
+
+    // 2. Delete the user itself - HARD DELETE
+    await User.findByIdAndDelete(myId);
+
+    res.json({ message: 'Account deleted' });
+  } catch (err) {
+    console.error('Delete account error:', err);
+    res.status(500).json({ message: 'Could not delete your account' });
+  }
+});
+// POST /users/me/deactivate - SOFT DELETE
+router.post('/me/deactivate', verifyToken, async (req, res) => {
+  try {
+    await User.findByIdAndUpdate(req.user.id || req.user._id || req.user.userId || req.user.user?._id, {
+  isDeactivated: true,
+  deactivatedAt: new Date(),
+  deactivationReason: req.body.reason || '',
+});
+    res.json({ message: 'Account deactivated' });
+    } catch (err) {
+    console.error('DEACTIVATE ERROR:', err);
+    res.status(500).json({ message: 'Could not deactivate account' });
+  }
+});
+
+// POST /users/me/reactivate - UNDO SOFT DELETE
+router.post('/me/reactivate', verifyToken, async (req, res) => {
+  try {
+    await User.findByIdAndUpdate(req.user.id || req.user._id || req.user.userId || req.user.user?._id, {
+      isDeactivated: false,
+      deactivatedAt: null,
+      deactivationReason: '',
+    });
+    res.json({ message: 'Account reactivated' });
+  } catch (err) {
+    console.error('REACTIVATE ERROR:', err);
+    res.status(500).json({ message: 'Could not reactivate account' });
+  }
+});
 export default router;

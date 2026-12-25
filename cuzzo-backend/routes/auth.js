@@ -205,6 +205,20 @@ router.post('/login', loginRateLimit, async (req, res) => {
     //   });
     // }
 
+    // Auto-reactivate if user was deactivated (soft delete)
+// Deleted = gone forever, do NOT let them back in
+if (user.isDeleted) {
+  return res.status(403).json({ message: 'This account has been deleted.' });
+}
+
+// Deactivated = let them back in, reactivate
+if (user.isDeactivated) {
+  user.isDeactivated = false;
+  user.deactivatedAt = null;
+  user.deactivationReason = '';
+  await user.save();
+}
+
     // 3. Create token
     const payload = { user: { id: user.id } };
     const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1h' });

@@ -216,3 +216,31 @@ button:disabled {
 }
 .auth-subtitle { color: #aaa; font-size: 14px; margin-bottom: 16px; text-align: center; }
 .auth-success { color: #22c55e; font-size: 14px; text-align: center; margin-bottom: 12px; }
+
+.auth-logo-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-decoration: none;
+  margin-bottom: 20px;
+}
+
+.auth-logo-img {
+  height: 44px;
+  width: 44px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: #fff;
+  padding: 4px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+  filter: brightness(1.1) contrast(1.15) saturate(1.4);
+}
+
+.auth-logo-text {
+  font-family: 'Pacifico', cursive;
+  font-size: 36px;
+  font-weight: 400;
+  color: #ff2d55;
+  line-height: 1;
+}

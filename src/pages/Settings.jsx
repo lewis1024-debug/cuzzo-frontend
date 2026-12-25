@@ -87,6 +87,7 @@ export default function Settings() {
   const [settings, setSettings] = useState(() => loadAppSettings());
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
+  const [showDeactivateConfirmation, setShowDeactivateConfirmation] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -186,6 +187,28 @@ export default function Settings() {
       setDeletingAccount(false);
     }
   };
+
+  const handleDeactivate = async () => {
+  if (deletingAccount) return;
+  setDeletingAccount(true);
+  setDeleteError('');
+  try {
+    await axios.post(`${API_URL}/users/me/deactivate`, { reason: '' }, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    setShowDeactivateConfirmation(false);
+    logout();
+    navigate('/login', { replace: true, state: { message: 'Account deactivated. Log in anytime to reactivate.' } });
+  } catch (err) {
+    setDeleteError(err.response?.data?.message || 'Could not deactivate your account. Please try again.');
+    setDeletingAccount(false);
+  }
+};
+
+const closeDeactivateConfirmation = () => {
+  setShowDeactivateConfirmation(false);
+  setDeleteError('');
+};
 
   const closeDeleteConfirmation = () => {
     if (deletingAccount) return;
@@ -434,6 +457,15 @@ export default function Settings() {
               Log out
             </button>
             <button
+  type="button"
+  className="settings-deactivate-button"
+  style={{ background: '#FFC107', color: '#000', border: 'none' }}
+  onClick={() => setShowDeactivateConfirmation(true)}
+  disabled={deletingAccount}
+>
+  ⏸ Deactivate account
+</button>
+            <button
               type="button"
               className="settings-delete-button"
               onClick={() => setShowDeleteConfirmation(true)}
@@ -499,6 +531,34 @@ export default function Settings() {
           </section>
         </div>
       )}
+      {showDeactivateConfirmation && (
+  <div className="settings-delete-overlay" onClick={closeDeactivateConfirmation}>
+    <div className="settings-delete-modal" onClick={(e) => e.stopPropagation()}>
+      <button type="button" className="settings-delete-close" onClick={closeDeactivateConfirmation}>×</button>
+      <h2 id="deactivate-account-heading">Deactivate account?</h2>
+      <p>Your profile will be hidden from Swipe and no one will be able to find you.</p>
+      <p><strong>You can log back in anytime to reactivate it.</strong> Nothing will be deleted.</p>
+
+      {deleteError && <div className="settings-error" role="alert">{deleteError}</div>}
+
+      <div className="settings-dialog-actions">
+        <button type="button" onClick={closeDeactivateConfirmation} disabled={deletingAccount}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="settings-delete-button"
+          style={{ background: '#FFC107', color: '#000', border: 'none' }}
+          onClick={handleDeactivate}
+          disabled={deletingAccount}
+        >
+          {deletingAccount ? 'Deactivating...' : 'Yes, deactivate'}
+        </button>
+      </div>
+    </div>
+  </div>
+)}
+
       <HelpChatbot />
     </main>
   );

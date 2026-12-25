@@ -145,6 +145,8 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: Date.now
   },
+  deletedAt: { type: Date, default: null },
+  deactivationReason: { type: String, default: '' },
 }, { timestamps: true }); // adds createdAt and updatedAt
 
 // PASSWORD HASHING MIDDLEWARE

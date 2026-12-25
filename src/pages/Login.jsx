@@ -38,7 +38,19 @@ function Login() {
     try {
       const res = await axios.post(`${API_URL}/api/auth/login`, dataToSend);
       login(res.data.user, res.data.token);
-      navigate('/swipe'); 
+      const loggedInUser = res.data.user;
+login(loggedInUser, res.data.token);
+
+const isComplete =
+  loggedInUser?.isProfileComplete === true ||
+  loggedInUser?.profileComplete === true ||
+  (loggedInUser?.photos?.length > 0 && loggedInUser?.bio);
+
+if (!isComplete) {
+  navigate('/complete-profile');
+} else {
+  navigate('/swipe');
+} 
     } catch (err) {
       const responseData = err?.response?.data;
       setError(responseData?.message || getAuthErrorMessage(err, 'Login failed'));

@@ -6,6 +6,7 @@ import './CompleteProfile.css';
 import InterestPicker from '../components/InterestPicker';
 import { DISCOVER_LOCATIONS } from '../utils/discoverOptions';
 import { loadAppSettings, saveAppSettings } from '../utils/appSettings';
+import ImageCropper from '../components/ImageCropper';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
@@ -25,6 +26,8 @@ export default function CompleteProfile() {
   const [formData, setFormData] = useState(emptyForm);
   const [theme, setTheme] = useState(() => loadAppSettings().theme);
   const [photoItems, setPhotoItems] = useState([]);
+  const [cropImageSrc, setCropImageSrc] = useState(null);
+  const [cropTargetIndex, setCropTargetIndex] = useState(null);
   const [profilePhotoIndex, setProfilePhotoIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -100,24 +103,38 @@ export default function CompleteProfile() {
   };
 
   const handleReplacePhoto = (e) => {
-    const file = e.target.files?.[0];
-    const index = replacePhotoIndexRef.current;
-    e.target.value = '';
-    replacePhotoIndexRef.current = null;
-    if (!file || index === null) return;
-    if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
-      setError('Choose an image no larger than 5 MB.');
-      return;
-    }
+  const file = e.target.files[0];
+  const index = replacePhotoIndexRef.current;
+  e.target.value = '';
+  replacePhotoIndexRef.current = null;
+  if (!file || index == null) return;
+  if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+    setError('Choose an image no larger than 5 MB.');
+    return;
+  }
+  setError('');
+  // Don't save yet - open cropper first
+  setCropTargetIndex(index);
+  setCropImageSrc(URL.createObjectURL(file));
+};
 
-    setError('');
-    if (!photoItems.some(Boolean)) setProfilePhotoIndex(index);
-    setPhotoItems((current) => {
-      const next = [...current];
-      next[index] = { preview: URL.createObjectURL(file), file };
-      return next;
-    });
-  };
+const handleCropComplete = (croppedFile) => {
+  const index = cropTargetIndex;
+  if (index == null) return;
+  setPhotoItems((current) => {
+    const next = [...current];
+    next[index] = { preview: URL.createObjectURL(croppedFile), file: croppedFile };
+    return next;
+  });
+  if (photoItems.some(Boolean)) setProfilePhotoIndex(index);
+  setCropImageSrc(null);
+  setCropTargetIndex(null);
+};
+
+const handleCropCancel = () => {
+  setCropImageSrc(null);
+  setCropTargetIndex(null);
+};
 
   const handleDeletePhoto = (index) => {
     const nextPrimaryIndex = photoItems.findIndex((photo, itemIndex) => itemIndex !== index && photo);
@@ -451,6 +468,13 @@ export default function CompleteProfile() {
             <img src={previewPhoto} alt="Full-size profile photo preview" />
           </div>
         </div>
+      )}
+      {cropImageSrc && (
+        <ImageCropper
+          imageSrc={cropImageSrc}
+          onCancel={handleCropCancel}
+          onCropComplete={handleCropComplete}
+        />
       )}
     </div>
   );
