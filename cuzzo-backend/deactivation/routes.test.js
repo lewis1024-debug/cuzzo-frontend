@@ -9,11 +9,21 @@ import deactivationRoutes from './routes.js';
 
 test('requires a valid reason, records it once, and reactivates on login', async (t) => {
   const previousSecret = process.env.JWT_SECRET;
+  const previousTurnstileSecret = process.env.TURNSTILE_SECRET_KEY;
   process.env.JWT_SECRET = 'test-secret';
+  process.env.TURNSTILE_SECRET_KEY = 'test-secret';
   t.after(() => {
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
+    if (previousTurnstileSecret === undefined) delete process.env.TURNSTILE_SECRET_KEY;
+    else process.env.TURNSTILE_SECRET_KEY = previousTurnstileSecret;
   });
+  const realFetch = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', (url, options) => (
+    url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+      ? Promise.resolve(new Response('{"success":true}', { status: 200 }))
+      : realFetch(url, options)
+  ));
 
   const user = new User({
     name: 'Test',
@@ -67,7 +77,7 @@ test('requires a valid reason, records it once, and reactivates on login', async
   const badLogin = await fetch(`${base}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: user.email, password: 'wrong' })
+    body: JSON.stringify({ email: user.email, password: 'wrong', turnstileToken: 'test-token' })
   });
   assert.equal(badLogin.status, 400);
   assert.equal(user.isDeactivated, true);
@@ -75,7 +85,7 @@ test('requires a valid reason, records it once, and reactivates on login', async
   const login = await fetch(`${base}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: user.email, password: 'password' })
+    body: JSON.stringify({ email: user.email, password: 'password', turnstileToken: 'test-token' })
   });
   assert.equal(login.status, 200);
   assert.equal(user.isDeactivated, false);

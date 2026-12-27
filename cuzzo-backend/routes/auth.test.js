@@ -11,11 +11,13 @@ test('verification and password reset emails support complete, single-use flows'
   const previous = {
     JWT_SECRET: process.env.JWT_SECRET,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
-    FRONTEND_URL: process.env.FRONTEND_URL
+    FRONTEND_URL: process.env.FRONTEND_URL,
+    TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY
   };
   process.env.JWT_SECRET = 'test-secret';
   process.env.RESEND_API_KEY = 'test-key';
   process.env.FRONTEND_URL = 'https://frontend.example';
+  process.env.TURNSTILE_SECRET_KEY = 'test-secret';
   t.after(() => {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];
@@ -28,6 +30,9 @@ test('verification and password reset emails support complete, single-use flows'
   let user;
   const realFetch = globalThis.fetch;
   t.mock.method(globalThis, 'fetch', (url, options) => {
+    if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
+      return Promise.resolve(new Response('{"success":true}', { status: 200 }));
+    }
     if (url !== 'https://api.resend.com/emails') return realFetch(url, options);
     emails.push(JSON.parse(options.body));
     return Promise.resolve(new Response(JSON.stringify(failMail ? { message: 'delivery failed' } : {}), {
@@ -70,14 +75,20 @@ test('verification and password reset emails support complete, single-use flows'
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}/api/auth`;
   const post = (path, body) => fetch(`${base}${path}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(path === '/login' || path === '/register' ? { ...body, turnstileToken: 'test-token' } : body)
   });
   const registration = {
-    name: 'Test', email: 'Test@example.com', username: 'test123', password: 'Strong1!',
+    name: '<Test & Friend>', email: 'Test@example.com', username: 'test123', password: 'Strong1!',
     age: 25, gender: 'male', lookingFor: 'both', country: 'Nigeria', state: 'Lagos'
   };
   assert.equal((await post('/register', registration)).status, 201);
   assert.equal(user.isVerified, false);
+  assert.match(emails.at(-1).html, /<img src="https:\/\/frontend\.example\/cuzzo-logo\.png" alt="Cuzzo"/);
+  assert.match(emails.at(-1).html, /Hi &lt;Test &amp; Friend&gt;/);
+  assert.match(emails.at(-1).html, /Welcome to Cuzzo![\s\S]*Verify email/);
+  assert.match(emails.at(-1).text, /Not spam.*contacts/);
+  assert.match(emails.at(-1).html, /Not spam.*contacts/);
   const firstVerificationToken = new URL(emails.at(-1).text.match(/https:\/\/\S+/)[0]).searchParams.get('token');
   assert.notEqual(user.verificationToken, firstVerificationToken);
   const blocked = await post('/login', { email: user.email, password: registration.password });
@@ -95,6 +106,12 @@ test('verification and password reset emails support complete, single-use flows'
   assert.equal((await post('/login', { email: user.email, password: registration.password })).status, 200);
 
   assert.equal((await post('/forgot-password', { email: ' TEST@example.com ' })).status, 200);
+  assert.match(emails.at(-1).html, /<img src="https:\/\/frontend\.example\/cuzzo-logo\.png" alt="Cuzzo"/);
+  assert.match(emails.at(-1).html, /Hi &lt;Test &amp; Friend&gt;/);
+  assert.match(emails.at(-1).html, /help you get back to Cuzzo[\s\S]*Reset Password/);
+  assert.match(emails.at(-1).html, /If you didn't request this/);
+  assert.match(emails.at(-1).text, /Not spam.*contacts/);
+  assert.match(emails.at(-1).html, /Not spam.*contacts/);
   const resetToken = new URL(emails.at(-1).text.match(/https:\/\/\S+/)[0]).pathname.split('/').at(-1);
   assert.equal(user.passwordResetToken, createHash('sha256').update(resetToken).digest('hex'));
   assert.equal((await post(`/reset-password/${resetToken}`, { password: 'weak' })).status, 400);

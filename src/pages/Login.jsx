@@ -5,6 +5,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getAuthErrorMessage } from '../utils/authError';
 import BrandMark from '../components/BrandMark';
+import Turnstile from '../components/Turnstile';
 import './Auth.css';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
@@ -17,6 +18,8 @@ function Login() {
   const [resendMessage, setResendMessage] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [challengeVersion, setChallengeVersion] = useState(0);
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -29,12 +32,14 @@ function Login() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    if (!turnstileToken || loading) return;
     setError('');
     setLoading(true);
 
     const dataToSend = {
       email: formData.email.trim().toLowerCase(),
-      password: formData.password
+      password: formData.password,
+      turnstileToken
     };
 
     try {
@@ -58,6 +63,8 @@ if (!isComplete) {
       setError(responseData?.message || getAuthErrorMessage(err, 'Login failed'));
       setCanResendVerification(responseData?.canResendVerification === true);
     } finally {
+      setTurnstileToken('');
+      setChallengeVersion((version) => version + 1);
       setLoading(false);
     }
   };
@@ -121,10 +128,11 @@ if (!isComplete) {
             </button>
           </div>
 
+          <Turnstile key={challengeVersion} onVerify={setTurnstileToken} />
           <button 
             type="submit" 
             className="btn-primary"
-            disabled={loading}
+            disabled={loading || !turnstileToken}
           >
             {loading ? 'Logging in...' : 'Login'}
           </button>

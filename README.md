@@ -148,6 +148,8 @@ TWILIO_VERIFY_SERVICE_SID=your_twilio_verify_service_sid
 
 Email verification and password reset require a Resend API key and a sender address verified with Resend. Set `FRONTEND_URL` to the public frontend origin in production. Registration creates an unverified account even if delivery fails; the user can request another verification email from the login page.
 
+Verification and password reset emails load the Cuzzo logo from `FRONTEND_URL`; it must be publicly accessible over HTTPS for email clients to display it. Some email clients block images until recipients allow them.
+
 Create a Twilio Verify service with SMS enabled and configure its geographic permissions and fraud protections. Phone numbers must include a country code in E.164 format. Twilio may charge for verification messages; trial accounts can only send to approved recipients. Verification proves access to a number, not identity or legal ownership. The application limits sends per account and IP and limits code attempts; configure shared rate limiting and Twilio fraud controls for multi-instance deployments.
 
 If the frontend needs to point to a different backend URL, create a frontend `.env` file:
@@ -155,6 +157,8 @@ If the frontend needs to point to a different backend URL, create a frontend `.e
 ```env
 VITE_API_URL=http://localhost:5000
 ```
+
+Sign-in and registration require Cloudflare Turnstile. Set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` for the frontend build and `TURNSTILE_SECRET_KEY` in the backend environment. Vite exposes only the site key to the browser. Configure the widget's allowed hostnames in Cloudflare and deploy both services; if the backend runs on Render, set the secret on Render rather than only on Vercel. For local development, set the site key in the frontend `.env` and the secret in `cuzzo-backend/.env`.
 
 ### 3. Start the backend
 

@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import User from '../models/User.js';
 import AuthSession from '../models/AuthSession.js';
 import authMiddleware from '../middleware/auth.js';
+import verifyTurnstile from '../middleware/turnstile.js';
 import { recordSessionActivity, SESSION_LIFETIME_MS } from '../utils/authSession.js';
 import { rateLimit } from 'express-rate-limit';
 import { ensureUsernameIndex, isValidUsername, normalizeUsername, USERNAME_MESSAGE } from '../usernames/username.js';
@@ -104,6 +105,12 @@ const createVerificationToken = () => {
   };
 };
 
+const spamGuidance = 'If you found this email in your spam folder, please mark it as "Not spam" and add the Cuzzo sender to your contacts for a better experience.';
+
+const emailLogo = (frontendUrl) => `
+  <img src="${escapeHtml(`${frontendUrl}/cuzzo-logo.png`)}" alt="Cuzzo" width="100" height="100" style="display:block;width:100px;height:100px;object-fit:contain;">
+`;
+
 const sendVerificationEmail = async (user, token) => {
   const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
   const verificationUrl = `${frontendUrl}/verify-email?token=${encodeURIComponent(token)}`;
@@ -114,13 +121,17 @@ const sendVerificationEmail = async (user, token) => {
     from: `"CUZZO'S" <${process.env.EMAIL_USER}>`,
     to: user.email,
     subject: 'Verify your CUZZO email address',
-    text: `Hi ${user.name || 'there'}, verify your email address: ${verificationUrl}`,
+    text: `Hi ${user.name || 'there'},\n\nWelcome to Cuzzo! We're excited to have you here and can't wait to help you find meaningful connections.\n\nPlease verify your email to finish creating your account: ${verificationUrl}\n\n${spamGuidance}\n\nThe Cuzzo team`,
     html: `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto;">
-        <h2 style="color: #ef4444;">CUZZO'S 🔥</h2>
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; color: #172033;">
+        ${emailLogo(frontendUrl)}
+        <h2 style="color: #c0266d;">Welcome to Cuzzo!</h2>
         <p>Hi ${safeName},</p>
+        <p>We're excited to have you here and can't wait to help you find meaningful connections.</p>
         <p>Please verify your email address to finish creating your CUZZO account.</p>
-        <a href="${safeVerificationUrl}" style="background:#ef4444;color:white;padding:12px 24px;text-decoration:none;border-radius:5px;display:inline-block;">Verify email</a>
+        <a href="${safeVerificationUrl}" style="background:#c0266d;color:white;padding:12px 24px;text-decoration:none;border-radius:5px;display:inline-block;">Verify email</a>
+        <p style="margin-top:24px;">${escapeHtml(spamGuidance)}</p>
+        <p>With care,<br>The Cuzzo team</p>
       </div>
     `
   });
@@ -128,7 +139,7 @@ const sendVerificationEmail = async (user, token) => {
 
 // @route   POST /api/auth/register
 // @desc    Register user
-router.post('/register', registerRateLimit, validatePassword, async (req, res) => {
+router.post('/register', registerRateLimit, verifyTurnstile, validatePassword, async (req, res) => {
   const { name, email, password, age, gender, lookingFor, country, state } = req.body;
   const username = normalizeUsername(req.body.username);
   if (!isValidUsername(username)) return res.status(400).json({ message: USERNAME_MESSAGE });
@@ -190,7 +201,7 @@ router.post('/register', registerRateLimit, validatePassword, async (req, res) =
   }
 });
 
-router.post('/login', loginRateLimit, async (req, res) => {
+router.post('/login', loginRateLimit, verifyTurnstile, async (req, res) => {
   const { email, password } = req.body;
 
   try {
@@ -368,15 +379,18 @@ router.post('/forgot-password', forgotPasswordRateLimit, async (req, res) => {
       from: `"CUZZO'S" <${process.env.EMAIL_USER}>`,
       to: user.email,
       subject: 'CUZZO Password Reset Request',
-      text: `Hi ${user.name || 'there'}, reset your password using this link (valid for 15 minutes): ${resetUrl}`,
+      text: `Hi ${user.name || 'there'},\n\nWe're here to help you get back to Cuzzo. Use this link to reset your password (valid for 15 minutes): ${resetUrl}\n\nIf you didn't request this, you can safely ignore this email.\n\n${spamGuidance}\n\nThe Cuzzo team`,
       html: `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto;">
-          <h2 style="color: #ef4444;">CUZZO'S 🔥</h2>
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; color: #172033;">
+          ${emailLogo(frontendUrl)}
+          <h2 style="color: #c0266d;">We're here to help</h2>
           <p>Hi ${safeName},</p>
-          <p>We received a request to reset your password. Click the button below to set a new password.</p>
+          <p>We're here to help you get back to Cuzzo. We received a request to reset your password; click below to choose a new one.</p>
           <p>This link will expire in 15 minutes.</p>
-          <a href="${escapeHtml(resetUrl)}" style="background:#ef4444;color:white;padding:12px 24px;text-decoration:none;border-radius:5px;display:inline-block;">Reset Password</a>
+          <a href="${escapeHtml(resetUrl)}" style="background:#c0266d;color:white;padding:12px 24px;text-decoration:none;border-radius:5px;display:inline-block;">Reset Password</a>
           <p style="margin-top:20px;">If you didn't request this, you can safely ignore this email.</p>
+          <p>${escapeHtml(spamGuidance)}</p>
+          <p>With care,<br>The Cuzzo team</p>
         </div>
       `
     };

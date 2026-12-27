@@ -19,19 +19,24 @@ test('calendar-month username cooldown clamps month ends', () => {
 test('username checks, registration, legacy claims, conflicts and cooldowns', async (t) => {
   const previousSecret = process.env.JWT_SECRET;
   const previousResendKey = process.env.RESEND_API_KEY;
+  const previousTurnstileSecret = process.env.TURNSTILE_SECRET_KEY;
   process.env.JWT_SECRET = 'username-test-secret';
   process.env.RESEND_API_KEY = 'test-key';
+  process.env.TURNSTILE_SECRET_KEY = 'test-secret';
   t.after(() => {
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
     if (previousResendKey === undefined) delete process.env.RESEND_API_KEY;
     else process.env.RESEND_API_KEY = previousResendKey;
+    if (previousTurnstileSecret === undefined) delete process.env.TURNSTILE_SECRET_KEY;
+    else process.env.TURNSTILE_SECRET_KEY = previousTurnstileSecret;
   });
   const realFetch = globalThis.fetch;
   t.mock.method(globalThis, 'fetch', (url, options) => (
-    url === 'https://api.resend.com/emails'
-      ? Promise.resolve(new Response('{}', { status: 200 }))
-      : realFetch(url, options)
+    url === 'https://api.resend.com/emails' ? Promise.resolve(new Response('{}', { status: 200 }))
+      : url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+        ? Promise.resolve(new Response('{"success":true}', { status: 200 }))
+        : realFetch(url, options)
   ));
   const users = new Map([
     ['legacy', { createdAt: new Date('2020-01-01'), usernameChangedAt: null }],
@@ -94,7 +99,7 @@ test('username checks, registration, legacy claims, conflicts and cooldowns', as
       ...(id ? { Authorization: `Bearer ${jwt.sign({ user: { id } }, process.env.JWT_SECRET)}` } : {}),
       ...(body ? { 'Content-Type': 'application/json' } : {})
     },
-    ...(body ? { body: JSON.stringify(body) } : {})
+    ...(body ? { body: JSON.stringify(path === '/auth/register' ? { ...body, turnstileToken: 'test-token' } : body) } : {})
   });
 
   assert.equal((await request('/usernames/availability?username=letters')).status, 400);

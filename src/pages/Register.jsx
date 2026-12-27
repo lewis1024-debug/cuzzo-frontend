@@ -6,6 +6,7 @@ import { getAuthErrorMessage } from '../utils/authError';
 import { countryOptions, getStateOptions } from '../utils/locationData';
 import useUsernameAvailability, { normalizeUsername, USERNAME_HINT } from '../hooks/useUsernameAvailability';
 import BrandMark from '../components/BrandMark';
+import Turnstile from '../components/Turnstile';
 import './Auth.css';
 
 const API_URL = (import.meta.env.VITE_API_URL || (import.meta.env.PROD
@@ -21,6 +22,9 @@ function Register() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [challengeVersion, setChallengeVersion] = useState(0);
   const [passwordRules, setPasswordRules] = useState({
     length: false,
     lower: false,
@@ -69,6 +73,7 @@ function Register() {
   const handleRegister = async (e) => {
     e.preventDefault();
     setError('');
+    if (!turnstileToken || loading) return;
 
     if (usernameAvailability.status !== 'available') {
       setError('Choose an available username before registering.');
@@ -97,14 +102,20 @@ function Register() {
       lookingFor: formData.lookingFor? formData.lookingFor.toLowerCase() : '',
       country: formData.country.trim(),
       state: formData.state.trim(),
+      turnstileToken,
     };
 
+    setLoading(true);
     try {
       const res = await axios.post(`${API_URL}/api/auth/register`, dataToSend);
       setSuccess(res.data.message || 'Check your email for a verification link.');
     } catch (err) {
       setError(getAuthErrorMessage(err, 'Registration failed'));
       if (err.response?.status === 409) usernameAvailability.retry();
+    } finally {
+      setTurnstileToken('');
+      setChallengeVersion((version) => version + 1);
+      setLoading(false);
     }
   };
 
@@ -213,10 +224,11 @@ function Register() {
                 ))}
               </select>
 
+              <Turnstile key={challengeVersion} onVerify={setTurnstileToken} />
               <button
                 type="submit"
                 className="btn-primary"
-                disabled={!isPasswordStrong || usernameAvailability.status !== 'available'}
+                disabled={loading || !turnstileToken || !isPasswordStrong || usernameAvailability.status !== 'available'}
               >
                 {isPasswordStrong ? 'Create Account' : 'Complete Password Requirements'}
               </button>
