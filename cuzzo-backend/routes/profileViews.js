@@ -19,11 +19,11 @@ router.post(['/:userId', '/:userId/view'], authMiddleware, limit, async (req, re
     const [match, users] = await Promise.all([
       Match.exists({ users: { $all: [viewerId, targetId] } }),
       User.find({ _id: { $in: [viewerId, targetId] } })
-        .select('isVerified isDeactivated deletedAt blockedUsers profilePrivacy.incognito').lean()
+        .select('isVerified isBanned isDeactivated deletedAt blockedUsers profilePrivacy.incognito').lean()
     ]);
     const viewer = users.find((user) => String(user._id) === viewerId);
     const target = users.find((user) => String(user._id) === targetId);
-    if (!match || !viewer || !target || viewer.isDeactivated || target.isDeactivated ||
+    if (!match || !viewer || !target || viewer.isBanned || target.isBanned || viewer.isDeactivated || target.isDeactivated ||
         viewer.deletedAt || target.deletedAt ||
         (viewer.blockedUsers || []).some((id) => String(id) === targetId) ||
         (target.blockedUsers || []).some((id) => String(id) === viewerId)) {

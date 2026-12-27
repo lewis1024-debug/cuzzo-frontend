@@ -166,6 +166,7 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  isBanned: { type: Boolean, default: false, index: true },
   lastSeen: {
     type: Date,
     default: Date.now

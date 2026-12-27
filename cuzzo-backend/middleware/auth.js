@@ -1,4 +1,5 @@
 import { authenticateSession } from '../utils/authSession.js';
+import User from '../models/User.js';
 
 export default async function authMiddleware(req, res, next) {
   const authorization = req.header('Authorization') || '';
@@ -8,6 +9,9 @@ export default async function authMiddleware(req, res, next) {
   try {
     const auth = await authenticateSession(token);
     if (!auth) return res.status(401).json({ message: 'Token is not valid' });
+    if (!await User.exists({ _id: auth.user.id, isBanned: { $ne: true } })) {
+      return res.status(403).json({ message: 'Account unavailable' });
+    }
     req.user = auth.user;
     req.sessionId = auth.session._id;
     next();

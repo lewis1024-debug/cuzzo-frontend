@@ -1,0 +1,28 @@
+import AppSettings from '../models/AppSettings.js';
+import Setting from '../models/Setting.js';
+
+export async function getNotificationSettings() {
+  const settings = await AppSettings.findById('global').lean();
+  return { notificationsEnabled: settings?.notificationsEnabled !== false };
+}
+
+export async function getSignupsEnabled() {
+  const setting = await Setting.findOne({ key: 'signupsEnabled' }).lean();
+  if (setting) {
+    if (typeof setting.value !== 'boolean') throw new Error('Invalid signupsEnabled setting');
+    return setting.value;
+  }
+  const legacy = await AppSettings.findById('global').lean();
+  return legacy?.signupsEnabled !== false;
+}
+
+export async function seedSignupSetting() {
+  await Setting.init();
+  const value = await getSignupsEnabled();
+  await Setting.updateOne({ key: 'signupsEnabled' }, { $setOnInsert: { value } }, { upsert: true });
+}
+
+export async function getAppSettings() {
+  const [signupsEnabled, notifications] = await Promise.all([getSignupsEnabled(), getNotificationSettings()]);
+  return { signupsEnabled, ...notifications };
+}

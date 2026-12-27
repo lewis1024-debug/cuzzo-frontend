@@ -6,6 +6,8 @@ import User from '../models/User.js';
 import authRoutes from '../routes/auth.js';
 import usernameRoutes from './routes.js';
 import { nextUsernameChangeAt } from './username.js';
+import Setting from '../models/Setting.js';
+import EmailLog from '../models/EmailLog.js';
 
 const query = (value) => ({ select: async () => value });
 
@@ -44,6 +46,8 @@ test('username checks, registration, legacy claims, conflicts and cooldowns', as
     ['mature', { username: 'older1', usernameChangedAt: new Date('2020-01-01'), createdAt: new Date('2020-01-01') }]
   ]);
   let indexCalls = 0;
+  t.mock.method(Setting, 'findOne', () => ({ lean: async () => ({ value: true }) }));
+  t.mock.method(EmailLog, 'create', async () => ({}));
   let forceRace = false;
   t.mock.method(User.collection, 'createIndex', async (keys, options) => {
     indexCalls += 1;
@@ -53,7 +57,7 @@ test('username checks, registration, legacy claims, conflicts and cooldowns', as
     if (indexCalls === 1) throw new Error('index unavailable');
     return 'unique_username';
   });
-  t.mock.method(User, 'exists', async ({ username }) => [...users.values()].some((user) => user.username === username));
+  t.mock.method(User, 'exists', async ({ username, _id }) => _id ? users.has(_id) : [...users.values()].some((user) => user.username === username));
   t.mock.method(User, 'findOne', async ({ email }) => [...users.values()].find((user) => user.email === email) || null);
   t.mock.method(User, 'findById', (id) => query(users.has(id) ? { ...users.get(id) } : null));
   t.mock.method(User, 'findOneAndUpdate', (filter, update) => {

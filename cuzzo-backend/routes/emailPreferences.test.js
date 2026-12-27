@@ -5,12 +5,14 @@ import jwt from 'jsonwebtoken';
 import EmailPreference from '../models/EmailPreference.js';
 import emailPreferences from './emailPreferences.js';
 import { createUnsubscribeToken } from '../services/emailService.js';
+import User from '../models/User.js';
 
 test('email preferences are authenticated, validated and can be unsubscribed with a signed link', async (t) => {
   const previous = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => { if (previous === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previous; });
   const userId = '507f1f77bcf86cd799439011';
+  t.mock.method(User, 'exists', async () => true);
   let preference = { newMessage: true, vibeMatch: true, profileView: true, newJoiner: true };
   t.mock.method(EmailPreference, 'findOne', async () => preference);
   t.mock.method(EmailPreference, 'findOneAndUpdate', async (_filter, update) => {

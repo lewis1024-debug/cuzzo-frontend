@@ -12,9 +12,24 @@ import { createEmailContent } from './emailService.js';
 import { queueNotification, processPendingEmails, queueDailyJoinerDigests, areNearby } from './notificationQueue.js';
 import { getEmailPreference } from './emailPreferences.js';
 import { startEmailWorker } from '../jobs/emailWorker.js';
+import AppSettings from '../models/AppSettings.js';
 
 const userId = '507f1f77bcf86cd799439011';
 const senderId = '507f1f77bcf86cd799439012';
+let appSettings;
+
+test.beforeEach((t) => {
+  appSettings = null;
+  t.mock.method(AppSettings, 'findById', () => ({ lean: async () => appSettings }));
+});
+
+test('global email notification pause prevents new jobs and leaves pending jobs untouched', async (t) => {
+  appSettings = { notificationsEnabled: false };
+  t.mock.method(User, 'findById', () => assert.fail('User should not be queried while notifications are paused'));
+  t.mock.method(EmailQueue, 'findOneAndUpdate', () => assert.fail('Pending jobs should not be claimed while paused'));
+  assert.equal((await queueNotification('NEW_MESSAGE', userId, { senderId })).status, 'disabled');
+  await processPendingEmails(['NEW_MESSAGE']);
+});
 
 test('scheduled jobs return their running promise so overlap protection can wait', async (t) => {
   const callbacks = [];
@@ -82,7 +97,14 @@ test('email templates include correct deep links, unsubscribe and safe preview e
   assert.match(profile.subject, /3 people/);
   assert.match(profile.html, new RegExp(`/profile/${senderId}`));
   assert.match(profile.html, /&lt;Alex&gt;/);
-  assert.match(createEmailContent('NEW_JOINER_DIGEST', { newUserCount: 3 }, userId).html, /\/discover/);
+  const digest = createEmailContent('NEW_JOINER_DIGEST', { newUserCount: 3 }, userId);
+  assert.match(digest.html, /\/discover/);
+  for (const email of [message, match, profile, digest]) {
+    assert.match(email.html, /<img src="https:\/\/cuzzo\.com\.ng\/cuzzo-logo\.png" alt="Cuzzo" width="32" height="32"/);
+    assert.match(email.html, /Find your vibe\. Find your people\./);
+    assert.match(email.html, /Found this in Spam\?[\s\S]*<b>Not Spam<\/b>[\s\S]*<b>Move to Inbox<\/b>[\s\S]*© 2026 Cuzzo/);
+    assert.match(email.html, /Manage Preferences[\s\S]*Unsubscribe/);
+  }
 });
 
 test('queue skips online recipients, respects opt-outs, enforces cooldown and stores only preview', async (t) => {

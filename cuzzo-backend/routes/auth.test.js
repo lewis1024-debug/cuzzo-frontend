@@ -6,6 +6,8 @@ import express from 'express';
 import User from '../models/User.js';
 import AuthSession from '../models/AuthSession.js';
 import authRoutes from './auth.js';
+import EmailLog from '../models/EmailLog.js';
+import Setting from '../models/Setting.js';
 
 test('verification and password reset emails support complete, single-use flows', async (t) => {
   const previous = {
@@ -26,6 +28,10 @@ test('verification and password reset emails support complete, single-use flows'
   });
 
   const emails = [];
+  let signupsEnabled = true;
+  t.mock.method(Setting, 'findOne', () => ({ lean: async () => ({ value: signupsEnabled }) }));
+  t.mock.method(EmailLog, 'create', async () => ({}));
+  t.mock.method(User, 'exists', async () => true);
   let failMail = false;
   let user;
   const realFetch = globalThis.fetch;
@@ -85,7 +91,9 @@ test('verification and password reset emails support complete, single-use flows'
   };
   assert.equal((await post('/register', registration)).status, 201);
   assert.equal(user.isVerified, false);
-  assert.match(emails.at(-1).html, /<img src="https:\/\/frontend\.example\/cuzzo-logo\.png" alt="Cuzzo"/);
+  assert.match(emails.at(-1).html, /<img src="https:\/\/cuzzo\.com\.ng\/cuzzo-logo\.png" alt="Cuzzo" width="32" height="32"/);
+  assert.match(emails.at(-1).html, /Find your vibe\. Find your people\./);
+  assert.match(emails.at(-1).html, /Found this in Spam\?[\s\S]*<b>Not Spam<\/b>[\s\S]*<b>Move to Inbox<\/b>[\s\S]*© 2026 Cuzzo/);
   assert.match(emails.at(-1).html, /Hi &lt;Test &amp; Friend&gt;/);
   assert.match(emails.at(-1).html, /Welcome to Cuzzo![\s\S]*Verify email/);
   assert.match(emails.at(-1).text, /Not spam.*contacts/);
@@ -105,9 +113,18 @@ test('verification and password reset emails support complete, single-use flows'
   assert.equal((await fetch(`${base}/verify-email?token=${verificationToken}`)).status, 200);
   assert.equal((await fetch(`${base}/verify-email?token=${verificationToken}`)).status, 400);
   assert.equal((await post('/login', { email: user.email, password: registration.password })).status, 200);
+  signupsEnabled = false;
+  const paused = await post('/register', { ...registration, email: 'new@example.com', username: 'newuser' });
+  assert.equal(paused.status, 403);
+  assert.equal((await paused.json()).message, 'Signups are paused. Please check back soon.');
+  assert.equal((await post('/login', { email: user.email, password: registration.password })).status, 200);
+  signupsEnabled = true;
+  assert.equal((await post('/login', { email: user.email, password: registration.password })).status, 200);
 
   assert.equal((await post('/forgot-password', { email: ' TEST@example.com ' })).status, 200);
-  assert.match(emails.at(-1).html, /<img src="https:\/\/frontend\.example\/cuzzo-logo\.png" alt="Cuzzo"/);
+  assert.match(emails.at(-1).html, /<img src="https:\/\/cuzzo\.com\.ng\/cuzzo-logo\.png" alt="Cuzzo" width="32" height="32"/);
+  assert.match(emails.at(-1).html, /Find your vibe\. Find your people\./);
+  assert.match(emails.at(-1).html, /Found this in Spam\?[\s\S]*<b>Not Spam<\/b>[\s\S]*<b>Move to Inbox<\/b>[\s\S]*© 2026 Cuzzo/);
   assert.match(emails.at(-1).html, /Hi &lt;Test &amp; Friend&gt;/);
   assert.match(emails.at(-1).html, /help you get back to Cuzzo[\s\S]*Reset Password/);
   assert.match(emails.at(-1).html, /If you didn't request this/);
@@ -129,9 +146,13 @@ test('verification and password reset emails support complete, single-use flows'
   assert.equal(emails.length, count);
 
   user = undefined;
+  assert.equal((await post('/register', {
+    ...registration, email: 'second@example.com', username: 'second1'
+  })).status, 201);
+  user = undefined;
   failMail = true;
   const failedRegistration = await post('/register', {
-    ...registration, email: 'second@example.com', username: 'second1'
+    ...registration, email: 'third@example.com', username: 'third1'
   });
   assert.equal(failedRegistration.status, 503);
   assert.match((await failedRegistration.json()).message, /account created.*could not be sent/i);

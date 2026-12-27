@@ -5,6 +5,7 @@ import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 import AuthSession from '../models/AuthSession.js';
 import authRoutes from './auth.js';
+import Setting from '../models/Setting.js';
 
 test('login and registration reject missing or failed Turnstile verification before authentication', async (t) => {
   const previousSecret = process.env.TURNSTILE_SECRET_KEY;
@@ -15,6 +16,7 @@ test('login and registration reject missing or failed Turnstile verification bef
   });
 
   let authCalls = 0;
+  t.mock.method(Setting, 'findOne', () => ({ lean: async () => ({ value: true }) }));
   let passwordChecks = 0;
   let checks = 0;
   let mode = 'invalid';

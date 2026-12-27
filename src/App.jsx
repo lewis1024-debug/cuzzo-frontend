@@ -29,6 +29,7 @@ import VerifyEmail from './pages/VerifyEmail'
 import LegalPage from './pages/LegalPage'
 import Settings from './pages/Settings'
 import Unsubscribe from './pages/Unsubscribe'
+import { AdminLogin, AdminLayout, AdminOverview, AdminUsers, AdminUserDetail, AdminReports, AdminEmailLogs, AdminSettings } from './pages/admin/AdminPanel'
 
 function AppPreferences() {
   const { user, token } = useAuth();
@@ -93,6 +94,15 @@ function AppRoutes() {
         <Route path="/reset-password/:token" element={<ResetPassword />} />
         <Route path="/verify-email" element={<VerifyEmail />} />
         <Route path="/unsubscribe" element={<Unsubscribe />} />
+        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route index element={<AdminOverview />} />
+          <Route path="users" element={<AdminUsers />} />
+          <Route path="users/:id" element={<AdminUserDetail />} />
+          <Route path="reports" element={<AdminReports />} />
+          <Route path="email-logs" element={<AdminEmailLogs />} />
+          <Route path="settings" element={<AdminSettings />} />
+        </Route>
 
         {/* Redirect any unknown public routes to landing */}
         {/* ========== PROTECTED ROUTES - WITH NAVBAR ========== */}

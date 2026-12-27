@@ -9,6 +9,7 @@ import { getEmailPreference, TYPE_PREFERENCE } from './emailPreferences.js';
 import { sendNewMessageEmail, sendVibeMatchEmail, sendProfileViewEmail, sendNewJoinerDigestEmail } from './emailService.js';
 import { distanceBetweenCoordinatesKm } from '../utils/discovery.js';
 import { isProfileDiscoverable } from '../utils/profileVisibility.js';
+import { getNotificationSettings } from './appSettings.js';
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -45,10 +46,11 @@ async function recordSkipped(userId, type, reason, dedupKey, now) {
 
 export async function queueNotification(type, userId, data = {}, now = new Date()) {
   if (!EMAIL_TYPES.includes(type) || !userId) throw new Error('Invalid email notification');
-  const user = await User.findById(userId).select('email isVerified isDeactivated deletedAt isOnline lastSeenAt').lean();
+  if (!(await getNotificationSettings()).notificationsEnabled) return { status: 'disabled' };
+  const user = await User.findById(userId).select('email isVerified isBanned isDeactivated deletedAt isOnline lastSeenAt').lean();
   const eventKey = data.eventId ? String(data.eventId) : randomUUID();
   const dedupKey = `${type}:${userId}:${eventKey}`;
-  if (!user || !user.email || !user.isVerified || user.isDeactivated || user.deletedAt) {
+  if (!user || !user.email || !user.isVerified || user.isBanned || user.isDeactivated || user.deletedAt) {
     await recordSkipped(userId, type, 'Recipient unavailable or unverified', dedupKey, now);
     return { status: 'skipped' };
   }
@@ -106,13 +108,14 @@ export function areNearby(first, second) {
 }
 
 export async function queueDailyJoinerDigests(now = new Date()) {
+  if (!(await getNotificationSettings()).notificationsEnabled) return;
   const cutoff = new Date(now.getTime() - DAY);
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   const newcomers = await User.find({
-    createdAt: { $gte: cutoff, $lte: now }, isVerified: true, isDeactivated: { $ne: true }, deletedAt: null
+    createdAt: { $gte: cutoff, $lte: now }, isVerified: true, isBanned: { $ne: true }, isDeactivated: { $ne: true }, deletedAt: null
   }).select('location country blockedUsers profilePrivacy isVerified phoneVerified isDeactivated deletedAt +locationCoordinates').lean();
   const recipients = User.find({
-    isVerified: true, isDeactivated: { $ne: true }, deletedAt: null,
+    isVerified: true, isBanned: { $ne: true }, isDeactivated: { $ne: true }, deletedAt: null,
     lastSeenAt: { $ne: null, $lte: cutoff }
   }).select('location country blockedUsers profilePrivacy isVerified phoneVerified isDeactivated deletedAt +locationCoordinates').lean().cursor();
 
@@ -130,21 +133,22 @@ async function notificationData(job, recipient) {
   if (job.type === 'PROFILE_VIEW') {
     const viewers = [];
     for (const id of [...(job.data?.viewerIds || [])].reverse()) {
-      const viewer = await User.findById(id).select('name blockedUsers profilePrivacy isDeactivated deletedAt').lean();
-      if (!viewer || viewer.isDeactivated || viewer.deletedAt || viewer.profilePrivacy?.incognito || isBlocked(viewer, recipient)) continue;
+      const viewer = await User.findById(id).select('name blockedUsers profilePrivacy isBanned isDeactivated deletedAt').lean();
+      if (!viewer || viewer.isBanned || viewer.isDeactivated || viewer.deletedAt || viewer.profilePrivacy?.incognito || isBlocked(viewer, recipient)) continue;
       if (!await Match.exists({ users: { $all: [recipient._id, viewer._id] } })) continue;
       viewers.push({ id: String(viewer._id), name: viewer.name });
     }
     return viewers.length ? { viewerCount: viewers.length, viewers: viewers.slice(0, 3) } : null;
   }
-  const sender = await User.findById(job.data?.senderId).select('name blockedUsers isDeactivated deletedAt').lean();
-  if (!sender || sender.isDeactivated || sender.deletedAt || isBlocked(sender, recipient)) return null;
+  const sender = await User.findById(job.data?.senderId).select('name blockedUsers isBanned isDeactivated deletedAt').lean();
+  if (!sender || sender.isBanned || sender.isDeactivated || sender.deletedAt || isBlocked(sender, recipient)) return null;
   if (!await Match.exists({ users: { $all: [recipient._id, sender._id] } })) return null;
   return { ...job.data, senderId: String(sender._id), senderName: sender.name };
 }
 
 async function processJobs(types, now, maxJobs, leaseOwner) {
   for (let i = 0; i < maxJobs; i += 1) {
+    if (!(await getNotificationSettings()).notificationsEnabled) return;
     if (leaseOwner) {
       const renewed = await EmailWorkerLease.updateOne({ key: 'profile-view', owner: leaseOwner }, {
         $set: { expiresAt: new Date(Date.now() + 10 * MINUTE) }
@@ -170,9 +174,9 @@ async function processJobs(types, now, maxJobs, leaseOwner) {
         job.attempts = Math.max(...batch.map((item) => item.attempts || 0));
         filter = { userId: job.userId, type: 'PROFILE_VIEW', status: 'pending', lockToken };
       }
-      const user = await User.findById(job.userId).select('email isVerified isDeactivated deletedAt isOnline lastSeenAt blockedUsers').lean();
+      const user = await User.findById(job.userId).select('email isVerified isBanned isDeactivated deletedAt isOnline lastSeenAt blockedUsers').lean();
       const preference = user && await getEmailPreference(job.userId);
-      if (!user?.email || !user.isVerified || user.isDeactivated || user.deletedAt || !preference?.[TYPE_PREFERENCE[job.type]] ||
+      if (!user?.email || !user.isVerified || user.isBanned || user.isDeactivated || user.deletedAt || !preference?.[TYPE_PREFERENCE[job.type]] ||
           (['NEW_MESSAGE', 'VIBE_MATCH'].includes(job.type) && isRecentlyOnline(user, now)) ||
           (job.type === 'NEW_JOINER_DIGEST' && (!user.lastSeenAt || new Date(user.lastSeenAt).getTime() > now.getTime() - DAY))) {
         await EmailQueue.updateMany(filter, { $set: { status: 'skipped', error: 'Recipient unavailable, online, or opted out', lockedAt: null, lockToken: '' } });
@@ -224,6 +228,7 @@ async function processJobs(types, now, maxJobs, leaseOwner) {
 
 export async function processPendingEmails(types, now = new Date(), maxJobs = 100) {
     if (!Array.isArray(types) || types.some((type) => !EMAIL_TYPES.includes(type))) throw new Error('Invalid queue types');
+    if (!(await getNotificationSettings()).notificationsEnabled) return;
     const normalTypes = types.filter((type) => type !== 'PROFILE_VIEW');
     if (normalTypes.length) await processJobs(normalTypes, now, maxJobs);
     if (!types.includes('PROFILE_VIEW')) return;

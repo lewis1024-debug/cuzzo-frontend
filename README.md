@@ -150,6 +150,16 @@ TWILIO_VERIFY_SERVICE_SID=your_twilio_verify_service_sid
 
 Email verification and password reset require a Resend API key and a sender address verified with Resend. Set `FRONTEND_URL` to the public frontend origin in production. Registration creates an unverified account even if delivery fails; the user can request another verification email from the login page.
 
+### Admin panel
+
+Set `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 12 characters and at most 72 UTF-8 bytes in the backend `.env` or hosting environment, along with `MONGO_URI` and a strong `JWT_SECRET`. On database connection the server creates one separate admin account if none exists; changing these variables later does not change an existing admin's credentials. Remove the bootstrap credentials after the account is created. Never put them in the frontend environment or commit real values.
+
+To test, restart the backend, open `/admin/login`, and sign in with those credentials. In **Users**, choose a test member, select **Ban**, enter a reason, and confirm. Verify the member can no longer sign in, then use **Unban** to restore access. Admin sessions expire after 12 hours and logout revokes the current session.
+
+In **Settings**, turn off **Allow new signups**, confirm, and save. Registration will show the paused state while existing members can still log in. Turn it back on and save to resume registration. On startup, the signup setting is initialized from the previous admin setting if one exists.
+
+Settings use UTC for dashboard day boundaries. Pausing notifications stops new notification emails and holds pending notification jobs; verification and password-reset emails continue. Existing verification email deliveries logged before this feature cannot be resent from Email Logs. Admin deletion removes related database records and verifiably owned private documents; other uploaded files without reliable ownership information are retained for manual cleanup. Audit records are retained for accountability.
+
 Notification emails require `RESEND_API_KEY`, a Resend-verified `FROM_EMAIL`, `FRONTEND_URL`, and `JWT_SECRET`. Members can control each email category in Settings or unsubscribe via the email footer. Messages and matches are skipped while the recipient is online or was active within five minutes, and each type is limited to one every 15 minutes. Message emails include at most the first 60 characters; view-once photos are not previewed. Matched profile views are batched every six hours, excluding incognito and blocked viewers. New-joiner digests run at 9 AM Africa/Lagos for members inactive for at least 24 hours, using the same city or optional coordinates within 50 km. Vibe scores use shared interests, location, age, and recent activity.
 
 The worker stores jobs and delivery logs in MongoDB, retries failures up to three times, and runs only while the backend is running. Existing jobs in the previous `EmailNotification` collection are retained but are not sent by the new worker; they lack the sender details required by the new templates.
@@ -158,7 +168,15 @@ To preview the four sample subjects without sending, run `npm run test:emails --
 
 Human support requests are saved and emailed to `support@cuzzo.com.ng` using the same Resend configuration. Use a verified sender that can send to this address. If email delivery fails, the request remains saved and the user is asked to retry or contact support directly.
 
-Verification and password reset emails load the Cuzzo logo from `FRONTEND_URL`; it must be publicly accessible over HTTPS for email clients to display it. Some email clients block images until recipients allow them.
+Notification, verification, and password reset emails load the Cuzzo logo from `https://cuzzo.com.ng/cuzzo-logo.png`; it must be publicly accessible for email clients to display it. Some email clients block images until recipients allow them.
+
+### Launch database cleanup
+
+The manual cleanup removes **all** users, not only seed accounts. From `cuzzo-backend`, run `node scripts/cleanForLaunch.js` to inspect the configured `MONGO_URI` database and counts without deleting anything. Review the database name, every collection, and any blockers before proceeding. Admin accounts or ambiguous protected data stop the cleanup; decide how to preserve them before making changes.
+
+If Node cannot resolve the MongoDB SRV record, optionally set `MONGO_DNS_SERVER` to a trusted DNS server address before running the script; this affects only the cleanup process.
+
+Stop the app and workers and take a full database backup before running `node scripts/cleanForLaunch.js --confirm DELETE_ALL_USERS`. The script first writes `scripts/backup-before-cleanup-[timestamp].json` containing counts and user email addresses, but **not** the documents needed to restore the database. Backup files are ignored by Git; store and handle them securely. The script rechecks its plan before deletion and verifies remaining user data afterward, but a failure during deletion may leave a partially cleaned database. It preserves configuration and unrelated records. Local uploads and cloud-stored media are not deleted.
 
 Create a Twilio Verify service with SMS enabled and configure its geographic permissions and fraud protections. Phone numbers must include a country code in E.164 format. Twilio may charge for verification messages; trial accounts can only send to approved recipients. Verification proves access to a number, not identity or legal ownership. The application limits sends per account and IP and limits code attempts; configure shared rate limiting and Twilio fraud controls for multi-instance deployments.
 

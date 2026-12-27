@@ -1,5 +1,6 @@
 import { Resend } from 'resend';
 import jwt from 'jsonwebtoken';
+import { emailHeader, emailSpamNote } from '../utils/emailBranding.js';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -72,10 +73,10 @@ export function createEmailContent(type, data, userId) {
   const viewerHtml = viewerLinks.map((viewer) => `<a href="${escapeHtml(viewer.url)}">${escapeHtml(viewer.name)}</a>`).join(' · ');
   const text = `${heading}\n\n${body}${viewerText ? `\n\n${viewerText}` : ''}\n\n${button}: ${link}\n\nManage Preferences: ${preferences}\nUnsubscribe: ${unsubscribe}`;
   const html = `<div style="font-family:Arial,sans-serif;background:#f5f3f7;padding:28px;color:#182132">
-    <div style="max-width:560px;margin:auto"><p style="color:#e54858;font-weight:800;letter-spacing:2px">CUZZO</p>
+    <div style="max-width:560px;margin:auto">${emailHeader}
     <div style="background:#fff;border-radius:22px;padding:28px"><h1>${escapeHtml(heading)}</h1><p>${escapeHtml(body)}</p>${viewerHtml ? `<p>${viewerHtml}</p>` : ''}
     <p><a href="${escapeHtml(link)}" style="display:inline-block;background:#e54858;color:#fff;padding:14px 24px;border-radius:14px;text-decoration:none;font-weight:bold">${escapeHtml(button)}</a></p></div>
-    <p style="font-size:13px;color:#64748b"><a href="${escapeHtml(preferences)}">Manage Preferences</a> · <a href="${escapeHtml(unsubscribe)}">Unsubscribe</a></p></div></div>`;
+    <p style="font-size:13px;color:#64748b"><a href="${escapeHtml(preferences)}">Manage Preferences</a> · <a href="${escapeHtml(unsubscribe)}">Unsubscribe</a></p>${emailSpamNote}</div></div>`;
   return { subject, html, text };
 }
 

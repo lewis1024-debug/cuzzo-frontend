@@ -21,6 +21,7 @@ function Register() {
   const usernameAvailability = useUsernameAvailability(formData.username);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [signupsPaused, setSignupsPaused] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
@@ -110,7 +111,11 @@ function Register() {
       const res = await axios.post(`${API_URL}/api/auth/register`, dataToSend);
       setSuccess(res.data.message || 'Check your email for a verification link.');
     } catch (err) {
-      setError(getAuthErrorMessage(err, 'Registration failed'));
+      if (err.response?.status === 403 && err.response?.data?.message === 'Signups are paused. Please check back soon.') {
+        setSignupsPaused(true);
+      } else {
+        setError(getAuthErrorMessage(err, 'Registration failed'));
+      }
       if (err.response?.status === 409) usernameAvailability.retry();
     } finally {
       setTurnstileToken('');
@@ -132,11 +137,17 @@ function Register() {
         <Link to="/" className="auth-logo-link" aria-label="Cuzzo home">
           <BrandMark variant="auth" />
         </Link>
-        <h2>Create Account</h2>
+        {!signupsPaused && <h2>Create Account</h2>}
         {location.state?.accountDeleted && (
           <p className="auth-success" role="status">Account deleted</p>
         )}
-        {success ? (
+        {signupsPaused ? (
+          <div className="signup-paused" role="status">
+            <h2>Signups are paused ⏸️</h2>
+            <p>We're doing a quick clean-up. Check back soon - we'll be open again shortly.</p>
+            <p className="auth-switch">Already have an account? <Link to="/login">Login here</Link></p>
+          </div>
+        ) : success ? (
           <>
             <p className="auth-success" role="status">{success}</p>
             <p className="auth-switch">

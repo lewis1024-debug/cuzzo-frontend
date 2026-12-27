@@ -4,6 +4,7 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import Match from '../models/Match.js';
+import User from '../models/User.js';
 import matchNotifications, { isNewMatchForUser } from './matchNotifications.js';
 
 test('new matches remain unseen independently for each user, without flagging legacy matches', () => {
@@ -25,6 +26,7 @@ test('marks only the authenticated user’s requested matches as seen', async (t
     else process.env.JWT_SECRET = previousSecret;
   });
   const userId = new mongoose.Types.ObjectId().toString();
+  t.mock.method(User, 'exists', async () => true);
   const matchId = new mongoose.Types.ObjectId().toString();
   let update;
   t.mock.method(Match, 'updateMany', async (filter, change) => {

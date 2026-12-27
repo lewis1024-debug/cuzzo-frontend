@@ -6,6 +6,7 @@ import Match from '../models/Match.js';
 import User from '../models/User.js';
 import EmailQueue from '../models/EmailQueue.js';
 import EmailPreference from '../models/EmailPreference.js';
+import AppSettings from '../models/AppSettings.js';
 import profileViews from './profileViews.js';
 
 test('only explicit, authorized non-incognito profile views queue notifications', async (t) => {
@@ -18,6 +19,8 @@ test('only explicit, authorized non-incognito profile views queue notifications'
   let viewer = { _id: viewerId, blockedUsers: [] };
   let target = { _id: targetId, blockedUsers: [] };
   let queued = 0;
+  t.mock.method(User, 'exists', async () => true);
+  t.mock.method(AppSettings, 'findById', () => ({ lean: async () => null }));
   t.mock.method(Match, 'exists', async () => match);
   t.mock.method(User, 'find', () => ({ select: () => ({ lean: async () => [viewer, target] }) }));
   t.mock.method(User, 'findById', () => ({ select: () => ({ lean: async () => ({ email: 'recipient@example.test', isVerified: true }) }) }));

@@ -10,7 +10,6 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
-import jwt from 'jsonwebtoken';
 
 import User from './models/User.js';
 import Swipe from './models/Swipe.js';
@@ -36,6 +35,11 @@ import phoneVerificationRoutes from './phoneVerification/routes.js';
 import usernameRoutes from './usernames/routes.js';
 import profileViewRoutes from './routes/profileViews.js';
 import emailPreferencesRoutes from './routes/emailPreferences.js';
+import adminRoutes from './routes/admin.js';
+import authMiddleware from './middleware/auth.js';
+import { authenticateSession } from './utils/authSession.js';
+import { seedAdmin } from './services/adminSeed.js';
+import { seedSignupSetting } from './services/appSettings.js';
 import { processPendingEmails, queueNotification } from './services/notificationQueue.js';
 import { startEmailWorker } from './jobs/emailWorker.js';
 import { calculateVibeScore } from './utils/vibeScore.js';
@@ -88,16 +92,17 @@ const hasConversationAccess = async (userId, otherUserId) => {
     return false;
   }
 
-  const [match, block] = await Promise.all([
+  const [match, block, activeUsers] = await Promise.all([
     Match.exists({ users: { $all: [userId, otherUserId] } }),
     User.exists({
       $or: [
         { _id: userId, blockedUsers: otherUserId },
         { _id: otherUserId, blockedUsers: userId }
       ]
-    })
+    }),
+    User.countDocuments({ _id: { $in: [userId, otherUserId] }, isBanned: { $ne: true } })
   ]);
-  return Boolean(match) && !block;
+  return Boolean(match) && !block && activeUsers === 2;
 };
 
 const isChatDeletedForUser = async (userId, otherUserId) => Boolean(await Chat.exists({
@@ -195,19 +200,7 @@ app.use(express.json());
 app.use('/uploads', express.static(uploadsPath));
 
 // 2. AUTH MIDDLEWARE
-const verifyToken = (req, res, next) => {
-  const token = req.headers.authorization?.split(" ")[1];
-  if (!token) return res.status(401).json({ message: "No token" });
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = decoded.user || decoded;
-    if (!user.id) return res.status(401).json({ message: "Invalid token" });
-    req.user = user;
-    next();
-  } catch {
-    res.status(401).json({ message: "Invalid token" });
-  }
-};
+const verifyToken = authMiddleware;
 
 // 3. ROUTES
 
@@ -224,6 +217,7 @@ app.use('/api/usernames', usernameRoutes);
 app.use('/api/profile-views', profileViewRoutes);
 app.use('/api/profile', profileViewRoutes);
 app.use('/api/email-preferences', emailPreferencesRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.delete('/api/users/me', verifyToken, async (req, res) => {
   try {
@@ -299,7 +293,8 @@ app.get('/api/users', verifyToken, async (req, res) => {
 
     const users = await User.find({
       _id: { $ne: myId, $nin: [...swipedIds, ...blockedIds] },
-      isDeactivated: { $ne: true }
+      isDeactivated: { $ne: true },
+      isBanned: { $ne: true }
     }).select(PUBLIC_PROFILE_FIELDS_WITH_PRIVACY);
     res.json(users.map(serializePublicProfile));
   } catch (err) {
@@ -410,6 +405,7 @@ app.get('/api/users/discover', verifyToken, async (req, res) => {
     const query = {
       _id: { $nin: [...excludedIds] },
       isDeactivated: { $ne: true },
+      isBanned: { $ne: true },
       age: { $gte: minAge, $lte: maxAge },
       'profilePrivacy.showInSwipe': { $ne: false },
       'profilePrivacy.incognito': { $ne: true },
@@ -520,6 +516,9 @@ app.post('/api/swipe',
     if ((await getBlockedUserIds(myId)).has(likedUserId)) {
       return res.status(403).json({ message: 'This user is blocked' });
     }
+    if (!await User.exists({ _id: likedUserId, isBanned: { $ne: true }, isDeactivated: { $ne: true } })) {
+      return res.status(404).json({ message: 'User not found' });
+    }
 
     await Swipe.findOneAndUpdate(
       { swiper: myId, swiped: likedUserId },
@@ -584,7 +583,7 @@ app.get('/api/matches', verifyToken, async (req, res) => {
   try {
     const myId = req.user.id;
     const blockedIds = await getBlockedUserIds(myId);
-    const matches = await Match.find({ users: myId }).populate('users', PUBLIC_PROFILE_FIELDS).lean();
+    const matches = await Match.find({ users: myId }).populate({ path: 'users', select: PUBLIC_PROFILE_FIELDS, match: { isBanned: { $ne: true } } }).lean();
     const matchedUsers = matches.flatMap((match) => {
       const user = match.users.find((item) => item && item._id.toString() !== myId);
       if (!user || blockedIds.has(user._id.toString())) return [];
@@ -699,9 +698,11 @@ app.get('/api/chats', verifyToken, async (req, res) => {
     const myId = req.user.id;
     const blockedIds = await getBlockedUserIds(myId);
     const matches = await Match.find({ users: myId }).select('users').lean();
-    const matchedUserIds = matches
+    const candidateIds = matches
       .map((match) => match.users.find((userId) => userId.toString() !== myId)?.toString())
       .filter((userId) => userId && !blockedIds.has(userId));
+    const activeUsers = await User.find({ _id: { $in: candidateIds }, isBanned: { $ne: true } }).select('_id').lean();
+    const matchedUserIds = activeUsers.map((user) => String(user._id));
     await Promise.all(matchedUserIds.map((userId) => ensureConversation(myId, userId)));
     const chats = await Chat.find({
       participants: myId,
@@ -725,7 +726,7 @@ app.get('/api/chats', verifyToken, async (req, res) => {
     );
 
     const formattedChats = chats.map((chat) => {
-      const otherUser = chat.participants.find((participant) => participant._id.toString() !== myId);
+      const otherUser = chat.participants.find((participant) => participant && participant._id.toString() !== myId);
       const otherUserId = otherUser?._id.toString();
       return {
         _id: otherUser?._id,
@@ -998,6 +999,7 @@ const httpServer = createServer(app);
 const io = new Server(httpServer, {
   cors: { origin: "*" }
 });
+app.set('io', io);
 
 const connectedUsers = new Map();
 const VIEW_ONCE_MIME_TYPES = {
@@ -1063,22 +1065,25 @@ const startViewOnceCleanup = () => {
   cleanupInterval.unref();
 };
 
-io.use((socket, next) => {
+io.use(async (socket, next) => {
   const token = socket.handshake.auth?.token;
   if (typeof token !== 'string' || !token) {
     return next(new Error('Authentication required'));
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const userId = decoded?.user?.id;
+    const auth = await authenticateSession(token);
+    const userId = auth?.user?.id;
     if (typeof userId !== 'string' || !mongoose.Types.ObjectId.isValid(userId)) {
       return next(new Error('Invalid authentication'));
     }
+    if (!await User.exists({ _id: userId, isBanned: { $ne: true } })) return next(new Error('Account unavailable'));
 
     socket.data.userId = userId;
+    socket.data.sessionId = auth.session._id;
     next();
-  } catch {
+  } catch (error) {
+    console.error('Socket authentication failed:', error);
     next(new Error('Invalid authentication'));
   }
 });
@@ -1087,6 +1092,19 @@ io.on('connection', (socket) => {
   console.log('User connected:', socket.id);
   connectedUsers.set(socket.data.userId, socket.id);
   socket.join(`presence:${socket.data.userId}`);
+  if (socket.data.sessionId) socket.join(`session:${socket.data.sessionId}`);
+  socket.use(async (_packet, next) => {
+    try {
+      if (!await User.exists({ _id: socket.data.userId, isBanned: { $ne: true } })) {
+        socket.disconnect(true);
+        return next(new Error('Account unavailable'));
+      }
+      return next();
+    } catch (error) {
+      console.error('Could not validate socket account:', error);
+      return next(new Error('Could not validate account'));
+    }
+  });
   User.updateOne({ _id: socket.data.userId }, { $set: { isOnline: true, lastSeenAt: new Date() } })
     .catch((error) => console.error('Failed to update online status:', error));
   socket.data.joinedRooms = new Set();
@@ -1494,6 +1512,12 @@ const connectToMongo = async () => {
   try {
     await mongoose.connect(process.env.MONGO_URI);
     console.log('MongoDB Connected');
+    await seedSignupSetting();
+    try {
+      await seedAdmin();
+    } catch (error) {
+      console.error('Admin initialization failed:', error.message);
+    }
     startViewOnceCleanup();
     await Promise.all([EmailPreference.init(), EmailQueue.init(), EmailWorkerLease.init()]);
     startEmailWorker();

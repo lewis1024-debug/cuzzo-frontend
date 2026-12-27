@@ -10,6 +10,7 @@ test('email notification preference is validated and persisted', async (t) => {
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => { if (previousSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previousSecret; });
   const userId = '507f1f77bcf86cd799439011';
+  t.mock.method(User, 'exists', async () => true);
   let saved;
   t.mock.method(User, 'findByIdAndUpdate', (_id, update) => ({
     select: async () => {

@@ -3,7 +3,7 @@ import { EMAIL_TYPES } from './EmailQueue.js';
 
 const schema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  type: { type: String, enum: EMAIL_TYPES, required: true },
+  type: { type: String, enum: [...EMAIL_TYPES, 'VERIFICATION', 'PASSWORD_RESET'], required: true },
   resendId: { type: String, default: '' },
   subject: { type: String, default: '' },
   status: { type: String, enum: ['sent', 'skipped', 'failed'], required: true }
