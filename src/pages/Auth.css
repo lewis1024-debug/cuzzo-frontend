@@ -113,6 +113,18 @@
   font-size: 0.95rem;
   font-weight: 600;
 }
+
+.username-status {
+  margin: -4px 0 8px;
+  color: #555;
+  font-size: 12px;
+  text-align: left;
+}
+
+.username-status-available { color: #16803c; }
+.username-status-taken,
+.username-status-invalid,
+.username-status-error { color: #c62828; }
 /* PASSWORD STRENGTH */
 .strength-wrapper {
   margin: 8px 0 16px 0;

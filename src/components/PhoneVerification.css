@@ -1,0 +1,58 @@
+.phone-verification {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  color: inherit;
+}
+
+.phone-verification label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.phone-verification p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.phone-verification-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.phone-verification-row input {
+  flex: 1 1 180px;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  color: #172554;
+  font: inherit;
+}
+
+.phone-verification-row button {
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #3156aa;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.phone-verification-row button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.phone-verification .phone-verification-error {
+  color: #dc2626;
+}

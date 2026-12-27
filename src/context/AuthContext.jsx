@@ -18,6 +18,7 @@ const persistAuth = (newUser, newToken) => {
   localStorage.setItem('user', JSON.stringify(newUser));
   localStorage.setItem('myId', newUser?._id || '');
   localStorage.setItem('myName', newUser?.name || '');
+  localStorage.setItem('cuzzo-last-activity', String(Date.now()));
 };
 
 const clearAuth = () => {
@@ -25,6 +26,7 @@ const clearAuth = () => {
   localStorage.removeItem('user');
   localStorage.removeItem('myId');
   localStorage.removeItem('myName');
+  localStorage.removeItem('cuzzo-last-activity');
 };
 
 export const AuthProvider = ({ children }) => {

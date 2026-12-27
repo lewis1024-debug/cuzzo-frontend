@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import User from '../models/User.js';
 import authMiddleware from '../middleware/auth.js';
 import { rateLimit } from 'express-rate-limit';
+import { ensureUsernameIndex, isValidUsername, normalizeUsername, USERNAME_MESSAGE } from '../usernames/username.js';
 
 const router = express.Router();
 
@@ -127,8 +128,11 @@ const sendVerificationEmail = async (user, token) => {
 // @desc    Register user
 router.post('/register', registerRateLimit, validatePassword, async (req, res) => {
   const { name, email, password, age, gender, lookingFor, country, state } = req.body;
+  const username = normalizeUsername(req.body.username);
+  if (!isValidUsername(username)) return res.status(400).json({ message: USERNAME_MESSAGE });
 
   try {
+    await ensureUsernameIndex();
     // Age validation
     if (!age || age < 18) {
       return res.status(400).json({ message: 'You must be at least 18 years old to join CUZZO' });
@@ -148,6 +152,8 @@ router.post('/register', registerRateLimit, validatePassword, async (req, res) =
     // const { token: verificationToken, hashedToken } = createVerificationToken();
     user = new User({
       name,
+      username,
+      usernameChangedAt: new Date(),
       email: normalizedEmail,
       password, // will be hashed in pre-save hook in User model
       age,
@@ -176,6 +182,9 @@ router.post('/register', registerRateLimit, validatePassword, async (req, res) =
       message: 'Account created. You can now log in.'
     });
   } catch (err) {
+    if (err.code === 11000 && err.keyPattern?.username) {
+      return res.status(409).json({ message: 'That username is already taken.' });
+    }
     console.error(err.message);
     res.status(500).json({ message: 'Server error' });
   }
@@ -228,6 +237,8 @@ if (user.isDeactivated) {
       user: {
         id: user._id,
         name: user.name,
+        username: user.username,
+        usernameChangedAt: user.usernameChangedAt,
         email: user.email,
         age: user.age,
         gender: user.gender,

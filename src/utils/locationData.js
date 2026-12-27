@@ -1,51 +1,59 @@
-export const countryOptions = [
-  'Nigeria',
-  'Ghana',
-  'Kenya',
-  'South Africa',
-  'United States',
-  'United Kingdom',
-  'Canada',
-  'India',
-  'United Arab Emirates',
-  'Other'
-];
+import { COUNTRIES } from './countries.js';
+import { iso31661, iso31662 } from 'iso-3166';
 
-export const locationStates = {
-  Nigeria: [
-    'Lagos',
-    'Abuja',
-    'Rivers',
-    'Oyo',
-    'Kano',
-    'Kaduna',
-    'Enugu',
-    'Delta',
-    'Ogun',
-    'Akwa Ibom',
-    'Anambra',
-    'Borno',
-    'Edo',
-    'Imo',
-    'Osun',
-    'Ondo',
-    'Plateau',
-    'Katsina',
-    'Benue',
-    'Other'
-  ],
-  Ghana: ['Accra', 'Kumasi', 'Tamale', 'Cape Coast', 'Takoradi', 'Tema', 'Other'],
-  Kenya: ['Nairobi', 'Mombasa', 'Kisumu', 'Nakuru', 'Eldoret', 'Kakamega', 'Other'],
-  'South Africa': ['Johannesburg', 'Cape Town', 'Durban', 'Pretoria', 'Bloemfontein', 'Other'],
-  'United States': ['California', 'Texas', 'New York', 'Florida', 'Illinois', 'Georgia', 'Washington', 'Colorado', 'Arizona', 'Other'],
-  'United Kingdom': ['London', 'Manchester', 'Birmingham', 'Leeds', 'Glasgow', 'Liverpool', 'Other'],
-  Canada: ['Ontario', 'Alberta', 'British Columbia', 'Quebec', 'Manitoba', 'Nova Scotia', 'Other'],
-  India: ['Delhi', 'Mumbai', 'Bengaluru', 'Chennai', 'Kolkata', 'Hyderabad', 'Pune', 'Other'],
-  'United Arab Emirates': ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman', 'Other'],
-  Other: ['Other']
+export const countryOptions = COUNTRIES;
+
+const countryAliases = {
+  Bolivia: 'BO',
+  Brunei: 'BN',
+  'Congo (Brazzaville)': 'CG',
+  'Congo (Democratic Republic)': 'CD',
+  'Côte d’Ivoire': 'CI',
+  Iran: 'IR',
+  Laos: 'LA',
+  Micronesia: 'FM',
+  Moldova: 'MD',
+  Netherlands: 'NL',
+  'North Korea': 'KP',
+  Palestine: 'PS',
+  Russia: 'RU',
+  'South Korea': 'KR',
+  Syria: 'SY',
+  Tanzania: 'TZ',
+  Turkey: 'TR',
+  'United Kingdom': 'GB',
+  'United States': 'US',
+  'Vatican City': 'VA',
+  Venezuela: 'VE',
+  Vietnam: 'VN'
 };
+const countriesByName = new Map(iso31661.map((country) => [country.name, country.alpha2]));
+
+export const locationStates = Object.fromEntries(COUNTRIES.map((country) => {
+  const code = countryAliases[country] || countriesByName.get(country);
+  if (!code) throw new Error(`Missing region data for ${country}`);
+  const regions = [...new Set(iso31662.filter((region) => region.code.startsWith(`${code}-`))
+    .map((region) => region.name))].sort((a, b) => a.localeCompare(b));
+  return [country, regions.includes('Other') ? regions : [...regions, 'Other']];
+}));
+locationStates.Other = ['Other'];
 
 export const getStateOptions = (country) => locationStates[country] || locationStates.Other;
+
+export const updateLocationFields = (form, name, value) => ({
+  ...form,
+  [name]: value,
+  ...(name === 'country' && value !== form.country ? { state: '', location: '' } : {}),
+  ...(name === 'state' && form.state && value !== form.state ? { location: '' } : {})
+});
+
+export const formatProfileLocation = ({ location, state, country }, showLocality = true) => {
+  const parts = showLocality ? [location, state, country] : [country];
+  return parts.filter((value, index) => {
+    if (typeof value !== 'string' || !value.trim()) return false;
+    return parts.findIndex((other) => typeof other === 'string' && other.trim().toLowerCase() === value.trim().toLowerCase()) === index;
+  }).map((value) => value.trim()).join(', ');
+};
 
 export const rankProfilesByLocation = (profiles, currentUserLocation) => {
   const currentCountry = (currentUserLocation?.country || '').trim().toLowerCase();

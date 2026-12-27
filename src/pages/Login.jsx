@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -18,6 +18,7 @@ function Login() {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -84,6 +85,7 @@ if (!isComplete) {
           <h1 className="logo">CUZZO</h1>
         </Link>
         <h2>Login</h2>
+        {location.state?.message && <p role="status">{location.state.message}</p>}
         {error && <p className="auth-error" role="alert">{error}</p>}
 
         <form onSubmit={handleLogin}>

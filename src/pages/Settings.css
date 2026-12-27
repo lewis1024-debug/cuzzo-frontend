@@ -110,6 +110,59 @@
   font-size: 14px;
 }
 
+.settings-username {
+  padding: 14px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 14px;
+}
+
+.settings-username p {
+  margin: 6px 0;
+  color: #b6bfce;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.settings-username label {
+  display: block;
+  margin: 12px 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.settings-username-input {
+  display: flex;
+  gap: 8px;
+}
+
+.settings-username-input input {
+  min-width: 0;
+  flex: 1;
+  padding: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  background: #172033;
+  color: #fff;
+  font: inherit;
+}
+
+.settings-username button {
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  background: #ef5968;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-username button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.settings-username .settings-username-error { color: #ff8293; }
+
 .settings-row-copy span,
 .settings-link-row small {
   color: #9ca3af;
@@ -378,6 +431,7 @@
 }
 
 .settings-logout-button,
+.settings-deactivate-button,
 .settings-delete-button {
   display: inline-flex;
   min-height: 44px;
@@ -401,7 +455,14 @@
   color: #fff;
 }
 
+.settings-deactivate-button {
+  border-color: #ffc107;
+  background: #ffc107;
+  color: #000;
+}
+
 .settings-logout-button:disabled,
+.settings-deactivate-button:disabled,
 .settings-delete-button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
@@ -457,7 +518,8 @@
   font-weight: 700;
 }
 
-.settings-dialog input {
+.settings-dialog input,
+.settings-dialog select {
   width: 100%;
   min-height: 42px;
   box-sizing: border-box;

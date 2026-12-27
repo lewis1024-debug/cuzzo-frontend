@@ -1,6 +1,8 @@
 import { NavLink } from 'react-router-dom';
 import { FaComments, FaCog, FaFire, FaHeart, FaUser } from 'react-icons/fa';
 import { useEffect, useState } from 'react';
+import axios from 'axios';
+import api from '../api';
 import './Navbar.css';
 import { getUnreadMessagesCount, syncUnreadStateFromChats } from '../utils/chatState';
 
@@ -11,7 +13,7 @@ const API_URL = `${(import.meta.env.VITE_API_URL || (import.meta.env.PROD
 function Navbar() {
   const [clicked, setClicked] = useState(null);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
-  const newMatchesCount = 0; // Later connect to API
+  const [newMatchesCount, setNewMatchesCount] = useState(0);
 
   useEffect(() => {
     let hasSyncedUnreadFromServer = false;
@@ -26,11 +28,10 @@ function Navbar() {
       if (!token) return;
 
       try {
-        const res = await fetch(`${API_URL}/chats`, {
+        const res = await axios.get(`${API_URL}/chats`, {
           headers: { Authorization: `Bearer ${token}` }
         });
-        if (!res.ok) throw new Error(`Failed to load chats (${res.status})`);
-        const data = await res.json();
+        const data = res.data;
         if (Array.isArray(data)) {
           syncUnreadStateFromChats(data);
           hasSyncedUnreadFromServer = true;
@@ -47,6 +48,31 @@ function Navbar() {
     return () => {
       window.clearInterval(intervalId);
       window.removeEventListener('chat-state-updated', syncUnreadCount);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let latestRequest = 0;
+    const refreshMatches = async () => {
+      const requestId = ++latestRequest;
+      try {
+        const response = await api.get('/matches');
+        if (active && requestId === latestRequest && Array.isArray(response.data)) {
+          setNewMatchesCount(response.data.filter((match) => match.isNew).length);
+        }
+      } catch (error) {
+        console.error('Failed to refresh new matches:', error);
+      }
+    };
+
+    refreshMatches();
+    const intervalId = window.setInterval(refreshMatches, 12000);
+    window.addEventListener('match-state-updated', refreshMatches);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('match-state-updated', refreshMatches);
     };
   }, []);
 
@@ -70,12 +96,13 @@ function Navbar() {
       {/* MATCHES */}
       <NavLink
         to="/matches"
+        aria-label={newMatchesCount ? `Matches, ${newMatchesCount} new` : 'Matches'}
         onClick={() => handleClick('matches')}
         className={({ isActive }) => `nav-item ${isActive ? 'active' : ''} ${clicked === 'matches' ? 'tap' : ''}`}
       >
         <div className="nav-icon-wrapper">
           <FaHeart className="nav-icon" />
-          {newMatchesCount > 0 && <span className="badge">{newMatchesCount}</span>}
+          {newMatchesCount > 0 && <span className="badge">{newMatchesCount > 99 ? '99+' : newMatchesCount}</span>}
         </div>
         <span className="nav-label">Matches</span>
       </NavLink>

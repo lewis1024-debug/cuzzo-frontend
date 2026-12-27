@@ -1029,20 +1029,23 @@
 .profile-save-bar {
   position: fixed;
   z-index: 45;
-  right: 0;
+  right: 16px;
   bottom: calc(64px + env(safe-area-inset-bottom));
-  left: 0;
+  left: 16px;
   display: flex;
-  min-height: 65px;
+  max-width: 520px;
+  min-height: 64px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px max(18px, calc((100vw - 780px) / 2));
-  border-top: 1px solid rgba(226, 232, 240, 0.85);
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 -7px 24px rgba(15, 23, 42, 0.09);
-  color: #63748c;
-  font-size: 11px;
+  margin: 0 auto 12px;
+  padding: 10px 12px 10px 18px;
+  border: 1px solid rgba(191, 208, 235, 0.8);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 12px 35px rgba(15, 23, 42, 0.24);
+  color: #475569;
+  font-size: 12px;
   font-weight: 700;
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
@@ -1446,7 +1449,7 @@
     bottom: calc(62px + env(safe-area-inset-bottom));
     min-height: 59px;
     padding: 9px 12px;
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .profile-save-bar .profile-button {
@@ -1476,4 +1479,12 @@
   .profile-button {
     transition: none;
   }
+}
+.profile-username-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #ff8293;
+  font: inherit;
+  cursor: pointer;
 }

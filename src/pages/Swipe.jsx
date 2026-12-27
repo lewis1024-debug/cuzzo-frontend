@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import './SwipePage.css';
 import { useNavigate } from 'react-router-dom';
-import { rankProfilesByLocation } from '../utils/locationData';
+import { formatProfileLocation, rankProfilesByLocation } from '../utils/locationData';
 import { BadgeCheck, Heart, MapPin, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import ProfileSafetyActions from '../components/ProfileSafetyActions';
 import InterestPicker from '../components/InterestPicker';
@@ -151,6 +151,7 @@ function Swipe() {
 
       if (res.data.match) {
         setMatch(res.data.matchedUser);
+        window.dispatchEvent(new Event('match-state-updated'));
       }
 
       setUsers((prev) => prev.slice(1));
@@ -587,15 +588,14 @@ function Swipe() {
                 <div className="profile-name-row">
                   <h2>{currentProfile.name}</h2>
                   {currentProfile.age != null && <span className="profile-age">{currentProfile.age}</span>}
-                  {currentProfile.isVerified && <BadgeCheck className="swipe-verified-badge" size={19} aria-label="Verified" />}
+                  {currentProfile.isVerified && currentProfile.phoneVerified && <BadgeCheck className="swipe-verified-badge" size={19} aria-label="Phone verified" />}
                   {currentProfile.isOnline && <span className="swipe-online-indicator" aria-label="Online" />}
                 </div>
-                {(currentProfile.location || currentProfile.country) && (
+                {currentProfile.username && <p className="profile-location">@{currentProfile.username}</p>}
+                {formatProfileLocation(currentProfile) && (
                   <p className="profile-location">
                     <MapPin size={15} />
-                    {currentProfile.location && currentProfile.country && currentProfile.location !== currentProfile.country
-                      ? `${currentProfile.location}, ${currentProfile.country}`
-                      : currentProfile.location || currentProfile.country}
+                    {formatProfileLocation(currentProfile)}
                     {currentProfile.distanceKm != null && <span className="swipe-distance"> · {currentProfile.distanceKm} km away</span>}
                   </p>
                 )}

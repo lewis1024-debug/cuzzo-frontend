@@ -199,8 +199,11 @@ router.put('/update', authMiddleware, async (req, res) => {
       }
     }
 
-    const currentUser = await User.findById(req.user.id).select('profilePic photos');
+    const currentUser = await User.findById(req.user.id).select('profilePic photos phone');
     if (!currentUser) return res.status(404).json({ message: 'User not found' });
+    if (phone !== undefined && (typeof phone !== 'string' || phone !== (currentUser.phone || ''))) {
+      return res.status(403).json({ message: 'Verify your phone number before updating it.' });
+    }
     const nextProfilePic = profilePic !== undefined ? profilePic : currentUser.profilePic;
     const nextPhotos = photos !== undefined ? photos : (Array.isArray(currentUser.photos) ? currentUser.photos : []);
     if ((nextProfilePic ? 1 : 0) + nextPhotos.length > 6) {
@@ -210,7 +213,6 @@ router.put('/update', authMiddleware, async (req, res) => {
     const updatePayload = {
       ...(name !== undefined ? { name } : {}),
       ...(bio !== undefined ? { bio } : {}),
-      ...(phone !== undefined ? { phone } : {}),
       ...(email !== undefined ? { email } : {}),
       ...(country !== undefined ? { country } : {}),
       ...(location !== undefined ? { location } : {}),

@@ -4,15 +4,19 @@ import axios from 'axios';
 import { Eye, EyeOff, Check, X } from 'lucide-react';
 import { getAuthErrorMessage } from '../utils/authError';
 import { countryOptions, getStateOptions } from '../utils/locationData';
+import useUsernameAvailability, { normalizeUsername, USERNAME_HINT } from '../hooks/useUsernameAvailability';
 import './Auth.css';
 
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+const API_URL = (import.meta.env.VITE_API_URL || (import.meta.env.PROD
+  ? 'https://cuzzo-backend.onrender.com'
+  : 'http://localhost:5000')).replace(/\/$/, '');
 
 function Register() {
   const location = useLocation();
   const [formData, setFormData] = useState({
-    name: '', email: '', password: '', age: '', gender: '', lookingFor: '', country: '', state: ''
+    name: '', username: '', email: '', password: '', age: '', gender: '', lookingFor: '', country: '', state: ''
   });
+  const usernameAvailability = useUsernameAvailability(formData.username);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -37,6 +41,7 @@ function Register() {
     if (name === 'password') {
       checkPasswordRules(value);
     }
+    if (name === 'username') usernameAvailability.retry();
   };
 
   // Check each rule separately for checklist
@@ -64,6 +69,11 @@ function Register() {
     e.preventDefault();
     setError('');
 
+    if (usernameAvailability.status !== 'available') {
+      setError('Choose an available username before registering.');
+      return;
+    }
+
     // 1. FRONTEND VALIDATION - MUST MATCH auth.js
     if (!passwordRegex.test(formData.password)) {
       setError('Password must be at least 8 characters with 1 uppercase, 1 lowercase, 1 number, and 1 special character @$!%*?&');
@@ -79,6 +89,7 @@ function Register() {
     const dataToSend = {
      ...formData,
       email: formData.email.trim().toLowerCase(),
+      username: normalizeUsername(formData.username),
       name: formData.name.trim(),
       age: parsedAge,
       gender: formData.gender? formData.gender.toLowerCase() : '',
@@ -92,6 +103,7 @@ function Register() {
       setSuccess(res.data.message || 'Check your email for a verification link.');
     } catch (err) {
       setError(getAuthErrorMessage(err, 'Registration failed'));
+      if (err.response?.status === 409) usernameAvailability.retry();
     }
   };
 
@@ -125,6 +137,14 @@ function Register() {
             {error && <p className="auth-error">{error}</p>}
             <form onSubmit={handleRegister}>
               <input name="name" placeholder="Name" onChange={handleChange} value={formData.name} required />
+              <input name="username" placeholder="Username" aria-label="Username" aria-describedby="register-username-status" autoComplete="username" maxLength={20} onChange={handleChange} value={formData.username} required />
+              <p id="register-username-status" className={`username-status username-status-${usernameAvailability.status}`} aria-live="polite">
+                {usernameAvailability.status === 'available' ? '✓ Username available' :
+                  usernameAvailability.status === 'taken' ? 'Username already taken.' :
+                  usernameAvailability.status === 'checking' ? 'Checking availability…' :
+                  usernameAvailability.status === 'error' ? usernameAvailability.message : USERNAME_HINT}
+              </p>
+              {usernameAvailability.status === 'error' && <button type="button" onClick={usernameAvailability.retry}>Retry username check</button>}
               <input name="email" type="email" placeholder="Email" onChange={handleChange} value={formData.email} required />
 
               <div className="password-wrapper">
@@ -187,7 +207,7 @@ function Register() {
               </select>
 
               <select name="state" value={formData.state} onChange={handleChange} required disabled={!formData.country}>
-                <option value="">Select state</option>
+                <option value="">Select state or region</option>
                 {getStateOptions(formData.country).map((stateName) => (
                   <option key={stateName} value={stateName}>{stateName}</option>
                 ))}
@@ -196,7 +216,7 @@ function Register() {
               <button
                 type="submit"
                 className="btn-primary"
-                disabled={!isPasswordStrong}
+                disabled={!isPasswordStrong || usernameAvailability.status !== 'available'}
               >
                 {isPasswordStrong ? 'Create Account' : 'Complete Password Requirements'}
               </button>

@@ -25,7 +25,10 @@ import profileRoutes from './routes/profile.js';
 import uploadRoutes from './routes/upload.js';
 import moderationRoutes from './routes/moderation.js';
 import supportRoutes from './routes/support.js';
-import userRoutes from './routes/user.js';
+import deactivationRoutes from './deactivation/routes.js';
+import matchNotificationRoutes, { isNewMatchForUser } from './routes/matchNotifications.js';
+import phoneVerificationRoutes from './phoneVerification/routes.js';
+import usernameRoutes from './usernames/routes.js';
 import upload from './middleware/upload.js';
 import documentUpload from './middleware/documentUpload.js';
 import viewOnceUpload from './middleware/viewOnceUpload.js';
@@ -45,7 +48,7 @@ const uploadsPath = path.join(__dirname, 'uploads');
 dotenv.config({ path: path.join(__dirname, '.env') });
 const app = express();
 app.set('trust proxy', 1);
-const PUBLIC_PROFILE_FIELDS = 'name age location country state bio aboutMe gender lookingFor profilePic photos interests isVerified isOnline preferences.showOnlineStatus height relationshipStatus job education religion languages smoking drinking seekingIntent promptAnswers';
+const PUBLIC_PROFILE_FIELDS = 'name username age location country state bio aboutMe gender lookingFor profilePic photos interests isVerified phoneVerified isOnline preferences.showOnlineStatus height relationshipStatus job education religion languages smoking drinking seekingIntent promptAnswers';
 const PUBLIC_PROFILE_FIELDS_WITH_PRIVACY = `${PUBLIC_PROFILE_FIELDS} profilePrivacy`;
 const DISCOVER_PROFILE_FIELDS = `${PUBLIC_PROFILE_FIELDS} createdAt profilePrivacy`;
 const PORT = Number(process.env.PORT) || 5000;
@@ -204,6 +207,10 @@ app.use('/api/profile', profileRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api', moderationRoutes);
 app.use('/api/support', supportRoutes);
+app.use('/api/users', deactivationRoutes);
+app.use('/api/matches', matchNotificationRoutes);
+app.use('/api/phone-verification', phoneVerificationRoutes);
+app.use('/api/usernames', usernameRoutes);
 
 app.delete('/api/users/me', verifyToken, async (req, res) => {
   try {
@@ -274,7 +281,8 @@ app.get('/api/users', verifyToken, async (req, res) => {
     const blockedIds = await getBlockedUserIds(myId);
 
     const users = await User.find({
-      _id: { $ne: myId, $nin: [...swipedIds, ...blockedIds] }
+      _id: { $ne: myId, $nin: [...swipedIds, ...blockedIds] },
+      isDeactivated: { $ne: true }
     }).select(PUBLIC_PROFILE_FIELDS_WITH_PRIVACY);
     res.json(users.map(serializePublicProfile));
   } catch (err) {
@@ -354,7 +362,7 @@ app.get('/api/users/discover', verifyToken, async (req, res) => {
 
     const myId = req.user.id;
     const [currentUser, swipes, blockedIds] = await Promise.all([
-      User.findById(myId).select('likes passes interests isVerified +locationCoordinates').lean(),
+      User.findById(myId).select('likes passes interests isVerified phoneVerified +locationCoordinates').lean(),
       Swipe.find({ swiper: myId }).select('swiped').lean(),
       getBlockedUserIds(myId)
     ]);
@@ -384,10 +392,11 @@ app.get('/api/users/discover', verifyToken, async (req, res) => {
       : [country];
     const query = {
       _id: { $nin: [...excludedIds] },
+      isDeactivated: { $ne: true },
       age: { $gte: minAge, $lte: maxAge },
       'profilePrivacy.showInSwipe': { $ne: false },
       'profilePrivacy.incognito': { $ne: true },
-      ...(!currentUser.isVerified ? { 'profilePrivacy.whoCanSeeMe': { $ne: 'verified' } } : {}),
+      ...(!(currentUser.isVerified && currentUser.phoneVerified) ? { 'profilePrivacy.whoCanSeeMe': { $ne: 'verified' } } : {}),
       ...(country && country !== 'All Countries'
         ? {
           country: countryNames.length > 1
@@ -403,7 +412,7 @@ app.get('/api/users/discover', verifyToken, async (req, res) => {
       } : {}),
       ...(selectedInterests.length ? { interests: { $in: selectedInterests } } : {}),
       ...(gender !== 'all' ? { gender: genderPatterns[gender] } : {}),
-      ...(verifiedOnly ? { isVerified: true } : {})
+      ...(verifiedOnly ? { isVerified: true, phoneVerified: true } : {})
     };
 
     let users = await User.find(query).select(`${DISCOVER_PROFILE_FIELDS} +locationCoordinates`).lean();
@@ -535,10 +544,16 @@ app.get('/api/matches', verifyToken, async (req, res) => {
   try {
     const myId = req.user.id;
     const blockedIds = await getBlockedUserIds(myId);
-    const matches = await Match.find({ users: myId }).populate('users', PUBLIC_PROFILE_FIELDS);
-    const matchedUsers = matches.map(match =>
-      match.users.find(user => user._id.toString()!== myId)
-    ).filter((user) => user && !blockedIds.has(user._id.toString()));
+    const matches = await Match.find({ users: myId }).populate('users', PUBLIC_PROFILE_FIELDS).lean();
+    const matchedUsers = matches.flatMap((match) => {
+      const user = match.users.find((item) => item && item._id.toString() !== myId);
+      if (!user || blockedIds.has(user._id.toString())) return [];
+      return [{
+        ...user,
+        matchId: match._id.toString(),
+        isNew: isNewMatchForUser(match, myId)
+      }];
+    });
     res.json(matchedUsers);
   } catch (err) {
     res.status(500).json({ message: 'Server error' });

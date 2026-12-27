@@ -9,7 +9,8 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import InterestPicker from '../components/InterestPicker';
-import { COUNTRIES } from '../utils/countries';
+import PhoneVerification from '../components/PhoneVerification';
+import { countryOptions, formatProfileLocation, getStateOptions, updateLocationFields } from '../utils/locationData';
 import './Profile.css';
 
 const API_URL = `${(import.meta.env.VITE_API_URL || (import.meta.env.PROD
@@ -55,8 +56,9 @@ function toProfileForm(profile) {
   return {
     name: profile?.name || '',
     age: profile?.age || '',
-    city: profile?.location && profile.location !== profile.country ? profile.location : profile?.state || '',
+    location: profile?.location && profile.location !== profile.country ? profile.location : '',
     country: profile?.country || '',
+    state: profile?.state || '',
     bio: profile?.bio || '',
     aboutMe: profile?.aboutMe || '',
     gender: profile?.gender || '',
@@ -81,18 +83,19 @@ function toProfileForm(profile) {
   };
 }
 
-function getCompletion(form) {
+function getCompletion(form, phoneVerified) {
   const checks = [
     Boolean(form.name.trim()),
     Number(form.age) >= 18,
     Boolean(form.bio.trim()),
-    Boolean(form.city.trim() || form.country.trim()),
+    Boolean(form.location.trim() || form.country.trim()),
     form.photos.length >= 6,
     form.interests.length >= 3,
     Boolean(form.gender),
     Boolean(form.height),
     Boolean(form.seekingIntent),
-    form.promptAnswers.some((item) => item.prompt && item.answer.trim())
+    form.promptAnswers.some((item) => item.prompt && item.answer.trim()),
+    phoneVerified
   ];
   const complete = checks.filter(Boolean).length;
   const remainingPhotos = Math.max(0, 6 - form.photos.length);
@@ -100,13 +103,14 @@ function getCompletion(form) {
     !form.name.trim() && 'Add your name',
     Number(form.age) < 18 && 'Add your age',
     !form.bio.trim() && 'Write a short bio',
-    !(form.city.trim() || form.country.trim()) && 'Add your location',
+    !(form.location.trim() || form.country.trim()) && 'Add your location',
     remainingPhotos > 0 && `Add ${remainingPhotos} more photo${remainingPhotos === 1 ? '' : 's'}`,
     form.interests.length < 3 && 'Choose at least 3 interests',
     !form.gender && 'Add your gender',
     !form.height && 'Add your height',
     !form.seekingIntent && 'Choose what you are looking for',
-    !form.promptAnswers.some((item) => item.prompt && item.answer.trim()) && 'Answer a profile prompt'
+    !form.promptAnswers.some((item) => item.prompt && item.answer.trim()) && 'Answer a profile prompt',
+    !phoneVerified && 'Verify your phone number'
   ].filter(Boolean);
   return { percent: Math.round((complete / checks.length) * 100), missing };
 }
@@ -176,7 +180,7 @@ export default function Profile() {
     () => Boolean(form && savedForm && JSON.stringify(form) !== JSON.stringify(savedForm)),
     [form, savedForm]
   );
-  const completion = useMemo(() => form ? getCompletion(form) : { percent: 0, missing: [] }, [form]);
+  const completion = useMemo(() => form ? getCompletion(form, user?.phoneVerified === true) : { percent: 0, missing: [] }, [form, user?.phoneVerified]);
   const currentPhoto = form?.photos[activePhoto];
   const isProfileOnline = Boolean(user?.isOnline || form?.showOnlineStatus);
 
@@ -224,6 +228,10 @@ export default function Profile() {
 
   const handleSave = async () => {
     if (!form || saving) return;
+    if ((form.country !== savedForm.country || form.state !== savedForm.state) && (!form.country || !form.state)) {
+      setError('Select a country and state or region before saving.');
+      return;
+    }
     setSaving(true);
     setError('');
     setNotice('');
@@ -232,8 +240,9 @@ export default function Profile() {
       ...(form.age !== '' ? { age: Number(form.age) } : {}),
       bio: form.bio.trim(),
       aboutMe: form.aboutMe.trim(),
-      location: form.city.trim(),
+      location: form.location.trim(),
       country: form.country,
+      state: form.state,
       gender: form.gender,
       lookingFor: form.lookingFor,
       height: form.height,
@@ -427,8 +436,14 @@ export default function Profile() {
     setNotice('');
   };
   const setField = (name) => (event) => updateForm(name, event.target.value);
+  const updateLocation = (event) => {
+    const { name, value } = event.target;
+    setForm((current) => updateLocationFields(current, name, value));
+    setNotice('');
+    setError('');
+  };
   const showAge = form.profilePrivacy.showAge;
-  const locationLabel = [form.profilePrivacy.showCity && form.city, form.country].filter(Boolean).join(', ');
+  const locationLabel = formatProfileLocation(form, form.profilePrivacy.showCity);
 
   return (
     <main className="profile-page">
@@ -502,9 +517,10 @@ export default function Profile() {
             <div className="profile-identity-copy">
               <p className="profile-eyebrow">YOUR PROFILE</p>
               <h2>{form.name || 'Your name'}{form.age && showAge ? <span>, {form.age}</span> : null}
-                {user.isVerified && <BadgeCheck className="profile-verified" size={22} aria-label="Verified" />}
+                {user.isVerified && user.phoneVerified && <BadgeCheck className="profile-verified" size={22} aria-label="Phone verified" />}
                 {isProfileOnline && <span className="profile-online-dot" aria-label="Online" />}
               </h2>
+              <p>{user.username ? `@${user.username}` : 'No username yet'} · <button type="button" className="profile-username-link" onClick={() => navigate('/settings')}>{user.username ? 'Change in Settings' : 'Choose in Settings'}</button></p>
               <p className="profile-location-line"><MapPin size={16} />{locationLabel || 'Add your location below'}</p>
             </div>
             <button type="button" className="profile-outline-button" onClick={() => setShowPreview(true)}>
@@ -512,7 +528,7 @@ export default function Profile() {
             </button>
           </div>
           <label className="profile-city-visibility">
-            <span><MapPin size={16} /> Show my city on my profile</span>
+            <span><MapPin size={16} /> Show my city and state on my profile</span>
             <input
               type="checkbox"
               checked={form.profilePrivacy.showCity}
@@ -615,6 +631,19 @@ export default function Profile() {
                 : <li><Check size={15} />Everything is complete</li>}
             </ul>
           )}
+        </section>
+
+        <section className="profile-card profile-section-card" aria-label="Phone verification">
+          <PhoneVerification
+            phone={user.phone || ''}
+            phoneVerified={user.phoneVerified === true}
+            disabled={saving}
+            onVerified={(result) => {
+              const updatedUser = { ...user, ...result };
+              setUser(updatedUser);
+              updateUser?.(updatedUser);
+            }}
+          />
         </section>
 
         <section className="profile-card profile-section-card" aria-labelledby="about-heading">
@@ -730,17 +759,24 @@ export default function Profile() {
           </div>
 
           <div className="profile-location-fields">
-            <div className="profile-subheading"><MapPin size={17} /><div><h3>Location</h3><p>Only your city and country are shown — never your precise location.</p></div></div>
+            <div className="profile-subheading"><MapPin size={17} /><div><h3>Location</h3><p>Only your city, state and country are shown — never your precise location.</p></div></div>
             <div className="profile-details-grid">
-              <Field label="City">
-                <input value={form.city} onChange={setField('city')} maxLength={100} placeholder="Your city" />
-              </Field>
               <Field label="Country">
-                <select value={form.country} onChange={setField('country')}>
+                <select name="country" value={form.country} onChange={updateLocation}>
                   <option value="">Choose a country</option>
-                  {COUNTRIES.map((country) => <option key={country} value={country}>{country}</option>)}
-                  {!COUNTRIES.includes(form.country) && form.country && <option value={form.country}>{form.country}</option>}
+                  {countryOptions.map((country) => <option key={country} value={country}>{country}</option>)}
+                  {!countryOptions.includes(form.country) && form.country && <option value={form.country}>{form.country}</option>}
                 </select>
+              </Field>
+              <Field label="State or region">
+                <select name="state" value={form.state} onChange={updateLocation} disabled={!form.country}>
+                  <option value="">Select state or region</option>
+                  {getStateOptions(form.country).map((state) => <option key={state} value={state}>{state}</option>)}
+                  {form.state && !getStateOptions(form.country).includes(form.state) && <option value={form.state}>{form.state}</option>}
+                </select>
+              </Field>
+              <Field label="City (optional)">
+                <input value={form.location} onChange={setField('location')} maxLength={100} placeholder="Your city" />
               </Field>
             </div>
           </div>
@@ -856,12 +892,14 @@ export default function Profile() {
         </section>
       </div>
 
-      <div className={`profile-save-bar ${isDirty ? 'has-changes' : ''}`}>
-        <span>{isDirty ? <><span className="profile-save-dot" /> Unsaved changes</> : 'Your profile is up to date'}</span>
-        <button type="button" className="profile-button profile-button-primary" onClick={handleSave} disabled={!isDirty || saving}>
-          {saving ? 'Saving…' : 'Save changes'}
-        </button>
-      </div>
+      {isDirty && (
+        <div className="profile-save-bar">
+          <span><span className="profile-save-dot" /> {error || 'Unsaved changes'}</span>
+          <button type="button" className="profile-button profile-button-primary" onClick={handleSave} disabled={saving}>
+            {saving ? 'Saving…' : 'Save changes'}
+          </button>
+        </div>
+      )}
 
       {showPreview && (
         <div className="profile-modal-backdrop" onClick={() => setShowPreview(false)}>
@@ -874,10 +912,11 @@ export default function Profile() {
               {form.photos[0] ? <img className="profile-preview-photo" src={form.photos[0]} alt="" /> : <div className="profile-preview-placeholder"><ImagePlus size={32} /></div>}
                 <div className="profile-preview-copy">
                   <h3>{form.name || 'Your name'}{showAge && form.age ? `, ${form.age}` : ''}
-                  {user.isVerified && <BadgeCheck size={19} className="profile-verified" />}
+                  {user.isVerified && user.phoneVerified && <BadgeCheck size={19} className="profile-verified" aria-label="Phone verified" />}
                   {isProfileOnline && form.showOnlineStatus && <span className="profile-online-dot" />}
                 </h3>
-                {(form.profilePrivacy.showCity || form.country) && <p className="profile-preview-location"><MapPin size={14} />{[form.profilePrivacy.showCity && form.city, form.country].filter(Boolean).join(', ')}</p>}
+                {user.username && <p>@{user.username}</p>}
+                {locationLabel && <p className="profile-preview-location"><MapPin size={14} />{locationLabel}</p>}
                 {form.bio && <p>{form.bio}</p>}
                 <div className="profile-preview-chips">
                   {[form.gender || 'Other', form.lookingFor && `Looking for ${form.lookingFor}`, form.seekingIntent]

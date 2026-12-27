@@ -8,6 +8,8 @@ import './app-theme.css'
 
 // Import pages
 import { useInactivityLogout } from './hooks/useInactivityLogout'
+import { useSessionExpiry } from './hooks/useSessionExpiry'
+import useAppInstall from './hooks/useAppInstall'
 import LandingPage from './pages/LandingPage'
 import Login from './pages/Login'
 import Register from './pages/Register'
@@ -46,12 +48,13 @@ function AppLayout({ children }) {
 function AppRoutes() {
   const { finishLogout, isLoggingOut } = useAuth();
   const { pathname } = useLocation();
+  const appInstall = useAppInstall();
 
-  // ADD THIS - 1 line, right here
   useInactivityLogout();
+  useSessionExpiry();
 
   useLayoutEffect(() => {
-    if (isLoggingOut && (pathname === '/' || pathname === '/register')) {
+    if (isLoggingOut && (pathname === '/' || pathname === '/register' || pathname === '/login')) {
       finishLogout();
     }
   }, [finishLogout, isLoggingOut, pathname]);
@@ -60,8 +63,8 @@ function AppRoutes() {
     <Suspense fallback={<div style={{textAlign: 'center', marginTop: '50px'}}>Loading Cuzzo...</div>}>
       <Routes>
         {/* ========== PUBLIC ROUTES - NO NAVBAR ========== */}
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/landing" element={<LandingPage />} />
+        <Route path="/" element={<LandingPage appInstall={appInstall} />} />
+        <Route path="/landing" element={<LandingPage appInstall={appInstall} />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/privacy" element={<LegalPage type="privacy" />} />

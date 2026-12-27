@@ -54,6 +54,13 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  username: {
+    type: String,
+    lowercase: true,
+    trim: true,
+    default: undefined
+  },
+  usernameChangedAt: { type: Date, default: null },
   email: {
     type: String,
     required: true,
@@ -81,6 +88,21 @@ const userSchema = new mongoose.Schema({
   bio: { type: String, maxlength: 500, default: '' },
   aboutMe: { type: String, maxlength: 500, default: '' },
   phone: { type: String, default: '' },
+  phoneVerified: { type: Boolean, default: false },
+  phoneVerifiedAt: { type: Date, default: null },
+  phoneVerificationLastSentAt: { type: Date, default: null, select: false },
+  phoneVerification: {
+    type: new mongoose.Schema({
+      phone: { type: String, required: true },
+      requestId: { type: String, required: true },
+      verificationSid: { type: String },
+      requestedAt: { type: Date, required: true },
+      expiresAt: { type: Date, required: true },
+      attempts: { type: Number, default: 0 }
+    }, { _id: false }),
+    default: undefined,
+    select: false
+  },
   gender: { type: String, default: '' },
   lookingFor: { type: String, default: '' },
   height: { type: String, default: '' },
@@ -146,7 +168,17 @@ const userSchema = new mongoose.Schema({
     default: Date.now
   },
   deletedAt: { type: Date, default: null },
-  deactivationReason: { type: String, default: '' },
+  isDeactivated: { type: Boolean, default: false },
+  deactivatedAt: { type: Date, default: null },
+  deactivationReason: { type: String, default: '', select: false },
+  deactivationAnswers: {
+    type: [{
+      reason: { type: String, required: true },
+      createdAt: { type: Date, required: true }
+    }],
+    default: [],
+    select: false
+  },
 }, { timestamps: true }); // adds createdAt and updatedAt
 
 // PASSWORD HASHING MIDDLEWARE

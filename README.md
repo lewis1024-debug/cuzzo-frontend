@@ -16,13 +16,19 @@ This project contains both the frontend and backend for Cuzzo:
 
 ### 1. User authentication
 - Register a new account
+- Registration requires a unique, case-insensitive username of 3–20 ASCII letters and numbers, including at least one letter and one number
+- Change usernames in Settings at most once every three calendar months; existing accounts can claim their first username immediately
 - Log in securely with email and password
 - Protected routes for authenticated users only
+- Invalid sessions and sessions inactive for 15 minutes return to the landing page
 
 ### 2. Profile setup and editing
 - Complete profile details after registration
 - Edit personal information such as name, bio, phone, about me, and preferences
-- Select country and state from dropdowns
+- Verify a phone number by SMS for a complete profile; verification can be completed later
+- Phone verification is required for the verified badge and verified-only discovery
+- Select a country and its ISO state or region subdivisions during registration and profile editing; countries without subdivisions use Other
+- Add an optional city in either profile form; changing country or a previously selected state clears an outdated city
 - Upload and crop a profile photo
 
 ### 3. Swipe-based discovery
@@ -32,6 +38,7 @@ This project contains both the frontend and backend for Cuzzo:
 
 ### 4. Matching system
 - View your matches from the Matches section
+- A badge shows unseen matches and clears after they are displayed
 - Start a conversation directly from a match
 - Keep track of ongoing conversations
 
@@ -50,6 +57,12 @@ This project contains both the frontend and backend for Cuzzo:
 - Bottom navigation bar
 - Logout confirmation modal
 - Responsive profile and chat screens
+- Install Cuzzo from the landing page on supported phones, tablets, and computers
+
+### 8. Account deactivation
+- Settings asks for a reason before deactivating the account.
+- Deactivated accounts are hidden from discovery and can be reactivated by logging in.
+- Reasons are stored privately in the user's MongoDB document as deactivation history.
 
 ## Tech Stack
 
@@ -123,7 +136,12 @@ JWT_SECRET=your_super_secret_key
 CLOUDINARY_CLOUD_NAME=your_cloud_name
 CLOUDINARY_API_KEY=your_api_key
 CLOUDINARY_API_SECRET=your_api_secret
+TWILIO_API_KEY_SID=your_twilio_api_key_sid
+TWILIO_API_KEY_SECRET=your_twilio_api_key_secret
+TWILIO_VERIFY_SERVICE_SID=your_twilio_verify_service_sid
 ```
+
+Create a Twilio Verify service with SMS enabled and configure its geographic permissions and fraud protections. Phone numbers must include a country code in E.164 format. Twilio may charge for verification messages; trial accounts can only send to approved recipients. Verification proves access to a number, not identity or legal ownership. The application limits sends per account and IP and limits code attempts; configure shared rate limiting and Twilio fraud controls for multi-instance deployments.
 
 If the frontend needs to point to a different backend URL, create a frontend `.env` file:
 
@@ -147,6 +165,10 @@ npm run dev
 ```
 
 Then open the local Vite URL shown in the terminal.
+
+For installation, deploy over HTTPS (or use localhost for development). Supported browsers may show an install prompt; on iPhone or iPad, use Safari’s Share > Add to Home Screen. Install options vary by browser. Installation does not provide offline support.
+
+The backend creates the partial unique username index before accepting registration or username changes. MongoDB credentials must allow index creation; existing username values, if any were added outside the application, must be normalized and unique before deployment. Availability checks are advisory: the index is the final authority when usernames are claimed.
 
 ## Core User Flow
 

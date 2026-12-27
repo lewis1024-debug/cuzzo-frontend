@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
+import api from '../api';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, LogOut, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getProfileImage } from '../utils/avatar';
 import HelpChatbot from '../components/HelpChatbot';
+import UsernameSettings from '../components/UsernameSettings';
 import { loadAppSettings, saveAppSettings } from '../utils/appSettings';
 import './Settings.css';
 
@@ -88,6 +90,9 @@ export default function Settings() {
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
   const [showDeactivateConfirmation, setShowDeactivateConfirmation] = useState(false);
+  const [deactivationReasons, setDeactivationReasons] = useState([]);
+  const [deactivationReason, setDeactivationReason] = useState('');
+  const [loadingReasons, setLoadingReasons] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -188,27 +193,44 @@ export default function Settings() {
     }
   };
 
-  const handleDeactivate = async () => {
-  if (deletingAccount) return;
-  setDeletingAccount(true);
-  setDeleteError('');
-  try {
-    await axios.post(`${API_URL}/users/me/deactivate`, { reason: '' }, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    setShowDeactivateConfirmation(false);
-    logout();
-    navigate('/login', { replace: true, state: { message: 'Account deactivated. Log in anytime to reactivate.' } });
-  } catch (err) {
-    setDeleteError(err.response?.data?.message || 'Could not deactivate your account. Please try again.');
-    setDeletingAccount(false);
-  }
-};
+  const loadDeactivationReasons = async () => {
+    setLoadingReasons(true);
+    setDeleteError('');
+    setDeactivationReasons([]);
+    try {
+      const response = await axios.get(`${API_URL}/users/me/deactivation-reasons`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setDeactivationReasons(response.data);
+    } catch (err) {
+      setDeleteError(err.response?.data?.message || 'Could not load reasons. Please try again.');
+    } finally {
+      setLoadingReasons(false);
+    }
+  };
 
-const closeDeactivateConfirmation = () => {
-  setShowDeactivateConfirmation(false);
-  setDeleteError('');
-};
+  const handleDeactivate = async () => {
+    if (deletingAccount || !deactivationReason) return;
+    setDeletingAccount(true);
+    setDeleteError('');
+    try {
+      await axios.post(`${API_URL}/users/me/deactivate`, { reason: deactivationReason }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      logout();
+      navigate('/login', { replace: true, state: { message: 'Account deactivated. Log in anytime to reactivate.' } });
+    } catch (err) {
+      setDeleteError(err.response?.data?.message || 'Could not deactivate your account. Please try again.');
+      setDeletingAccount(false);
+    }
+  };
+
+  const closeDeactivateConfirmation = () => {
+    if (deletingAccount) return;
+    setShowDeactivateConfirmation(false);
+    setDeactivationReason('');
+    setDeleteError('');
+  };
 
   const closeDeleteConfirmation = () => {
     if (deletingAccount) return;
@@ -280,6 +302,7 @@ const closeDeactivateConfirmation = () => {
               <p>Keep your account details up to date.</p>
             </div>
           </div>
+          <UsernameSettings />
           <button type="button" className="settings-link-row" onClick={() => navigate('/profile')}>
             <span><strong>Edit profile</strong><small>Update your details and photos</small></span>
             <ChevronRight size={18} aria-hidden="true" />
@@ -457,14 +480,16 @@ const closeDeactivateConfirmation = () => {
               Log out
             </button>
             <button
-  type="button"
-  className="settings-deactivate-button"
-  style={{ background: '#FFC107', color: '#000', border: 'none' }}
-  onClick={() => setShowDeactivateConfirmation(true)}
-  disabled={deletingAccount}
->
-  ⏸ Deactivate account
-</button>
+              type="button"
+              className="settings-deactivate-button"
+              onClick={() => {
+                setShowDeactivateConfirmation(true);
+                loadDeactivationReasons();
+              }}
+              disabled={deletingAccount}
+            >
+              Deactivate account
+            </button>
             <button
               type="button"
               className="settings-delete-button"
@@ -532,32 +557,34 @@ const closeDeactivateConfirmation = () => {
         </div>
       )}
       {showDeactivateConfirmation && (
-  <div className="settings-delete-overlay" onClick={closeDeactivateConfirmation}>
-    <div className="settings-delete-modal" onClick={(e) => e.stopPropagation()}>
-      <button type="button" className="settings-delete-close" onClick={closeDeactivateConfirmation}>×</button>
-      <h2 id="deactivate-account-heading">Deactivate account?</h2>
-      <p>Your profile will be hidden from Swipe and no one will be able to find you.</p>
-      <p><strong>You can log back in anytime to reactivate it.</strong> Nothing will be deleted.</p>
-
-      {deleteError && <div className="settings-error" role="alert">{deleteError}</div>}
-
-      <div className="settings-dialog-actions">
-        <button type="button" onClick={closeDeactivateConfirmation} disabled={deletingAccount}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="settings-delete-button"
-          style={{ background: '#FFC107', color: '#000', border: 'none' }}
-          onClick={handleDeactivate}
-          disabled={deletingAccount}
-        >
-          {deletingAccount ? 'Deactivating...' : 'Yes, deactivate'}
-        </button>
-      </div>
-    </div>
-  </div>
-)}
+        <div className="settings-dialog-backdrop" onClick={closeDeactivateConfirmation}>
+          <section className="settings-dialog" role="dialog" aria-modal="true"
+            aria-labelledby="deactivate-account-heading" onClick={(event) => event.stopPropagation()}>
+            <h2 id="deactivate-account-heading">Deactivate account?</h2>
+            <p>Your profile will be hidden from Swipe. Log back in anytime to reactivate it; nothing will be deleted.</p>
+            <label htmlFor="deactivation-reason">Why are you deactivating your account?</label>
+            <select id="deactivation-reason" value={deactivationReason}
+              onChange={(event) => setDeactivationReason(event.target.value)}
+              disabled={loadingReasons || deletingAccount}>
+              <option value="">{loadingReasons ? 'Loading reasons...' : 'Select a reason'}</option>
+              {deactivationReasons.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+            {deleteError && <div className="settings-error" role="alert">{deleteError}</div>}
+            {!loadingReasons && !deactivationReasons.length && (
+              <button type="button" onClick={loadDeactivationReasons}>Retry loading reasons</button>
+            )}
+            <div className="settings-dialog-actions">
+              <button type="button" onClick={closeDeactivateConfirmation} disabled={deletingAccount}>Cancel</button>
+              <button type="button" className="settings-deactivate-button" onClick={handleDeactivate}
+                disabled={!deactivationReason || deletingAccount}>
+                {deletingAccount ? 'Deactivating...' : 'Yes, deactivate'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       <HelpChatbot />
     </main>

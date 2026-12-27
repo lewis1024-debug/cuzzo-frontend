@@ -158,12 +158,111 @@
   color: rgba(255, 255, 255, 0.84);
 }
 
-.landing-hero-copy > p {
+.landing-hero-slide > p {
   max-width: 440px;
   margin: 20px 0 27px;
   color: rgba(255, 255, 255, 0.88);
   font-size: clamp(15px, 1.7vw, 18px);
   line-height: 1.75;
+}
+
+.landing-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.landing-install-button {
+  display: inline-flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px 6px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.landing-install-button:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.landing-install-button:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.landing-install-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  place-items: center;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #ff819d, #ef4268);
+  box-shadow: 0 5px 16px rgba(58, 12, 57, 0.2);
+}
+
+.landing-install-button strong,
+.landing-install-button small {
+  display: block;
+}
+
+.landing-install-button strong {
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.landing-install-button small {
+  margin-top: 2px;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 10px;
+}
+
+.landing-install-help {
+  display: flex;
+  max-width: 440px;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 12px;
+  background: rgba(13, 30, 78, 0.36);
+  color: #fff;
+  text-align: left;
+}
+
+.landing-install-help p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.landing-install-help p + p {
+  margin-top: 5px;
+}
+
+.landing-install-help button {
+  display: grid;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 }
 
 .landing-cta {
@@ -654,6 +753,8 @@
 
 .landing-nav-btn:focus-visible,
 .landing-cta:focus-visible,
+.landing-install-button:focus-visible,
+.landing-install-help button:focus-visible,
 .landing-dot:focus-visible,
 .landing-footer-links button:focus-visible {
   outline: 2px solid #fff;
@@ -675,7 +776,16 @@
     flex: 0 1 auto;
   }
 
-  .landing-hero-copy > p {
+  .landing-hero-slide > p {
+    margin-right: auto;
+    margin-left: auto;
+  }
+
+  .landing-hero-actions {
+    justify-content: center;
+  }
+
+  .landing-install-help {
     margin-right: auto;
     margin-left: auto;
   }
@@ -737,7 +847,7 @@
     font-size: clamp(2.35rem, 10vw, 3.2rem);
   }
 
-  .landing-hero-copy > p {
+  .landing-hero-slide > p {
     max-width: 390px;
     margin-top: 14px;
     margin-bottom: 20px;

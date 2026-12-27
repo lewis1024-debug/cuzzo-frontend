@@ -37,6 +37,7 @@ const privacySections = [
     title: '4. When information is shared',
     paragraphs: [
       'Information is shared with other members as described above, and with service providers that help operate Cuzzo, such as hosting, database, file-storage, and communications providers. Those providers should process information only to provide or support the service.',
+      'When you request phone verification, your phone number and verification code are sent to Twilio Verify to deliver and check the code.',
       'Information may also be disclosed when required by law, to respond to valid legal process, to protect members or the service from harm or fraud, or as part of a business transfer. Cuzzo does not make your private chat content a public profile field.'
     ]
   },

@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import api from '../api';
 import { CalendarDays, Eye, Heart, MapPin, MessageCircle, Sparkles, X } from 'lucide-react';
 import './Matches.css';
 import { getProfileImage } from '../utils/avatar';
 import ProfileSafetyActions from '../components/ProfileSafetyActions';
-
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+import { formatProfileLocation } from '../utils/locationData';
 
 function Matches() {
   const [matches, setMatches] = useState([]);
@@ -18,7 +17,7 @@ function Matches() {
 
   const token = localStorage.getItem('token');
   const selectedMatchLocation = selectedMatch
-    ? [selectedMatch.state, selectedMatch.country || selectedMatch.location].filter(Boolean).join(', ')
+    ? formatProfileLocation(selectedMatch)
     : '';
 
   useEffect(() => {
@@ -47,30 +46,46 @@ function Matches() {
   };
 
   useEffect(() => {
+    let active = true;
+    let fetching = false;
     const fetchMatches = async () => {
+      if (fetching) return;
+      fetching = true;
       try {
-        const res = await axios.get(`${API_URL}/api/matches`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        setMatches(normalizeMatches(res.data));
+        const res = await api.get('/matches');
+        if (!active) return;
+        const nextMatches = normalizeMatches(res.data);
+        setMatches(nextMatches);
+        const newMatchIds = nextMatches.filter((match) => match.isNew && match.matchId).map((match) => match.matchId);
+        if (newMatchIds.length) {
+          await api.post('/matches/seen', { matchIds: newMatchIds });
+          window.dispatchEvent(new Event('match-state-updated'));
+        }
+        if (active) setError('');
       } catch (err) {
         console.error(err);
-        setError(err.response?.data?.message || 'Could not load your matches. Please try again.');
+        if (active) setError(err.response?.data?.message || 'Could not load your matches. Please try again.');
       } finally {
-        setLoading(false);
+        fetching = false;
+        if (active) setLoading(false);
       }
     };
-    if (token) fetchMatches();
-    else setLoading(false);
+    if (!token) {
+      setLoading(false);
+      return undefined;
+    }
+    fetchMatches();
+    const intervalId = window.setInterval(fetchMatches, 12000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
   }, [token]);
 
   const handleStartChat = async (otherUserId) => {
     setError('');
     try {
-      await axios.post(`${API_URL}/api/chats/start`,
-        { otherUserId },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+      await api.post('/chats/start', { otherUserId })
       navigate(`/chat/${otherUserId}`);
     } catch (err) {
       console.error("Failed to start chat:", err);
@@ -155,6 +170,7 @@ function Matches() {
               <div className="match-profile-cover-copy">
                 <span className="match-profile-kicker"><Sparkles size={13} /> YOUR NEW CONNECTION</span>
                 <h2>{selectedMatch.name}</h2>
+                {selectedMatch.username && <p>@{selectedMatch.username}</p>}
                 <div className="match-profile-meta">
                   {selectedMatch.age && (
                     <span><CalendarDays size={14} /> {selectedMatch.age}</span>

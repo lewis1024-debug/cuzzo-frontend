@@ -4,17 +4,21 @@ import { ArrowRight, Eye, Heart, ImagePlus, Moon, Sparkles, Sun, Trash2, X } fro
 import { useNavigate } from 'react-router-dom';
 import './CompleteProfile.css';
 import InterestPicker from '../components/InterestPicker';
-import { DISCOVER_LOCATIONS } from '../utils/discoverOptions';
+import { countryOptions, getStateOptions, updateLocationFields } from '../utils/locationData';
 import { loadAppSettings, saveAppSettings } from '../utils/appSettings';
 import ImageCropper from '../components/ImageCropper';
+import PhoneVerification from '../components/PhoneVerification';
+import { useAuth } from '../context/AuthContext';
 
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+const API_URL = (import.meta.env.VITE_API_URL || (import.meta.env.PROD
+  ? 'https://cuzzo-backend.onrender.com'
+  : 'http://localhost:5000')).replace(/\/$/, '');
 
 const emptyForm = {
   name: '',
   bio: '',
-  phone: '',
   country: '',
+  state: '',
   location: '',
   aboutMe: '',
   lookingFor: '',
@@ -24,6 +28,8 @@ const emptyForm = {
 
 export default function CompleteProfile() {
   const [formData, setFormData] = useState(emptyForm);
+  const [phone, setPhone] = useState('');
+  const [phoneVerified, setPhoneVerified] = useState(false);
   const [theme, setTheme] = useState(() => loadAppSettings().theme);
   const [photoItems, setPhotoItems] = useState([]);
   const [cropImageSrc, setCropImageSrc] = useState(null);
@@ -36,7 +42,9 @@ export default function CompleteProfile() {
   const [previewPhoto, setPreviewPhoto] = useState(null);
   const replacePhotoInputRef = useRef(null);
   const replacePhotoIndexRef = useRef(null);
+  const photoObjectUrls = useRef(new Set());
   const navigate = useNavigate();
+  const { updateUser } = useAuth();
 
   useEffect(() => {
     saveAppSettings({ ...loadAppSettings(), theme });
@@ -52,11 +60,14 @@ export default function CompleteProfile() {
   }, [previewPhoto]);
 
   useEffect(() => {
-    const objectUrls = photoItems
-      .map((photo) => photo?.preview)
-      .filter((preview) => preview?.startsWith('blob:'));
+    const objectUrls = photoObjectUrls.current;
     return () => objectUrls.forEach((url) => URL.revokeObjectURL(url));
-  }, [photoItems]);
+  }, []);
+
+  useEffect(() => {
+    if (!cropImageSrc) return undefined;
+    return () => URL.revokeObjectURL(cropImageSrc);
+  }, [cropImageSrc]);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -75,14 +86,16 @@ export default function CompleteProfile() {
         setFormData({
           name: user.name || '',
           bio: user.bio || '',
-          phone: user.phone || '',
-          country: user.country || user.location || '',
-          location: DISCOVER_LOCATIONS.includes(user.location) ? user.location : '',
+          country: user.country || '',
+          state: user.state || '',
+          location: user.location && user.location !== user.country ? user.location : '',
           aboutMe: user.aboutMe || '',
           lookingFor: user.lookingFor || '',
           gender: user.gender || '',
           interests: Array.isArray(user.interests) ? user.interests : []
         });
+        setPhone(user.phone || '');
+        setPhoneVerified(user.phoneVerified === true);
 
         const existingPhotos = [user.profilePic, ...(user.photos || [])].filter(Boolean);
         const savedPhotos = existingPhotos.slice(0, 3).map((preview) => ({ preview, file: null }));
@@ -99,45 +112,60 @@ export default function CompleteProfile() {
   }, [navigate]);
 
   const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setFormData((current) => updateLocationFields(current, name, value));
   };
 
   const handleReplacePhoto = (e) => {
-  const file = e.target.files[0];
-  const index = replacePhotoIndexRef.current;
-  e.target.value = '';
-  replacePhotoIndexRef.current = null;
-  if (!file || index == null) return;
-  if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
-    setError('Choose an image no larger than 5 MB.');
-    return;
-  }
-  setError('');
-  // Don't save yet - open cropper first
-  setCropTargetIndex(index);
-  setCropImageSrc(URL.createObjectURL(file));
-};
+    const file = e.target.files[0];
+    const index = replacePhotoIndexRef.current;
+    e.target.value = '';
+    replacePhotoIndexRef.current = null;
+    if (!file || index == null) return;
+    if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+      setError('Choose an image no larger than 5 MB.');
+      return;
+    }
+    setError('');
+    setCropTargetIndex(index);
+    setCropImageSrc(URL.createObjectURL(file));
+  };
 
-const handleCropComplete = (croppedFile) => {
-  const index = cropTargetIndex;
-  if (index == null) return;
-  setPhotoItems((current) => {
-    const next = [...current];
-    next[index] = { preview: URL.createObjectURL(croppedFile), file: croppedFile };
-    return next;
-  });
-  if (photoItems.some(Boolean)) setProfilePhotoIndex(index);
-  setCropImageSrc(null);
-  setCropTargetIndex(null);
-};
+  const revokePhotoPreview = (preview) => {
+    if (photoObjectUrls.current.delete(preview)) URL.revokeObjectURL(preview);
+  };
 
-const handleCropCancel = () => {
-  setCropImageSrc(null);
-  setCropTargetIndex(null);
-};
+  const handleCropComplete = (croppedBlob) => {
+    const index = cropTargetIndex;
+    if (index == null) return;
+    if (!croppedBlob) {
+      setError('Could not crop this photo. Please try again.');
+      setCropImageSrc(null);
+      setCropTargetIndex(null);
+      return;
+    }
+    const croppedFile = new File([croppedBlob], 'photo.jpg', { type: 'image/jpeg' });
+    const preview = URL.createObjectURL(croppedFile);
+    photoObjectUrls.current.add(preview);
+    revokePhotoPreview(photoItems[index]?.preview);
+    setPhotoItems((current) => {
+      const next = [...current];
+      next[index] = { preview, file: croppedFile };
+      return next;
+    });
+    if (!photoItems.some(Boolean)) setProfilePhotoIndex(index);
+    setCropImageSrc(null);
+    setCropTargetIndex(null);
+  };
+
+  const handleCropCancel = () => {
+    setCropImageSrc(null);
+    setCropTargetIndex(null);
+  };
 
   const handleDeletePhoto = (index) => {
     const nextPrimaryIndex = photoItems.findIndex((photo, itemIndex) => itemIndex !== index && photo);
+    revokePhotoPreview(photoItems[index]?.preview);
     setPhotoItems((current) => current.map((photo, itemIndex) => itemIndex === index ? null : photo));
     setProfilePhotoIndex((current) => {
       if (current === index) return nextPrimaryIndex === -1 ? 0 : nextPrimaryIndex;
@@ -182,7 +210,7 @@ const handleCropCancel = () => {
         if (index === profilePhotoIndex && photo.file) return uploaded.profilePic;
         if (!photo.file) return photo.preview;
         return uploadedGallery[galleryIndexes.indexOf(index)];
-      }).filter(Boolean);
+      });
     } catch (err) {
       const message = err.response?.data?.message
         || (err.response
@@ -203,11 +231,11 @@ const handleCropCancel = () => {
       return;
     }
 
-    const requiredFields = ['bio', 'phone', 'country', 'aboutMe', 'lookingFor'];
+    const requiredFields = ['bio', 'country', 'state', 'aboutMe', 'lookingFor'];
     const missing = requiredFields.find((field) => !String(formData[field]).trim());
 
     if (missing) {
-      setError('Please complete your bio, phone number, country, about me, and looking for.');
+      setError('Please complete your bio, country, state or region, about me, and looking for.');
       return;
     }
 
@@ -220,13 +248,13 @@ const handleCropCancel = () => {
         ...formData,
         name: formData.name.trim(),
         bio: formData.bio.trim(),
-        phone: formData.phone.trim(),
         country: formData.country.trim(),
+        state: formData.state.trim(),
+        location: formData.location.trim(),
         aboutMe: formData.aboutMe.trim(),
         lookingFor: formData.lookingFor.trim().toLowerCase(),
         gender: formData.gender ? formData.gender.trim().toLowerCase() : ''
       };
-      if (!payload.location) delete payload.location;
       payload.profilePic = uploadedPhotos[profilePhotoIndex] || '';
       payload.photos = uploadedPhotos.filter((_, index) => index !== profilePhotoIndex && uploadedPhotos[index]);
 
@@ -235,6 +263,7 @@ const handleCropCancel = () => {
       });
 
       localStorage.setItem('user', JSON.stringify(res.data));
+      updateUser(res.data);
       navigate('/swipe');
     } catch (err) {
       setError(err.message || 'We could not save your profile. Please try again.');
@@ -375,24 +404,37 @@ const handleCropCancel = () => {
               <input name="name" value={formData.name} onChange={handleChange} placeholder="What should people call you?" />
             </label>
 
-            <label className="profile-field">
-              <span>Phone number</span>
-              <input name="phone" value={formData.phone} onChange={handleChange} placeholder="Your contact number" type="tel" required />
-            </label>
+            <PhoneVerification
+              phone={phone}
+              phoneVerified={phoneVerified}
+              disabled={uploading || saving}
+              onVerified={(result) => {
+                setPhone(result.phone);
+                setPhoneVerified(result.phoneVerified);
+              }}
+            />
 
             <label className="profile-field">
               <span>Country</span>
-              <input name="country" value={formData.country} onChange={handleChange} placeholder="Where are you based?" required />
+              <select name="country" value={formData.country} onChange={handleChange} required>
+                <option value="">Select country</option>
+                {countryOptions.map((country) => <option key={country} value={country}>{country}</option>)}
+                {!countryOptions.includes(formData.country) && formData.country && <option value={formData.country}>{formData.country}</option>}
+              </select>
             </label>
 
             <label className="profile-field">
-              <span>Location</span>
-              <select name="location" value={formData.location} onChange={handleChange}>
-                <option value="">Choose a city</option>
-                {DISCOVER_LOCATIONS.filter((location) => location !== 'All').map((location) => (
-                  <option key={location} value={location}>{location}</option>
-                ))}
+              <span>State or region</span>
+              <select name="state" value={formData.state} onChange={handleChange} required disabled={!formData.country}>
+                <option value="">Select state or region</option>
+                {getStateOptions(formData.country).map((state) => <option key={state} value={state}>{state}</option>)}
+                {formData.state && !getStateOptions(formData.country).includes(formData.state) && <option value={formData.state}>{formData.state}</option>}
               </select>
+            </label>
+
+            <label className="profile-field">
+              <span>City (optional)</span>
+              <input name="location" value={formData.location} onChange={handleChange} maxLength={100} placeholder="Your city" />
             </label>
 
             <label className="profile-field">
@@ -473,7 +515,7 @@ const handleCropCancel = () => {
         <ImageCropper
           imageSrc={cropImageSrc}
           onCancel={handleCropCancel}
-          onCropComplete={handleCropComplete}
+          onCropDone={handleCropComplete}
         />
       )}
     </div>

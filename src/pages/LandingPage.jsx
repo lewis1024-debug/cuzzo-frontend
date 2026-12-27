@@ -1,8 +1,9 @@
 import { useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Heart, HeartHandshake, MapPin, MessageCircle, Sparkles, UserRound } from 'lucide-react';
+import { Download, Heart, HeartHandshake, MapPin, MessageCircle, Sparkles, UserRound, X } from 'lucide-react';
 import HelpChatbot from '../components/HelpChatbot';
+import { getInstallInstructions } from '../utils/installInstructions';
 import './LandingPage.css';
 
 const heroSlides = [
@@ -54,9 +55,12 @@ const steps = [
   }
 ];
 
-export default function LandingPage() {
+export default function LandingPage({ appInstall }) {
   const navigate = useNavigate();
   const [slide, setSlide] = useState(0);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const [installMessage, setInstallMessage] = useState('');
+  const [installing, setInstalling] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -67,6 +71,29 @@ export default function LandingPage() {
 
   const nextSlide = () => setSlide((current) => (current + 1) % heroSlides.length);
   const previousSlide = () => setSlide((current) => (current - 1 + heroSlides.length) % heroSlides.length);
+
+  const handleInstall = async () => {
+    setInstallMessage('');
+    if (!appInstall.canPrompt) {
+      setShowInstallHelp((current) => !current);
+      return;
+    }
+    setInstalling(true);
+    try {
+      const outcome = await appInstall.requestInstall();
+      if (outcome === 'dismissed') {
+        setInstallMessage('Installation was canceled. You can also install from your browser menu.');
+        setShowInstallHelp(true);
+      } else if (outcome === 'error' || outcome === 'unavailable') {
+        setInstallMessage('The install prompt could not be opened.');
+        setShowInstallHelp(true);
+      } else {
+        setShowInstallHelp(false);
+      }
+    } finally {
+      setInstalling(false);
+    }
+  };
 
   return (
     <div className="landing-page">
@@ -102,35 +129,56 @@ export default function LandingPage() {
         }}
         aria-label="Discover Cuzzo"
       >
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={slide}
-            className="landing-hero-copy"
-            initial={{ opacity: 0, y: 22 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -16 }}
-            transition={{ duration: 0.65, ease: 'easeInOut' }}
-          >
-            <span className="landing-eyebrow"><Sparkles size={15} /> MEET YOUR KIND OF PEOPLE</span>
-            <h1>{heroSlides[slide].title}<br /><span>{heroSlides[slide].subtitle}</span></h1>
-            <p>{heroSlides[slide].text}</p>
+        <div className="landing-hero-copy">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={slide}
+              className="landing-hero-slide"
+              initial={{ opacity: 0, y: 22 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -16 }}
+              transition={{ duration: 0.65, ease: 'easeInOut' }}
+            >
+              <span className="landing-eyebrow"><Sparkles size={15} /> MEET YOUR KIND OF PEOPLE</span>
+              <h1>{heroSlides[slide].title}<br /><span>{heroSlides[slide].subtitle}</span></h1>
+              <p>{heroSlides[slide].text}</p>
+            </motion.div>
+          </AnimatePresence>
+          <div className="landing-hero-actions">
             <button type="button" className="landing-cta" onClick={() => navigate('/register')}>
               Get Started <span aria-hidden="true">→</span>
             </button>
-            <div className="landing-dots" aria-label="Choose a featured message">
-              {heroSlides.map((item, index) => (
-                <button
-                  type="button"
-                  key={item.title}
-                  className={`landing-dot ${index === slide ? 'active' : ''}`}
-                  onClick={() => setSlide(index)}
-                  aria-label={`Show slide ${index + 1}: ${item.title}`}
-                  aria-current={index === slide ? 'true' : undefined}
-                />
-              ))}
+            {!appInstall.installed && (
+              <button type="button" className="landing-install-button" onClick={handleInstall} disabled={installing} aria-expanded={showInstallHelp} aria-controls={showInstallHelp ? 'install-help' : undefined}>
+                <span className="landing-install-icon"><Download size={18} aria-hidden="true" /></span>
+                <span><strong>{installing ? 'Opening…' : 'Get the app'}</strong><small>Add Cuzzo to your device</small></span>
+              </button>
+            )}
+          </div>
+          {showInstallHelp && !appInstall.installed && (
+            <div id="install-help" className="landing-install-help" role="status">
+              <div>
+                {installMessage && <p>{installMessage}</p>}
+                <p>{window.isSecureContext
+                  ? getInstallInstructions(window.navigator)
+                  : 'To install Cuzzo, open this page over HTTPS and use your browser’s install option.'}</p>
+              </div>
+              <button type="button" onClick={() => setShowInstallHelp(false)} aria-label="Close install instructions"><X size={16} /></button>
             </div>
-          </motion.div>
-        </AnimatePresence>
+          )}
+          <div className="landing-dots" aria-label="Choose a featured message">
+            {heroSlides.map((item, index) => (
+              <button
+                type="button"
+                key={item.title}
+                className={`landing-dot ${index === slide ? 'active' : ''}`}
+                onClick={() => setSlide(index)}
+                aria-label={`Show slide ${index + 1}: ${item.title}`}
+                aria-current={index === slide ? 'true' : undefined}
+              />
+            ))}
+          </div>
+        </div>
 
         <AnimatePresence mode="wait">
           <motion.div
