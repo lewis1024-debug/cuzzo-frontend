@@ -331,7 +331,7 @@ export default function LandingPage({ appInstall }) {
           <h2 id="careers-heading">Careers at Cuzzo</h2>
           <p>Interested in helping create a more thoughtful way to meet people? We would love to hear what you could bring to Cuzzo.</p>
           <p>We are not listing specific openings here. Email us to ask about opportunities.</p>
-          <a className="landing-careers-link" href="mailto:cuzzowebsupport@gmail.com?subject=Careers%20at%20Cuzzo">Contact us about careers <span aria-hidden="true">→</span></a>
+          <a className="landing-careers-link" href="mailto:support@cuzzo.com.ng?subject=Careers%20at%20Cuzzo">Contact us about careers <span aria-hidden="true">→</span></a>
         </div>
         <HeartHandshake size={82} strokeWidth={1.2} aria-hidden="true" />
       </section>
@@ -372,8 +372,8 @@ export default function LandingPage({ appInstall }) {
         <div className="landing-footer-bottom">
   <span>
     Contact:{" "}
-    <a href="mailto:cuzzowebsupport@gmail.com">
-      cuzzowebsupport@gmail.com
+    <a href="mailto:support@cuzzo.com.ng">
+      support@cuzzo.com.ng
     </a>
   </span>
 

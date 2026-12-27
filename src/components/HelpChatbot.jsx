@@ -152,7 +152,7 @@ export default function HelpChatbot() {
                 <div className="help-chat-feedback-success" role="status">
                   <span><CheckCircle2 size={26} /></span>
                   <h3>Thanks for letting us know</h3>
-                  <p>Your message was saved for the Cuzzo team. This is not live chat and a response is not guaranteed.</p>
+                  <p>{complaint.email.trim() ? 'Your message has been received. The Cuzzo team will get back to you by email.' : 'Your feedback has been received by the Cuzzo team. Thank you for sharing it with us.'}</p>
                   <button type="button" onClick={closeComplaintForm}>Back to chat</button>
                 </div>
               ) : (
@@ -161,7 +161,7 @@ export default function HelpChatbot() {
                     <span><Sparkles size={15} /></span>
                     <div>
                       <h3>{humanRequest ? 'Request human support' : 'Tell us what’s up'}</h3>
-                      <p>{humanRequest ? 'This sends a request for review, not a live chat. Provide an email so the team can reply if available.' : 'Share an app issue, a challenge, or an idea.'}</p>
+                      <p>{humanRequest ? 'This sends a request for review, not a live chat. Provide an email so the team can get back to you.' : 'Share an app issue, a challenge, or an idea.'}</p>
                     </div>
                   </div>
                   <form className="help-chat-feedback-form" onSubmit={submitComplaint}>

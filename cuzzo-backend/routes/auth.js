@@ -9,6 +9,7 @@ import verifyTurnstile from '../middleware/turnstile.js';
 import { recordSessionActivity, SESSION_LIFETIME_MS } from '../utils/authSession.js';
 import { rateLimit } from 'express-rate-limit';
 import { ensureUsernameIndex, isValidUsername, normalizeUsername, USERNAME_MESSAGE } from '../usernames/username.js';
+import { sendEmailViaResend } from '../utils/email.js';
 
 const router = express.Router();
 
@@ -60,32 +61,6 @@ const validatePassword = (req, res, next) => {
     });
   }
   next();
-};
-
-// Resend email sender - uses HTTPS so it works on Render
-const sendEmailViaResend = async ({ to, subject, html, text }) => {
-  if (!process.env.RESEND_API_KEY) {
-    throw new Error('RESEND_API_KEY must be configured to send emails');
-  }
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      from: process.env.FROM_EMAIL || 'onboarding@resend.dev',
-      to: [to],
-      subject,
-      html,
-      text,
-    }),
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.message || 'Resend failed to send email');
-  }
-  return data;
 };
 
 // Keep same name so the rest of the file doesn't need to change

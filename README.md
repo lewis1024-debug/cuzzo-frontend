@@ -148,6 +148,8 @@ TWILIO_VERIFY_SERVICE_SID=your_twilio_verify_service_sid
 
 Email verification and password reset require a Resend API key and a sender address verified with Resend. Set `FRONTEND_URL` to the public frontend origin in production. Registration creates an unverified account even if delivery fails; the user can request another verification email from the login page.
 
+Human support requests are saved and emailed to `support@cuzzo.com.ng` using the same Resend configuration. Use a verified sender that can send to this address. If email delivery fails, the request remains saved and the user is asked to retry or contact support directly.
+
 Verification and password reset emails load the Cuzzo logo from `FRONTEND_URL`; it must be publicly accessible over HTTPS for email clients to display it. Some email clients block images until recipients allow them.
 
 Create a Twilio Verify service with SMS enabled and configure its geographic permissions and fraud protections. Phone numbers must include a country code in E.164 format. Twilio may charge for verification messages; trial accounts can only send to approved recipients. Verification proves access to a number, not identity or legal ownership. The application limits sends per account and IP and limits code attempts; configure shared rate limiting and Twilio fraud controls for multi-instance deployments.

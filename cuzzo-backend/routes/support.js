@@ -1,6 +1,7 @@
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import SupportComplaint from '../models/SupportComplaint.js';
+import { sendEmailViaResend } from '../utils/email.js';
 
 const router = express.Router();
 const categories = ['App issue', 'Challenge I’m facing', 'Suggestion', 'Other'];
@@ -43,6 +44,19 @@ router.post('/complaints', complaintRateLimit, async (req, res) => {
       message: trimmedMessage,
       email: normalizedEmail
     });
+    if (requestType === 'human_support') {
+      try {
+        await sendEmailViaResend({
+          to: 'support@cuzzo.com.ng',
+          replyTo: normalizedEmail,
+          subject: `Cuzzo support request: ${category}`,
+          text: `Category: ${category}\nReply to: ${normalizedEmail}\n\n${trimmedMessage}`
+        });
+      } catch (error) {
+        console.error('Failed to email support request:', error);
+        return res.status(502).json({ message: 'Your request was saved, but could not be emailed. Please try again or email support@cuzzo.com.ng directly.' });
+      }
+    }
     res.status(201).json({ message: 'Feedback sent to Cuzzo' });
   } catch (error) {
     console.error('Failed to save support complaint:', error);
