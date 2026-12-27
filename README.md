@@ -48,6 +48,8 @@ This project contains both the frontend and backend for Cuzzo:
 - Send and receive messages instantly
 - See typing indicators while the other person is composing a message
 - Receive unread message notifications and chat previews
+- Open Safety in a conversation for chat guidelines, including money and privacy precautions
+- Turn message sounds on or off in Settings. Sounds require message notifications to be enabled, an open signed-in app, and browser audio permission (a tap or key press may be needed)
 - Navigate between chats and the active conversation view
 
 ### 6. Location-aware matching

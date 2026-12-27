@@ -5,7 +5,9 @@ import { PrivacyProvider } from './context/PrivacyContext'
 import PrivacyChoices from './components/PrivacyChoices'
 import ProtectedRoute from './components/ProtectedRoute'
 import Navbar from './components/Navbar' // <- your navbar
-import { applyAppSettings, loadAppSettings } from './utils/appSettings'
+import { applyAppSettings, loadAppSettings, saveAppSettings } from './utils/appSettings'
+import api from './api'
+import { useMessageNotifications } from './hooks/useMessageNotifications'
 import './app-theme.css'
 
 // Import pages
@@ -28,11 +30,25 @@ import LegalPage from './pages/LegalPage'
 import Settings from './pages/Settings'
 
 function AppPreferences() {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
+  const userId = user?._id || user?.id;
 
   useEffect(() => {
-    applyAppSettings(loadAppSettings(user?._id));
-  }, [user?._id]);
+    const initial = loadAppSettings(userId);
+    applyAppSettings(initial);
+    if (!token || !userId) return undefined;
+    let active = true;
+    api.get('/profile/settings').then(({ data }) => {
+      if (!active) return;
+      const current = loadAppSettings(userId);
+      const next = { ...current };
+      for (const key of ['sound', 'messageNotifications']) {
+        if (typeof data?.[key] === 'boolean' && current[key] === initial[key]) next[key] = data[key];
+      }
+      saveAppSettings(next, userId);
+    }).catch((error) => console.error('Could not load notification preferences:', error));
+    return () => { active = false; };
+  }, [token, userId]);
 
   return null;
 }
@@ -48,12 +64,13 @@ function AppLayout({ children }) {
 }
 
 function AppRoutes() {
-  const { finishLogout, isLoggingOut } = useAuth();
+  const { finishLogout, isLoggingOut, token, user } = useAuth();
   const { pathname } = useLocation();
   const appInstall = useAppInstall();
 
   useInactivityLogout();
   useSessionExpiry();
+  useMessageNotifications(token, user?._id || user?.id);
 
   useLayoutEffect(() => {
     if (isLoggingOut && (pathname === '/' || pathname === '/register' || pathname === '/login')) {

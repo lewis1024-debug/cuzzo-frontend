@@ -99,6 +99,7 @@ export default function Settings() {
   const [deletingAccount, setDeletingAccount] = useState(false);
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const userId = user?._id || user?.id;
   const { openPreferences } = usePrivacy();
   const token = localStorage.getItem('token');
   const email = (() => {
@@ -135,9 +136,9 @@ export default function Settings() {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (!active) return;
-        const nextSettings = { ...loadAppSettings(user?._id), ...response.data };
+        const nextSettings = { ...loadAppSettings(userId), ...response.data };
         setSettings(nextSettings);
-        saveAppSettings(nextSettings, user?._id);
+        saveAppSettings(nextSettings, userId);
         setSettingsError('');
       } catch (err) {
         if (active) {
@@ -147,12 +148,12 @@ export default function Settings() {
     };
     if (token) fetchSettings();
     return () => { active = false; };
-  }, [token, user?._id]);
+  }, [token, userId]);
 
   const updateSetting = async (key, value) => {
     const nextSettings = { ...settings, [key]: value };
     setSettings(nextSettings);
-    saveAppSettings(nextSettings, user?._id);
+    saveAppSettings(nextSettings, userId);
     setSettingsError('');
 
     if (!REMOTE_SETTINGS.has(key)) return;
@@ -402,8 +403,8 @@ export default function Settings() {
             onChange={(value) => updateSetting('matchNotifications', value)}
           />
           <ToggleRow
-            title="Sound"
-            description="Play sounds for app notifications."
+            title="Message sound"
+            description="Play a pop for new messages when message notifications are on. Your browser may require a tap first."
             checked={settings.sound}
             onChange={(value) => updateSetting('sound', value)}
           />

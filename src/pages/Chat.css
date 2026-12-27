@@ -63,6 +63,134 @@
   min-width: 0;
 }
 
+.chat-guidelines-trigger {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 164, 151, 0.3);
+  border-radius: 999px;
+  background: rgba(255, 122, 89, 0.12);
+  color: #ffd1c6;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chat-guidelines-trigger:hover,
+.chat-guidelines-trigger:focus-visible {
+  background: rgba(255, 122, 89, 0.24);
+}
+
+.chat-guidelines {
+  width: min(520px, calc(100% - 32px));
+  max-height: min(85dvh, 760px);
+  padding: 24px;
+  overflow: auto;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 24px;
+  background: linear-gradient(155deg, #20283e, #111827);
+  color: #f8fafc;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
+}
+
+.chat-guidelines::backdrop {
+  background: rgba(3, 7, 18, 0.8);
+}
+
+.chat-guidelines-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.chat-guidelines-icon,
+.chat-guidelines-close {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 0;
+  border-radius: 14px;
+}
+
+.chat-guidelines-icon {
+  background: rgba(255, 122, 89, 0.16);
+  color: #ff9a82;
+}
+
+.chat-guidelines-close {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+}
+
+.chat-guidelines-eyebrow {
+  margin: 20px 0 6px;
+  color: #ffac98;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.chat-guidelines h2 {
+  margin: 0;
+  font-size: 25px;
+}
+
+.chat-guidelines-intro {
+  margin: 8px 0 20px;
+  color: #cbd5e1;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.chat-guidelines-list {
+  display: grid;
+  gap: 10px;
+}
+
+.chat-guidelines-list > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.chat-guidelines-list svg {
+  flex: 0 0 auto;
+  color: #ffad99;
+}
+
+.chat-guidelines-list p {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.chat-guidelines-list span {
+  color: #cbd5e1;
+}
+
+.chat-guidelines-done {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 20px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ff5a5f, #ff7a59);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .chat-header-actions {
   position: relative;
   flex: 0 0 auto;

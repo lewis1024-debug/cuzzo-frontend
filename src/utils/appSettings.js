@@ -13,7 +13,8 @@ export const DEFAULT_APP_SETTINGS = {
 
 const getActiveUserId = () => {
   try {
-    return JSON.parse(localStorage.getItem('user') || 'null')?._id || 'guest';
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    return user?._id || user?.id || 'guest';
   } catch {
     return 'guest';
   }

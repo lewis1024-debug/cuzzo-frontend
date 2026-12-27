@@ -1,13 +1,14 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Download, Eye, FileText, Image, MapPin, Plus, Reply, Smile, Trash2, X } from 'lucide-react';
+import { Download, Eye, FileText, Image, MapPin, Plus, Reply, ShieldCheck, Smile, Trash2, X } from 'lucide-react';
 import './Chat.css';
 import { getProfileImage } from '../utils/avatar';
-import { clearConversation, incrementUnreadConversation, setConversationPreview, markConversationRead } from '../utils/chatState';
+import { clearConversation, setConversationPreview, markConversationRead } from '../utils/chatState';
 import { parseChatText } from '../utils/parseChatText';
-import { connectSocket, disconnectSocket, getSocket } from '../utils/socketClient';
+import { connectSocket } from '../utils/socketClient';
 import ProfileSafetyActions from '../components/ProfileSafetyActions';
+import ChatGuidelines from '../components/ChatGuidelines';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 const MESSAGE_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥'];
@@ -78,6 +79,7 @@ function Chat() {
   const [deletingChat, setDeletingChat] = useState(false);
   const [showChatActions, setShowChatActions] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [showGuidelines, setShowGuidelines] = useState(false);
   const [socket, setSocket] = useState(null);
   const [isTyping, setIsTyping] = useState(false);
   const [presence, setPresence] = useState('online');
@@ -336,7 +338,9 @@ function Chat() {
     fetchMessages();
     fetchUser();
     fetchChatId();
-    newSocket.emit('join-room', { otherUserId: userId });
+    const joinRoom = () => newSocket.emit('join-room', { otherUserId: userId });
+    newSocket.on('connect', joinRoom);
+    if (newSocket.connected) joinRoom();
 
     const handleIncomingMessage = (message) => {
       const normalized = {
@@ -429,17 +433,6 @@ function Chat() {
     newSocket.on('message-status', handleMessageStatus);
     newSocket.on('message-read', handleMessageRead);
     newSocket.on('view-once-updated', handleViewOnceUpdated);
-    newSocket.on('new-message-notification', ({ conversationId, senderId, text, createdAt }) => {
-      if (!conversationId || senderId === myId || conversationId === userId) return;
-      incrementUnreadConversation({
-        conversationId,
-        lastMessageText: text || '',
-        lastMessageTime: createdAt || new Date().toISOString(),
-        senderId,
-        currentUserId: myId
-      });
-    });
-
     const handleMessageError = ({ message }) => {
       setImageError(message || 'Message could not be sent.');
       setSendingImage(false);
@@ -481,17 +474,13 @@ function Chat() {
       newSocket.off('message-status', handleMessageStatus);
       newSocket.off('message-read', handleMessageRead);
       newSocket.off('view-once-updated', handleViewOnceUpdated);
-      newSocket.off('new-message-notification');
+      newSocket.off('connect', joinRoom);
+      newSocket.emit('leave-room', { otherUserId: userId });
       newSocket.off('message-error', handleMessageError);
       newSocket.off('chat-error', handleChatError);
       newSocket.off('connect_error', handleSocketConnectionError);
       newSocket.off('typing', handleTyping);
       newSocket.off('stop-typing', handleStopTyping);
-      if (getSocket() === newSocket) {
-        disconnectSocket();
-      } else {
-        newSocket.disconnect();
-      }
     };
   }, [userId, token, myId]);
 
@@ -868,6 +857,10 @@ function Chat() {
             </p>
           )}
         </div>
+        <button type="button" className="chat-guidelines-trigger" onClick={() => setShowGuidelines(true)} aria-label="Open chat guidelines">
+          <ShieldCheck size={19} aria-hidden="true" />
+          <span>Safety</span>
+        </button>
         <div className="chat-header-actions" ref={chatActionsRef}>
           <button
             type="button"
@@ -917,6 +910,8 @@ function Chat() {
           )}
         </div>
       </div>
+
+      {showGuidelines && <ChatGuidelines onClose={() => setShowGuidelines(false)} />}
 
       {showProfile && (
         <div className="chat-profile-backdrop" onClick={() => setShowProfile(false)}>

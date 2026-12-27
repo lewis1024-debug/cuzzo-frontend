@@ -70,6 +70,12 @@ html[data-theme='light'] .chat-menu-trigger {
   color: #0f172a;
 }
 
+html[data-theme='light'] .chat-guidelines-trigger {
+  border-color: #f3b2a1;
+  background: #fff2ed;
+  color: #983d2c;
+}
+
 html[data-theme='light'] .chat-actions-menu {
   border-color: #e2e8f0;
   background: #fff;
