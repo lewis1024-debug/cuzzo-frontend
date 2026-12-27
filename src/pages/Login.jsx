@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { Eye, EyeOff } from 'lucide-react';
@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { getAuthErrorMessage } from '../utils/authError';
 import BrandMark from '../components/BrandMark';
 import Turnstile from '../components/Turnstile';
+import { getNotificationDestination } from '../utils/notificationDestination';
 import './Auth.css';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
@@ -20,9 +21,14 @@ function Login() {
   const [loading, setLoading] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [challengeVersion, setChallengeVersion] = useState(0);
-  const { login } = useAuth();
+  const { login, isAuthenticated, isLoggingOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const destination = getNotificationDestination(location.search);
+
+  useEffect(() => {
+    if (isAuthenticated && !isLoggingOut && destination) navigate(destination, { replace: true });
+  }, [destination, isAuthenticated, isLoggingOut, navigate]);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -46,18 +52,11 @@ function Login() {
       const res = await axios.post(`${API_URL}/api/auth/login`, dataToSend);
       login(res.data.user, res.data.token);
       const loggedInUser = res.data.user;
-login(loggedInUser, res.data.token);
-
-const isComplete =
-  loggedInUser?.isProfileComplete === true ||
-  loggedInUser?.profileComplete === true ||
-  (loggedInUser?.photos?.length > 0 && loggedInUser?.bio);
-
-if (!isComplete) {
-  navigate('/complete-profile');
-} else {
-  navigate('/swipe');
-} 
+      const isComplete =
+        loggedInUser?.isProfileComplete === true ||
+        loggedInUser?.profileComplete === true ||
+        (loggedInUser?.photos?.length > 0 && loggedInUser?.bio);
+      navigate(destination || (isComplete ? '/swipe' : '/complete-profile'), { replace: true });
     } catch (err) {
       const responseData = err?.response?.data;
       setError(responseData?.message || getAuthErrorMessage(err, 'Login failed'));

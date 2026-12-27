@@ -5,6 +5,7 @@ export const DEFAULT_APP_SETTINGS = {
   readReceipts: true,
   messageNotifications: true,
   matchNotifications: true,
+  emailNotifications: true,
   sound: true,
   wallpaper: 'midnight',
   bubbleColor: 'coral',

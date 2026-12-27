@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import api from '../api';
 import { Download, Eye, FileText, Image, MapPin, Plus, Reply, ShieldCheck, Smile, Trash2, X } from 'lucide-react';
 import './Chat.css';
 import { getProfileImage } from '../utils/avatar';
@@ -67,7 +68,7 @@ const createViewOncePreview = (imageUrl) => new Promise((resolve, reject) => {
   image.src = imageUrl;
 });
 
-function Chat() {
+function Chat({ showProfileOnLoad = false }) {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [replyTarget, setReplyTarget] = useState(null);
@@ -78,7 +79,7 @@ function Chat() {
   const [chatId, setChatId] = useState('');
   const [deletingChat, setDeletingChat] = useState(false);
   const [showChatActions, setShowChatActions] = useState(false);
-  const [showProfile, setShowProfile] = useState(false);
+  const [showProfile, setShowProfile] = useState(showProfileOnLoad);
   const [showGuidelines, setShowGuidelines] = useState(false);
   const [socket, setSocket] = useState(null);
   const [isTyping, setIsTyping] = useState(false);
@@ -166,6 +167,12 @@ function Chat() {
   })() : {};
   const myId = storedUser?._id || storedUser?.id || decodedToken.user?.id || decodedToken.id || null;
   const storageKey = `cuzzo-chat-${userId}`;
+
+  useEffect(() => {
+    if (!showProfileOnLoad || !userId) return;
+    setShowProfile(true);
+    api.post(`/profile/${userId}/view`).catch((error) => console.error('Could not record profile view:', error));
+  }, [showProfileOnLoad, userId]);
 
   useEffect(() => {
     if (!previewDocument) return undefined;
@@ -880,6 +887,9 @@ function Chat() {
                 onClick={() => {
                   setShowChatActions(false);
                   setShowProfile(true);
+                  api.post(`/profile/${userId}/view`).catch((error) => {
+                    console.error('Could not record profile view:', error);
+                  });
                 }}
               >
                 <Eye size={17} aria-hidden="true" />

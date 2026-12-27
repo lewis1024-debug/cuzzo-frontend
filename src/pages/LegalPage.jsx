@@ -9,7 +9,7 @@ const privacySections = [
     paragraphs: [
       'When you create an account, Cuzzo collects your name, email address, age, password, gender, matching preferences, and the country and state you select. Passwords are stored as salted hashes, not as readable passwords.',
       'You may add profile details such as a bio, about-me text, phone number, location, and profile photos. If you use chat, we process the messages, photos, documents, and other content you choose to send. If you choose to share your location in a chat, the message includes the location coordinates you approved in your device prompt.',
-      'We also process service activity needed to operate the app, such as likes, passes, matches, message timestamps, and online or last-seen status.'
+      'We also process service activity needed to operate the app, such as likes, passes, matches, message timestamps, profile views, and online or last-seen status.'
     ]
   },
   {
@@ -37,6 +37,7 @@ const privacySections = [
     title: '4. When information is shared',
     paragraphs: [
       'Information is shared with other members as described above, and with service providers that help operate Cuzzo, such as hosting, database, file-storage, and communications providers. Those providers should process information only to provide or support the service.',
+      'Cuzzo uses Resend to deliver account and notification emails. Depending on your settings, notification emails may include another member’s name and up to 60 characters of a message. Incognito profile views are not included.',
       'When you request phone verification, your phone number and verification code are sent to Twilio Verify to deliver and check the code.',
       'When you sign in or register, Cloudflare Turnstile processes browser and network information to help prevent automated abuse.',
       'Information may also be disclosed when required by law, to respond to valid legal process, to protect members or the service from harm or fraud, or as part of a business transfer. Cuzzo does not make your private chat content a public profile field.'
@@ -56,7 +57,7 @@ const privacySections = [
     title: '6. Retention and your choices',
     paragraphs: [
       'Cuzzo keeps information while your account is active and for as long as reasonably needed to operate the service, address safety or disputes, and meet legal obligations. Retention periods may differ for backups, security records, and messages.',
-      'You can edit profile details and choose whether to share a location. To request access to, correction of, or deletion of your account information, contact Cuzzo using the privacy contact listed below. Some information may need to be retained where the law permits or requires it.'
+      'You can edit profile details, turn notification emails off in Settings, and choose whether to share a location. To request access to, correction of, or deletion of your account information, contact Cuzzo using the privacy contact listed below. Some information may need to be retained where the law permits or requires it.'
     ]
   },
   {

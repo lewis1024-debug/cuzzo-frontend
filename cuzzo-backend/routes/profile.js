@@ -67,7 +67,7 @@ router.get('/settings', authMiddleware, async (req, res) => {
 
 router.patch('/settings', authMiddleware, async (req, res) => {
   try {
-    const { whoCanMessage, showOnlineStatus, readReceipts, messageNotifications, matchNotifications, sound } = req.body || {};
+    const { whoCanMessage, showOnlineStatus, readReceipts, messageNotifications, matchNotifications, emailNotifications, sound } = req.body || {};
     if (whoCanMessage !== undefined && !['matches', 'nobody'].includes(whoCanMessage)) {
       return res.status(400).json({ message: 'Choose a valid messaging preference' });
     }
@@ -77,6 +77,7 @@ router.patch('/settings', authMiddleware, async (req, res) => {
       readReceipts,
       messageNotifications,
       matchNotifications,
+      emailNotifications,
       sound
     };
     if (Object.values(booleanPreferences).some((value) => value !== undefined && typeof value !== 'boolean')) {

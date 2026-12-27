@@ -18,6 +18,11 @@ import Match from './models/Match.js';
 import Chat from './models/Chat.js';
 import Message from './models/Message.js';
 import Report from './models/Report.js';
+import EmailNotification from './models/EmailNotification.js';
+import EmailPreference from './models/EmailPreference.js';
+import EmailQueue from './models/EmailQueue.js';
+import EmailLog from './models/EmailLog.js';
+import EmailWorkerLease from './models/EmailWorkerLease.js';
 import { DISCOVER_INTERESTS } from './constants/discoverOptions.js';
 import { countSharedInterests, distanceBetweenCoordinatesKm, hasProfilePhoto } from './utils/discovery.js';
 import authRoutes from './routes/auth.js';
@@ -29,6 +34,11 @@ import deactivationRoutes from './deactivation/routes.js';
 import matchNotificationRoutes, { isNewMatchForUser } from './routes/matchNotifications.js';
 import phoneVerificationRoutes from './phoneVerification/routes.js';
 import usernameRoutes from './usernames/routes.js';
+import profileViewRoutes from './routes/profileViews.js';
+import emailPreferencesRoutes from './routes/emailPreferences.js';
+import { processPendingEmails, queueNotification } from './services/notificationQueue.js';
+import { startEmailWorker } from './jobs/emailWorker.js';
+import { calculateVibeScore } from './utils/vibeScore.js';
 import upload from './middleware/upload.js';
 import documentUpload from './middleware/documentUpload.js';
 import viewOnceUpload from './middleware/viewOnceUpload.js';
@@ -211,6 +221,9 @@ app.use('/api/users', deactivationRoutes);
 app.use('/api/matches', matchNotificationRoutes);
 app.use('/api/phone-verification', phoneVerificationRoutes);
 app.use('/api/usernames', usernameRoutes);
+app.use('/api/profile-views', profileViewRoutes);
+app.use('/api/profile', profileViewRoutes);
+app.use('/api/email-preferences', emailPreferencesRoutes);
 
 app.delete('/api/users/me', verifyToken, async (req, res) => {
   try {
@@ -258,6 +271,10 @@ app.delete('/api/users/me', verifyToken, async (req, res) => {
       Message.deleteMany({ $or: [{ sender: userId }, { receiver: userId }] }),
       Swipe.deleteMany({ $or: [{ swiper: userId }, { swiped: userId }] }),
       Report.deleteMany({ $or: [{ reporter: userId }, { reportedUser: userId }] }),
+      EmailNotification.deleteMany({ $or: [{ recipient: userId }, { subjectUser: userId }] }),
+      EmailPreference.deleteMany({ userId }),
+      EmailQueue.deleteMany({ userId }),
+      EmailLog.deleteMany({ userId }),
       User.updateMany(
         { _id: { $ne: userId } },
         { $pull: { likes: userId, passes: userId, matches: userId, blockedUsers: userId } }
@@ -479,7 +496,7 @@ app.get('/api/users/all/:id', verifyToken, async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(400).json({ message: 'Invalid user' });
     }
-    if ((await getBlockedUserIds(req.user.id)).has(req.params.id)) {
+    if (!(await hasConversationAccess(req.user.id, req.params.id))) {
       return res.status(404).json({ message: 'User not found' });
     }
     const user = await User.findById(req.params.id).select(PUBLIC_PROFILE_FIELDS_WITH_PRIVACY);
@@ -519,10 +536,33 @@ app.post('/api/swipe',
 
       if (mutualSwipe) {
         let match = await Match.findOne({ users: { $all: [myId, likedUserId] } });
+        let isNewMatch = false;
         if (!match) {
           match = await Match.create({ users: [myId, likedUserId] });
+          isNewMatch = true;
         }
         await ensureConversation(myId, likedUserId);
+        if (isNewMatch) {
+          try {
+            const users = await User.find({ _id: { $in: [myId, likedUserId] } })
+              .select('interests age location country state lastSeenAt +locationCoordinates').lean();
+            if (users.length === 2) {
+              const score = calculateVibeScore(users[0], users[1]);
+              const results = await Promise.allSettled([
+                queueNotification('VIBE_MATCH', myId, { senderId: likedUserId, matchScore: score, eventId: match._id }),
+                queueNotification('VIBE_MATCH', likedUserId, { senderId: myId, matchScore: score, eventId: match._id })
+              ]);
+              results.forEach((result) => {
+                if (result.status === 'rejected') console.error('Failed to queue match notification:', result.reason);
+              });
+              void processPendingEmails(['VIBE_MATCH']).catch((error) => console.error('Failed to send match notification:', error));
+            } else {
+              console.error('Could not load users for match notification');
+            }
+          } catch (error) {
+            console.error('Failed to queue match notification:', error);
+          }
+        }
         const matchedUser = await User.findById(likedUserId).select(PUBLIC_PROFILE_FIELDS_WITH_PRIVACY);
         return res.status(200).json({
           match: true,
@@ -1046,7 +1086,18 @@ io.use((socket, next) => {
 io.on('connection', (socket) => {
   console.log('User connected:', socket.id);
   connectedUsers.set(socket.data.userId, socket.id);
+  socket.join(`presence:${socket.data.userId}`);
+  User.updateOne({ _id: socket.data.userId }, { $set: { isOnline: true, lastSeenAt: new Date() } })
+    .catch((error) => console.error('Failed to update online status:', error));
   socket.data.joinedRooms = new Set();
+
+  let lastHeartbeat = 0;
+  socket.on('presence-heartbeat', () => {
+    if (Date.now() - lastHeartbeat < 30_000) return;
+    lastHeartbeat = Date.now();
+    User.updateOne({ _id: socket.data.userId }, { $set: { isOnline: true, lastSeenAt: new Date() } })
+      .catch((error) => console.error('Failed to update presence:', error));
+  });
 
   socket.on('join-room', async (payload = {}) => {
     try {
@@ -1277,6 +1328,16 @@ io.on('connection', (socket) => {
           text: text || (viewOnce ? '📷 View once photo' : imageUrl ? '📷 Photo' : document ? `📄 ${document.name}` : '📍 Location shared')
         });
       }
+      try {
+        const queued = await queueNotification('NEW_MESSAGE', receiverId, {
+          senderId, previewText: viewOnce ? '' : text.slice(0, 60), eventId: message._id
+        });
+        if (queued.status === 'pending') {
+          void processPendingEmails(['NEW_MESSAGE']).catch((error) => console.error('Failed to send message notification:', error));
+        }
+      } catch (error) {
+        console.error('Failed to queue message notification:', error);
+      }
       respond({ messageId: message._id.toString() });
     } catch (error) {
       console.error('Socket message error:', error);
@@ -1401,9 +1462,15 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('disconnect', () => {
+  socket.on('disconnect', async () => {
     if (connectedUsers.get(socket.data.userId) === socket.id) {
       connectedUsers.delete(socket.data.userId);
+    }
+    try {
+      const remaining = await io.in(`presence:${socket.data.userId}`).allSockets();
+      await User.updateOne({ _id: socket.data.userId }, { $set: { isOnline: remaining.size > 0, lastSeenAt: new Date() } });
+    } catch (error) {
+      console.error('Failed to update offline status:', error);
     }
     console.log('User disconnected:', socket.id);
   });
@@ -1428,6 +1495,8 @@ const connectToMongo = async () => {
     await mongoose.connect(process.env.MONGO_URI);
     console.log('MongoDB Connected');
     startViewOnceCleanup();
+    await Promise.all([EmailPreference.init(), EmailQueue.init(), EmailWorkerLease.init()]);
+    startEmailWorker();
   } catch (err) {
     console.error('MongoDB Error:', err.message);
   }

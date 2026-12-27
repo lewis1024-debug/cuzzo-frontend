@@ -8,6 +8,7 @@ import { usePrivacy } from '../context/PrivacyContext';
 import { getProfileImage } from '../utils/avatar';
 import HelpChatbot from '../components/HelpChatbot';
 import UsernameSettings from '../components/UsernameSettings';
+import EmailPreferences from '../components/EmailPreferences';
 import { loadAppSettings, saveAppSettings } from '../utils/appSettings';
 import './Settings.css';
 
@@ -408,6 +409,7 @@ export default function Settings() {
             checked={settings.sound}
             onChange={(value) => updateSetting('sound', value)}
           />
+          <EmailPreferences />
         </section>
 
         <section className="settings-section" aria-labelledby="chat-settings-heading">

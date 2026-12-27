@@ -198,6 +198,7 @@ router.post('/login', loginRateLimit, verifyTurnstile, async (req, res) => {
         canResendVerification: true
       });
     }
+    await User.updateOne({ _id: user._id }, { $set: { lastSeenAt: new Date() } });
 
     // Auto-reactivate if user was deactivated (soft delete)
 // Deleted = gone forever, do NOT let them back in
@@ -255,6 +256,7 @@ router.post('/session/activity', authMiddleware, async (req, res) => {
   try {
     const session = await recordSessionActivity(req.sessionId, req.user.id);
     if (!session) return res.status(401).json({ message: 'Token is not valid' });
+    await User.updateOne({ _id: req.user.id }, { $set: { lastSeenAt: new Date() } });
     res.status(204).end();
   } catch (error) {
     console.error('Failed to record session activity:', error);

@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import express from 'express';
+import jwt from 'jsonwebtoken';
+import User from '../models/User.js';
+import profileRoutes from './profile.js';
+
+test('email notification preference is validated and persisted', async (t) => {
+  const previousSecret = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = 'test-secret';
+  t.after(() => { if (previousSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previousSecret; });
+  const userId = '507f1f77bcf86cd799439011';
+  let saved;
+  t.mock.method(User, 'findByIdAndUpdate', (_id, update) => ({
+    select: async () => {
+      saved = update.$set['preferences.emailNotifications'];
+      return { preferences: { emailNotifications: saved } };
+    }
+  }));
+  const app = express();
+  app.use(express.json());
+  app.use('/profile', profileRoutes);
+  const server = await new Promise((resolve) => {
+    const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const token = jwt.sign({ user: { id: userId } }, process.env.JWT_SECRET);
+  const patch = (value) => fetch(`http://127.0.0.1:${server.address().port}/profile/settings`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ emailNotifications: value })
+  });
+  assert.equal((await patch('false')).status, 400);
+  assert.equal(saved, undefined);
+  const disabled = await patch(false);
+  assert.equal(disabled.status, 200);
+  assert.equal((await disabled.json()).emailNotifications, false);
+  assert.equal(saved, false);
+  assert.equal((await patch(true)).status, 200);
+  assert.equal(saved, true);
+});

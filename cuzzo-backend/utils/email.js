@@ -1,4 +1,4 @@
-export const sendEmailViaResend = async ({ to, subject, html, text, replyTo }) => {
+export const sendEmailViaResend = async ({ to, subject, html, text, replyTo, idempotencyKey }) => {
   if (!process.env.RESEND_API_KEY) {
     throw new Error('RESEND_API_KEY must be configured to send emails');
   }
@@ -7,6 +7,7 @@ export const sendEmailViaResend = async ({ to, subject, html, text, replyTo }) =
     headers: {
       'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
       'Content-Type': 'application/json',
+      ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }),
     },
     body: JSON.stringify({
       from: process.env.FROM_EMAIL || 'onboarding@resend.dev',

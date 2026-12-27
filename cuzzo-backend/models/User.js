@@ -8,6 +8,7 @@ const preferencesSchema = new mongoose.Schema({
   readReceipts: { type: Boolean, default: true },
   messageNotifications: { type: Boolean, default: true },
   matchNotifications: { type: Boolean, default: true },
+  emailNotifications: { type: Boolean, default: true },
   sound: { type: Boolean, default: true }
 }, { _id: false });
 
@@ -169,6 +170,7 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: Date.now
   },
+  lastSeenAt: { type: Date, default: null, index: true },
   deletedAt: { type: Date, default: null },
   isDeactivated: { type: Boolean, default: false },
   deactivatedAt: { type: Date, default: null },

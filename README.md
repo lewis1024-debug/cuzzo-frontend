@@ -139,7 +139,7 @@ MONGO_URI=mongodb://127.0.0.1:27017/cuzzo
 JWT_SECRET=your_super_secret_key
 FRONTEND_URL=http://localhost:5173
 RESEND_API_KEY=your_resend_api_key
-FROM_EMAIL=your_verified_sender@example.com
+FROM_EMAIL=noreply@cuzzo.com.ng
 CLOUDINARY_CLOUD_NAME=your_cloud_name
 CLOUDINARY_API_KEY=your_api_key
 CLOUDINARY_API_SECRET=your_api_secret
@@ -149,6 +149,12 @@ TWILIO_VERIFY_SERVICE_SID=your_twilio_verify_service_sid
 ```
 
 Email verification and password reset require a Resend API key and a sender address verified with Resend. Set `FRONTEND_URL` to the public frontend origin in production. Registration creates an unverified account even if delivery fails; the user can request another verification email from the login page.
+
+Notification emails require `RESEND_API_KEY`, a Resend-verified `FROM_EMAIL`, `FRONTEND_URL`, and `JWT_SECRET`. Members can control each email category in Settings or unsubscribe via the email footer. Messages and matches are skipped while the recipient is online or was active within five minutes, and each type is limited to one every 15 minutes. Message emails include at most the first 60 characters; view-once photos are not previewed. Matched profile views are batched every six hours, excluding incognito and blocked viewers. New-joiner digests run at 9 AM Africa/Lagos for members inactive for at least 24 hours, using the same city or optional coordinates within 50 km. Vibe scores use shared interests, location, age, and recent activity.
+
+The worker stores jobs and delivery logs in MongoDB, retries failures up to three times, and runs only while the backend is running. Existing jobs in the previous `EmailNotification` collection are retained but are not sent by the new worker; they lack the sender details required by the new templates.
+
+To preview the four sample subjects without sending, run `npm run test:emails -- --to you@example.com` from `cuzzo-backend`. Add `--send` and confirm interactively to deliver the samples to your own address. Sample links use fictional user IDs.
 
 Human support requests are saved and emailed to `support@cuzzo.com.ng` using the same Resend configuration. Use a verified sender that can send to this address. If email delivery fails, the request remains saved and the user is asked to retry or contact support directly.
 

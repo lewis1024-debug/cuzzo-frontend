@@ -40,6 +40,7 @@ test('verification and password reset emails support complete, single-use flows'
     }));
   });
   t.mock.method(User.collection, 'createIndex', async () => 'unique_username');
+  t.mock.method(User, 'updateOne', async () => ({}));
   t.mock.method(User, 'findOne', async (filter) => (
     user && filter.email === user.email && (filter.isVerified === undefined || filter.isVerified === user.isVerified)
       ? user : null

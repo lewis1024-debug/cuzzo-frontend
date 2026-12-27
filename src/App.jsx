@@ -28,6 +28,7 @@ import ResetPassword from './pages/ResetPassword'
 import VerifyEmail from './pages/VerifyEmail'
 import LegalPage from './pages/LegalPage'
 import Settings from './pages/Settings'
+import Unsubscribe from './pages/Unsubscribe'
 
 function AppPreferences() {
   const { user, token } = useAuth();
@@ -91,16 +92,20 @@ function AppRoutes() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password/:token" element={<ResetPassword />} />
         <Route path="/verify-email" element={<VerifyEmail />} />
+        <Route path="/unsubscribe" element={<Unsubscribe />} />
 
         {/* Redirect any unknown public routes to landing */}
         {/* ========== PROTECTED ROUTES - WITH NAVBAR ========== */}
         <Route path="/swipe" element={<ProtectedRoute><AppLayout><Swipe /></AppLayout></ProtectedRoute>} />
+        <Route path="/discover" element={<ProtectedRoute><AppLayout><Swipe /></AppLayout></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><AppLayout><Profile /></AppLayout></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><AppLayout><Settings /></AppLayout></ProtectedRoute>} />
+        <Route path="/settings/notifications" element={<ProtectedRoute><AppLayout><Settings /></AppLayout></ProtectedRoute>} />
         <Route path="/complete-profile" element={<ProtectedRoute><AppLayout><CompleteProfile /></AppLayout></ProtectedRoute>} />
         <Route path="/matches" element={<ProtectedRoute><AppLayout><Matches /></AppLayout></ProtectedRoute>} />
         <Route path="/chats" element={<ProtectedRoute><AppLayout><Chats /></AppLayout></ProtectedRoute>} />
         <Route path="/chat/:userId" element={<ProtectedRoute><AppLayout><Chat /></AppLayout></ProtectedRoute>} />
+        <Route path="/profile/:userId" element={<ProtectedRoute><AppLayout><Chat showProfileOnLoad /></AppLayout></ProtectedRoute>} />
 
         <Route path="*" element={<div style={{textAlign: 'center', marginTop: '50px'}}>404 - Page Not Found</div>} />
       </Routes>
