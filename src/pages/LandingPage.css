@@ -33,6 +33,9 @@
 }
 
 .landing-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex: 0 0 auto;
   margin: 0;
   color: #fff;
@@ -40,13 +43,26 @@
   font-size: 29px;
   font-weight: 700;
   line-height: 1;
+  text-decoration: none;
   white-space: nowrap;
 }
 
-.landing-brand span {
+.landing-footer .landing-brand > span {
   color: #ff8296;
   font-family: 'Poppins', sans-serif;
   font-size: 19px;
+}
+
+.landing-nav .landing-brand {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 14px;
+  text-decoration: none;
+}
+
+.landing-nav .landing-brand:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 5px;
 }
 
 .landing-nav-actions {
@@ -696,6 +712,53 @@
   color: #fff;
 }
 
+.landing-install-section {
+  padding: 48px clamp(20px, 6vw, 72px);
+  background: #f1f5f9;
+}
+
+.landing-install-panel {
+  display: flex;
+  width: min(100%, 1100px);
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 40px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 24px;
+  background: linear-gradient(120deg, #263d91, #733091 65%, #b52e78);
+  box-shadow: 0 16px 38px rgba(37, 39, 101, 0.18);
+  color: #fff;
+}
+
+.landing-install-panel-copy h2 {
+  margin: 10px 0 8px;
+  font-size: clamp(24px, 3vw, 34px);
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+}
+
+.landing-install-panel-copy .landing-section-kicker {
+  color: #ffe0ef;
+}
+
+.landing-install-panel-copy p {
+  max-width: 500px;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.landing-install-panel-action {
+  flex: 0 1 270px;
+}
+
+.landing-install-panel-action .landing-install-button {
+  width: 100%;
+}
+
 .landing-footer {
   padding: 34px clamp(20px, 6vw, 72px) 22px;
   background: #1e3a8a;
@@ -968,6 +1031,21 @@
     font-size: 28px;
   }
 
+  .landing-install-section {
+    padding: 30px 19px;
+  }
+
+  .landing-install-panel {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 18px;
+    padding: 25px 22px;
+  }
+
+  .landing-install-panel-action {
+    flex-basis: auto;
+  }
+
   .landing-footer {
     padding: 28px 20px 20px;
   }
@@ -1015,34 +1093,4 @@
   .landing-footer-links button {
     transition: none;
   }
-}
-
-.landing-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.landing-logo-img {
-  height: 50px;
-  width: 50px;
-  border-radius: 20px;
-  object-fit: cover;
-  background: #000000;
-  padding: 1.5px;
-  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.25);
-  filter: brightness(1.0) contrast(1.0) saturate(1.4);
-}
-
-.landing-brand:hover .landing-logo-img {
-  transform: scale(1.09);
-}
-
-.landing-brand-text {
-  font-family: 'Pacifico', cursive !important;
-  color: oklab(92.212% 0.00832 0.00249 / 0.745) !important;
-  font-weight: 400 !important;
-  font-size: 32px !important;
 }

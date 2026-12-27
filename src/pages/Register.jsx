@@ -5,6 +5,7 @@ import { Eye, EyeOff, Check, X } from 'lucide-react';
 import { getAuthErrorMessage } from '../utils/authError';
 import { countryOptions, getStateOptions } from '../utils/locationData';
 import useUsernameAvailability, { normalizeUsername, USERNAME_HINT } from '../hooks/useUsernameAvailability';
+import BrandMark from '../components/BrandMark';
 import './Auth.css';
 
 const API_URL = (import.meta.env.VITE_API_URL || (import.meta.env.PROD
@@ -117,10 +118,9 @@ function Register() {
   return (
     <div className="auth-container">
       <div className="auth-box">
-          <Link to="/" className="auth-logo-link" aria-label="Cuzzo home">
-  <img src="/cuzzo-logo.png" alt="Cuzzo logo" className="auth-logo-img" />
-  <span className="auth-logo-text">Cuzzo</span>
-</Link>
+        <Link to="/" className="auth-logo-link" aria-label="Cuzzo home">
+          <BrandMark variant="auth" />
+        </Link>
         <h2>Create Account</h2>
         {location.state?.accountDeleted && (
           <p className="auth-success" role="status">Account deleted</p>

@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Download, Heart, HeartHandshake, MapPin, MessageCircle, Sparkles, UserRound, X } from 'lucide-react';
 import HelpChatbot from '../components/HelpChatbot';
+import BrandMark from '../components/BrandMark';
 import { getInstallInstructions } from '../utils/installInstructions';
 import './LandingPage.css';
 
@@ -55,10 +56,33 @@ const steps = [
   }
 ];
 
+function InstallButton({ installing, expanded, helpId, onClick }) {
+  return (
+    <button type="button" className="landing-install-button" onClick={onClick} disabled={installing} aria-expanded={expanded} aria-controls={expanded ? helpId : undefined}>
+      <span className="landing-install-icon"><Download size={18} aria-hidden="true" /></span>
+      <span><strong>{installing ? 'Opening…' : 'Get the app'}</strong><small>Add Cuzzo to your device</small></span>
+    </button>
+  );
+}
+
+function InstallHelp({ id, message, onClose }) {
+  return (
+    <div id={id} className="landing-install-help" role="status">
+      <div>
+        {message && <p>{message}</p>}
+        <p>{window.isSecureContext
+          ? getInstallInstructions(window.navigator)
+          : 'To install Cuzzo, open this page over HTTPS and use your browser’s install option.'}</p>
+      </div>
+      <button type="button" onClick={onClose} aria-label="Close install instructions"><X size={16} /></button>
+    </div>
+  );
+}
+
 export default function LandingPage({ appInstall }) {
   const navigate = useNavigate();
   const [slide, setSlide] = useState(0);
-  const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const [installHelpPlacement, setInstallHelpPlacement] = useState(null);
   const [installMessage, setInstallMessage] = useState('');
   const [installing, setInstalling] = useState(false);
 
@@ -72,10 +96,10 @@ export default function LandingPage({ appInstall }) {
   const nextSlide = () => setSlide((current) => (current + 1) % heroSlides.length);
   const previousSlide = () => setSlide((current) => (current - 1 + heroSlides.length) % heroSlides.length);
 
-  const handleInstall = async () => {
+  const handleInstall = async (placement) => {
     setInstallMessage('');
     if (!appInstall.canPrompt) {
-      setShowInstallHelp((current) => !current);
+      setInstallHelpPlacement((current) => current === placement ? null : placement);
       return;
     }
     setInstalling(true);
@@ -83,12 +107,12 @@ export default function LandingPage({ appInstall }) {
       const outcome = await appInstall.requestInstall();
       if (outcome === 'dismissed') {
         setInstallMessage('Installation was canceled. You can also install from your browser menu.');
-        setShowInstallHelp(true);
+        setInstallHelpPlacement(placement);
       } else if (outcome === 'error' || outcome === 'unavailable') {
         setInstallMessage('The install prompt could not be opened.');
-        setShowInstallHelp(true);
+        setInstallHelpPlacement(placement);
       } else {
-        setShowInstallHelp(false);
+        setInstallHelpPlacement(null);
       }
     } finally {
       setInstalling(false);
@@ -98,19 +122,18 @@ export default function LandingPage({ appInstall }) {
   return (
     <div className="landing-page">
       <nav className="landing-nav" aria-label="Main navigation">
-        
-  <a 
-  href="/" 
-  className="landing-brand" 
-  onClick={(e) => {
-    e.preventDefault();
-    window.location.reload();
-  }}
->
-  <img src="/cuzzo-logo.png" alt="Cuzzo logo" className="landing-logo-img" />
-  <span className="landing-brand-text">Cuzzo</span>
-</a>
-  
+        <a
+          href="/"
+          className="landing-brand"
+          aria-label="Cuzzo home"
+          onClick={(event) => {
+            event.preventDefault();
+            window.location.reload();
+          }}
+        >
+          <BrandMark />
+        </a>
+
         <div className="landing-nav-actions">
           <button type="button" className="landing-nav-btn" onClick={() => navigate('/login')}>Login</button>
           <button type="button" className="landing-nav-btn landing-nav-btn-primary" onClick={() => navigate('/register')}>Register</button>
@@ -149,22 +172,11 @@ export default function LandingPage({ appInstall }) {
               Get Started <span aria-hidden="true">→</span>
             </button>
             {!appInstall.installed && (
-              <button type="button" className="landing-install-button" onClick={handleInstall} disabled={installing} aria-expanded={showInstallHelp} aria-controls={showInstallHelp ? 'install-help' : undefined}>
-                <span className="landing-install-icon"><Download size={18} aria-hidden="true" /></span>
-                <span><strong>{installing ? 'Opening…' : 'Get the app'}</strong><small>Add Cuzzo to your device</small></span>
-              </button>
+              <InstallButton installing={installing} expanded={installHelpPlacement === 'hero'} helpId="install-help-hero" onClick={() => handleInstall('hero')} />
             )}
           </div>
-          {showInstallHelp && !appInstall.installed && (
-            <div id="install-help" className="landing-install-help" role="status">
-              <div>
-                {installMessage && <p>{installMessage}</p>}
-                <p>{window.isSecureContext
-                  ? getInstallInstructions(window.navigator)
-                  : 'To install Cuzzo, open this page over HTTPS and use your browser’s install option.'}</p>
-              </div>
-              <button type="button" onClick={() => setShowInstallHelp(false)} aria-label="Close install instructions"><X size={16} /></button>
-            </div>
+          {installHelpPlacement === 'hero' && !appInstall.installed && (
+            <InstallHelp id="install-help-hero" message={installMessage} onClose={() => setInstallHelpPlacement(null)} />
           )}
           <div className="landing-dots" aria-label="Choose a featured message">
             {heroSlides.map((item, index) => (
@@ -303,6 +315,24 @@ export default function LandingPage({ appInstall }) {
           Find your spark <span aria-hidden="true">→</span>
         </button>
       </section>
+
+      {!appInstall.installed && (
+        <section className="landing-install-section" aria-labelledby="install-heading">
+          <div className="landing-install-panel">
+            <div className="landing-install-panel-copy">
+              <span className="landing-section-kicker"><Sparkles size={14} /> CUZZO, CLOSER TO YOU</span>
+              <h2 id="install-heading">Keep the connection close.</h2>
+              <p>Add Cuzzo to your device and find your people in just one tap.</p>
+            </div>
+            <div className="landing-install-panel-action">
+              <InstallButton installing={installing} expanded={installHelpPlacement === 'bottom'} helpId="install-help-bottom" onClick={() => handleInstall('bottom')} />
+              {installHelpPlacement === 'bottom' && (
+                <InstallHelp id="install-help-bottom" message={installMessage} onClose={() => setInstallHelpPlacement(null)} />
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       <footer className="landing-footer">
         <div className="landing-footer-main">

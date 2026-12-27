@@ -4,6 +4,7 @@ import axios from 'axios';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getAuthErrorMessage } from '../utils/authError';
+import BrandMark from '../components/BrandMark';
 import './Auth.css';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
@@ -82,7 +83,7 @@ if (!isComplete) {
     <div className="auth-container">
       <div className="auth-box">
         <Link to="/" className="auth-logo-link" aria-label="Cuzzo home">
-          <h1 className="logo">CUZZO</h1>
+          <h1 className="auth-brand-heading" aria-label="Cuzzo"><BrandMark variant="auth" /></h1>
         </Link>
         <h2>Login</h2>
         {location.state?.message && <p role="status">{location.state.message}</p>}
