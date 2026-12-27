@@ -160,6 +160,8 @@ VITE_API_URL=http://localhost:5000
 
 Sign-in and registration require Cloudflare Turnstile. Set `VITE_TURNSTILE_SITE_KEY` for the frontend build and `TURNSTILE_SECRET_KEY` in the backend environment. Vite exposes `VITE_` variables to the browser, so keep the secret only on the backend. Configure the widget's allowed hostnames in Cloudflare and deploy both services; if the backend runs on Render, set the secret on Render rather than only on Vercel. For local development, set the site key in the frontend `.env` and the secret in `cuzzo-backend/.env`.
 
+`POST /api/auth/login` and `POST /api/auth/register` require a fresh `turnstileToken` in the request body (the `cf-turnstile-response` field is also accepted). A missing token returns `400` with `Turnstile token required`; failed verification returns `403` with `Turnstile verification failed`. Tokens are single-use and must be obtained from the widget.
+
 ### 3. Start the backend
 
 ```bash

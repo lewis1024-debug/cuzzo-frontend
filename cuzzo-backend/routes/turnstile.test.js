@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
+import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 import AuthSession from '../models/AuthSession.js';
 import authRoutes from './auth.js';
@@ -14,24 +15,32 @@ test('login and registration reject missing or failed Turnstile verification bef
   });
 
   let authCalls = 0;
+  let passwordChecks = 0;
   let checks = 0;
   let mode = 'invalid';
+  let expectedIp;
+  let ipSuffix = 0;
   const realFetch = globalThis.fetch;
-  t.mock.method(User, 'findOne', async () => { authCalls += 1; return null; });
+  t.mock.method(User.collection, 'createIndex', async () => 'unique_username');
+  t.mock.method(User, 'findOne', async () => { authCalls += 1; return { password: 'stored-hash' }; });
   t.mock.method(User.prototype, 'save', async () => { authCalls += 1; });
   t.mock.method(AuthSession, 'create', async () => { authCalls += 1; });
+  t.mock.method(bcrypt, 'compare', async () => { passwordChecks += 1; return false; });
   t.mock.method(globalThis, 'fetch', (url, options) => {
     if (url !== 'https://challenges.cloudflare.com/turnstile/v0/siteverify') return realFetch(url, options);
     checks += 1;
     assert.equal(options.method, 'POST');
     assert.equal(options.body.get('secret'), 'test-turnstile-secret');
     assert.equal(options.body.get('response'), 'test-token');
+    assert.equal(options.body.get('remoteip'), expectedIp);
     if (mode === 'network') return Promise.reject(new Error('offline'));
     if (mode === 'http') return Promise.resolve(new Response('{}', { status: 503 }));
+    if (mode === 'valid') return Promise.resolve(new Response('{"success":true}', { status: 200 }));
     return Promise.resolve(new Response('{"success":false}', { status: 200 }));
   });
 
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json());
   app.use('/api/auth', authRoutes);
   const server = await new Promise((resolve) => {
@@ -39,24 +48,47 @@ test('login and registration reject missing or failed Turnstile verification bef
   });
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}/api/auth`;
-  const post = (path, turnstileToken) => fetch(`${base}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'test@example.com', password: 'Strong1!', username: 'test1', turnstileToken })
-  });
+  const post = (path, tokenFields = {}) => {
+    expectedIp = `203.0.113.${++ipSuffix}`;
+    return fetch(`${base}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': expectedIp },
+      body: JSON.stringify({
+        email: 'test@example.com', password: 'Strong1!', username: 'test1', age: 25, ...tokenFields
+      })
+    });
+  };
+  const expectResponse = async (response, status, message) => {
+    assert.equal(response.status, status);
+    assert.equal((await response.json()).message, message);
+  };
 
   for (const path of ['/login', '/register']) {
-    assert.equal((await post(path)).status, 403);
+    await expectResponse(await post(path), 400, 'Turnstile token required');
+    await expectResponse(await post(path, { turnstileToken: '  ' }), 400, 'Turnstile token required');
+    await expectResponse(await post(path, { turnstileToken: 'x'.repeat(2049) }), 403, 'Turnstile verification failed');
     delete process.env.TURNSTILE_SECRET_KEY;
-    assert.equal((await post(path, 'test-token')).status, 403);
+    await expectResponse(await post(path, { turnstileToken: 'test-token' }), 403, 'Turnstile verification failed');
     process.env.TURNSTILE_SECRET_KEY = 'test-turnstile-secret';
     mode = 'invalid';
-    assert.equal((await post(path, 'test-token')).status, 403);
+    await expectResponse(await post(path, { turnstileToken: 'test-token' }), 403, 'Turnstile verification failed');
     mode = 'http';
-    assert.equal((await post(path, 'test-token')).status, 403);
+    await expectResponse(await post(path, { turnstileToken: 'test-token' }), 403, 'Turnstile verification failed');
     mode = 'network';
-    assert.equal((await post(path, 'test-token')).status, 403);
+    await expectResponse(await post(path, { turnstileToken: 'test-token' }), 403, 'Turnstile verification failed');
   }
   assert.equal(checks, 6);
   assert.equal(authCalls, 0);
+  assert.equal(passwordChecks, 0);
+
+  mode = 'valid';
+  for (const path of ['/login', '/register']) {
+    for (const tokenFields of [{ turnstileToken: 'test-token' }, { 'cf-turnstile-response': 'test-token' }]) {
+      const message = path === '/login' ? 'Invalid credentials' : 'User already exists';
+      await expectResponse(await post(path, tokenFields), 400, message);
+    }
+  }
+  assert.equal(checks, 10);
+  assert.equal(authCalls, 4);
+  assert.equal(passwordChecks, 2);
 });
