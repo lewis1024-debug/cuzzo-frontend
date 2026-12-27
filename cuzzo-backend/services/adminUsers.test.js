@@ -3,6 +3,7 @@ import test from 'node:test';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import Admin from '../models/Admin.js';
+import AdminSession from '../models/AdminSession.js';
 import User from '../models/User.js';
 import AuthSession from '../models/AuthSession.js';
 import Chat from '../models/Chat.js';
@@ -43,6 +44,32 @@ test('admin passwords are hashed and bootstrap creates only one account', async 
   await seedAdmin();
   await seedAdmin();
   assert.equal(created, 1);
+});
+
+test('manual admin reseed replaces credentials and revokes sessions while startup leaves them alone', async (t) => {
+  const previous = { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD };
+  process.env.ADMIN_EMAIL = 'NEW@example.test';
+  process.env.ADMIN_PASSWORD = 'new-strong-password';
+  t.after(() => {
+    if (previous.email === undefined) delete process.env.ADMIN_EMAIL; else process.env.ADMIN_EMAIL = previous.email;
+    if (previous.password === undefined) delete process.env.ADMIN_PASSWORD; else process.env.ADMIN_PASSWORD = previous.password;
+  });
+  const admin = new Admin({ _id: new mongoose.Types.ObjectId(), name: 'Admin', email: 'old@example.test', password: 'old-password-hash' });
+  admin.$isNew = false;
+  let update;
+  let revokedFor;
+  t.mock.method(Admin, 'init', async () => {});
+  t.mock.method(Admin, 'exists', async () => ({ _id: admin._id }));
+  t.mock.method(Admin, 'findOne', () => ({ select: async () => admin }));
+  t.mock.method(AdminSession, 'deleteMany', async (filter) => { revokedFor = filter.adminId; });
+  t.mock.method(Admin.collection, 'updateOne', async (_filter, changes) => { update = changes; return { acknowledged: true, matchedCount: 1 }; });
+  assert.equal(await seedAdmin(), 'unchanged');
+  assert.equal(update, undefined);
+  assert.equal(await seedAdmin({ updateExisting: true }), 'updated');
+  assert.equal(String(revokedFor), String(admin._id));
+  assert.equal(update.$set.email, 'new@example.test');
+  assert.notEqual(update.$set.password, process.env.ADMIN_PASSWORD);
+  assert.equal(await bcrypt.compare(process.env.ADMIN_PASSWORD, update.$set.password), true);
 });
 
 test('account deletion revokes access and removes related records, retaining unowned media', async (t) => {

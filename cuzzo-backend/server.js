@@ -38,7 +38,7 @@ import emailPreferencesRoutes from './routes/emailPreferences.js';
 import adminRoutes from './routes/admin.js';
 import authMiddleware from './middleware/auth.js';
 import { authenticateSession } from './utils/authSession.js';
-import { seedAdmin } from './services/adminSeed.js';
+import { seedAdmin } from './scripts/seedAdmin.js';
 import { seedSignupSetting } from './services/appSettings.js';
 import { processPendingEmails, queueNotification } from './services/notificationQueue.js';
 import { startEmailWorker } from './jobs/emailWorker.js';
@@ -1504,13 +1504,14 @@ process.on('unhandledRejection', (reason) => {
 
 // 5. CONNECT TO MONGODB
 const connectToMongo = async () => {
-  if (!process.env.MONGO_URI) {
+  const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI;
+  if (!mongoUri) {
     console.warn('MongoDB URI missing; continuing without database connection.');
     return;
   }
 
   try {
-    await mongoose.connect(process.env.MONGO_URI);
+    await mongoose.connect(mongoUri);
     console.log('MongoDB Connected');
     await seedSignupSetting();
     try {

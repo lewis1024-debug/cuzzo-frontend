@@ -135,7 +135,7 @@ Create a `.env` file inside the backend folder with values similar to:
 
 ```env
 PORT=5000
-MONGO_URI=mongodb://127.0.0.1:27017/cuzzo
+MONGODB_URI=mongodb://127.0.0.1:27017/cuzzo
 JWT_SECRET=your_super_secret_key
 FRONTEND_URL=http://localhost:5173
 RESEND_API_KEY=your_resend_api_key
@@ -152,7 +152,9 @@ Email verification and password reset require a Resend API key and a sender addr
 
 ### Admin panel
 
-Set `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 12 characters and at most 72 UTF-8 bytes in the backend `.env` or hosting environment, along with `MONGO_URI` and a strong `JWT_SECRET`. On database connection the server creates one separate admin account if none exists; changing these variables later does not change an existing admin's credentials. Remove the bootstrap credentials after the account is created. Never put them in the frontend environment or commit real values.
+Set `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 12 characters and at most 72 UTF-8 bytes in the backend `.env` or hosting environment, along with `MONGODB_URI` and a strong `JWT_SECRET`. On database connection the server creates one separate admin account if none exists; changing these variables later does not change an existing admin's credentials. Remove the bootstrap credentials after the account is created. Never put them in the frontend environment or commit real values.
+
+To explicitly create or replace the admin credentials, run `node scripts/seedAdmin.js` from `cuzzo-backend` with `MONGODB_URI`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` configured. Updating an existing admin revokes its active admin sessions. If MongoDB SRV DNS resolution fails, `MONGO_DNS_SERVER` may be set to a trusted resolver for this script.
 
 To test, restart the backend, open `/admin/login`, and sign in with those credentials. In **Users**, choose a test member, select **Ban**, enter a reason, and confirm. Verify the member can no longer sign in, then use **Unban** to restore access. Admin sessions expire after 12 hours and logout revokes the current session.
 
@@ -172,11 +174,13 @@ Notification, verification, and password reset emails load the Cuzzo logo from `
 
 ### Launch database cleanup
 
-The manual cleanup removes **all** users, not only seed accounts. From `cuzzo-backend`, run `node scripts/cleanForLaunch.js` to inspect the configured `MONGO_URI` database and counts without deleting anything. Review the database name, every collection, and any blockers before proceeding. Admin accounts or ambiguous protected data stop the cleanup; decide how to preserve them before making changes.
+The manual cleanup removes **all non-admin users**, not only seed accounts, and preserves admin accounts and audit data. From `cuzzo-backend`, run `node scripts/cleanForLaunch.js` to inspect the configured `MONGODB_URI` database and counts without deleting anything. The server and admin seed also accept the legacy `MONGO_URI` if `MONGODB_URI` is unset; the cleanup script requires `MONGODB_URI`. Review the database name, every collection, and any blockers before proceeding. Ambiguous protected data still blocks cleanup.
 
 If Node cannot resolve the MongoDB SRV record, optionally set `MONGO_DNS_SERVER` to a trusted DNS server address before running the script; this affects only the cleanup process.
 
 Stop the app and workers and take a full database backup before running `node scripts/cleanForLaunch.js --confirm DELETE_ALL_USERS`. The script first writes `scripts/backup-before-cleanup-[timestamp].json` containing counts and user email addresses, but **not** the documents needed to restore the database. Backup files are ignored by Git; store and handle them securely. The script rechecks its plan before deletion and verifies remaining user data afterward, but a failure during deletion may leave a partially cleaned database. It preserves configuration and unrelated records. Local uploads and cloud-stored media are not deleted.
+
+Confirmed cleanup checks for a locally running backend, not Atlas connection counts. `--force` bypasses only that local check, not confirmation, backup, or other safety checks. On Windows the check identifies the API through a local listening port; on Linux it identifies the backend process. Check remote servers and workers manually: neither the local check nor `--force` stops them, and a server can start after the check.
 
 Create a Twilio Verify service with SMS enabled and configure its geographic permissions and fraud protections. Phone numbers must include a country code in E.164 format. Twilio may charge for verification messages; trial accounts can only send to approved recipients. Verification proves access to a number, not identity or legal ownership. The application limits sends per account and IP and limits code attempts; configure shared rate limiting and Twilio fraud controls for multi-instance deployments.
 
