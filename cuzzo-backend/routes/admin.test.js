@@ -32,6 +32,7 @@ test('admin access, session revocation, signup settings, bans and targeted repor
   const admin = { _id: adminId, email: 'admin@example.test', name: 'Admin', role: 'admin', password: hash };
   let sessionActive = true;
   let settings = { signupsEnabled: true, notificationsEnabled: true };
+  let failSignupUpdate = false;
   let banned = false;
   let disconnected = false;
   let revoked = false;
@@ -55,7 +56,10 @@ test('admin access, session revocation, signup settings, bans and targeted repor
   t.mock.method(AppSettings, 'findById', () => ({ lean: async () => settings }));
   t.mock.method(AppSettings, 'findByIdAndUpdate', async (_id, update) => { settings = { ...settings, ...update.$set }; return settings; });
   t.mock.method(Setting, 'findOne', () => ({ lean: async () => ({ value: settings.signupsEnabled }) }));
-  t.mock.method(Setting, 'findOneAndUpdate', async (_filter, update) => { settings.signupsEnabled = update.$set.value; });
+  t.mock.method(Setting, 'findOneAndUpdate', async (_filter, update) => {
+    if (failSignupUpdate) throw new Error('test signup update failure');
+    settings.signupsEnabled = update.$set.value;
+  });
   t.mock.method(User, 'exists', async () => !banned);
   t.mock.method(User, 'findByIdAndUpdate', async (_id, update) => { banned = update.$set.isBanned; return user; });
   t.mock.method(User, 'findById', () => ({
@@ -108,6 +112,11 @@ test('admin access, session revocation, signup settings, bans and targeted repor
   assert.deepEqual(await (await request('/admin/settings', 'GET', null, token)).json(), { signupsEnabled: false, notificationsEnabled: false });
   assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true }, token)).status, 200);
   assert.deepEqual(await (await request('/admin/settings', 'GET', null, token)).json(), { signupsEnabled: true, notificationsEnabled: true });
+  failSignupUpdate = true;
+  const failedSettings = await request('/admin/settings', 'PUT', { signupsEnabled: false, notificationsEnabled: false }, token);
+  assert.equal(failedSettings.status, 500);
+  assert.match((await failedSettings.json()).message, /notification settings may have changed/i);
+  failSignupUpdate = false;
   assert.equal((await request(`/admin/users/${userId}/ban`, 'PUT', { reason: 'Safety' }, token)).status, 400);
   assert.equal((await request(`/admin/users/${userId}/ban`, 'PUT', { reason: 'Safety', confirm: true }, token)).status, 200);
   assert.equal(banned, true);

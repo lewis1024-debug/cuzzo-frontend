@@ -248,7 +248,12 @@ router.put('/settings', wrap(async (req, res) => {
     return res.status(400).json({ message: 'Both settings must be boolean' });
   }
   await AppSettings.findByIdAndUpdate('global', { $set: { notificationsEnabled } }, { upsert: true, runValidators: true });
-  await Setting.findOneAndUpdate({ key: 'signupsEnabled' }, { $set: { value: signupsEnabled } }, { upsert: true, runValidators: true });
+  try {
+    await Setting.findOneAndUpdate({ key: 'signupsEnabled' }, { $set: { value: signupsEnabled } }, { upsert: true, runValidators: true });
+  } catch (error) {
+    console.error('Could not update signup setting:', error);
+    return res.status(500).json({ message: 'Signup setting could not be saved; email notification settings may have changed. Reload settings before retrying.' });
+  }
   res.json({ signupsEnabled, notificationsEnabled });
 }));
 
