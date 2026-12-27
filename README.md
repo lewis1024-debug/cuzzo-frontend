@@ -158,7 +158,7 @@ If the frontend needs to point to a different backend URL, create a frontend `.e
 VITE_API_URL=http://localhost:5000
 ```
 
-Sign-in and registration require Cloudflare Turnstile. Set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` for the frontend build and `TURNSTILE_SECRET_KEY` in the backend environment. Vite exposes only the site key to the browser. Configure the widget's allowed hostnames in Cloudflare and deploy both services; if the backend runs on Render, set the secret on Render rather than only on Vercel. For local development, set the site key in the frontend `.env` and the secret in `cuzzo-backend/.env`.
+Sign-in and registration require Cloudflare Turnstile. Set `VITE_TURNSTILE_SITE_KEY` for the frontend build and `TURNSTILE_SECRET_KEY` in the backend environment. Vite exposes `VITE_` variables to the browser, so keep the secret only on the backend. Configure the widget's allowed hostnames in Cloudflare and deploy both services; if the backend runs on Render, set the secret on Render rather than only on Vercel. For local development, set the site key in the frontend `.env` and the secret in `cuzzo-backend/.env`.
 
 ### 3. Start the backend
 
