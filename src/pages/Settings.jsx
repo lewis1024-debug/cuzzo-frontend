@@ -4,6 +4,7 @@ import api from '../api';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, LogOut, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { usePrivacy } from '../context/PrivacyContext';
 import { getProfileImage } from '../utils/avatar';
 import HelpChatbot from '../components/HelpChatbot';
 import UsernameSettings from '../components/UsernameSettings';
@@ -98,6 +99,7 @@ export default function Settings() {
   const [deletingAccount, setDeletingAccount] = useState(false);
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const { openPreferences } = usePrivacy();
   const token = localStorage.getItem('token');
   const email = (() => {
     try {
@@ -307,7 +309,7 @@ export default function Settings() {
             <span><strong>Edit profile</strong><small>Update your details and photos</small></span>
             <ChevronRight size={18} aria-hidden="true" />
           </button>
-          <button type="button" className="settings-link-row" onClick={() => navigate('/forgot-password')}>
+          <button type="button" className="settings-link-row" onClick={() => navigate('/forgot-password', { state: { email } })}>
             <span><strong>Change password</strong><small>Send yourself a password reset link</small></span>
             <ChevronRight size={18} aria-hidden="true" />
           </button>
@@ -354,6 +356,10 @@ export default function Settings() {
             checked={settings.readReceipts}
             onChange={(value) => updateSetting('readReceipts', value)}
           />
+          <button type="button" className="settings-link-row" onClick={openPreferences}>
+            <span><strong>Cookie &amp; privacy choices</strong><small>Review browser storage and optional photos</small></span>
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
           <div className="settings-subsection">
             <h3>Blocked users</h3>
             <p>People you block won’t appear in your swipe deck, matches, or chats.</p>

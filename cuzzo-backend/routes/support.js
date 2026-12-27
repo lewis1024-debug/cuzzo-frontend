@@ -15,10 +15,13 @@ const complaintRateLimit = rateLimit({
 
 router.post('/complaints', complaintRateLimit, async (req, res) => {
   try {
-    const { category, message, email = '' } = req.body || {};
+    const { category, message, email = '', requestType = 'feedback' } = req.body || {};
     const trimmedMessage = typeof message === 'string' ? message.trim() : '';
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : null;
 
+    if (!['feedback', 'human_support'].includes(requestType)) {
+      return res.status(400).json({ message: 'Choose a valid request type' });
+    }
     if (!categories.includes(category)) {
       return res.status(400).json({ message: 'Choose a valid feedback category' });
     }
@@ -28,6 +31,7 @@ router.post('/complaints', complaintRateLimit, async (req, res) => {
     if (
       normalizedEmail === null ||
       normalizedEmail.length > 254 ||
+      (requestType === 'human_support' && !normalizedEmail) ||
       (normalizedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail))
     ) {
       return res.status(400).json({ message: 'Enter a valid email address or leave it blank' });
@@ -35,6 +39,7 @@ router.post('/complaints', complaintRateLimit, async (req, res) => {
 
     await SupportComplaint.create({
       category,
+      requestType,
       message: trimmedMessage,
       email: normalizedEmail
     });

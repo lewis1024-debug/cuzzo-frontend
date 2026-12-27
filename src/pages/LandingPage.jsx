@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Download, Heart, HeartHandshake, MapPin, MessageCircle, Sparkles, UserRound, X } from 'lucide-react';
@@ -13,28 +13,28 @@ const heroSlides = [
     title: 'Find Your Spark',
     subtitle: 'With Cuzzo',
     text: 'The dating app that actually feels real. Swipe, match, connect.',
-    image: 'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=1000&q=85'
+    image: '/landing-spark.jpg'
   },
   {
     bg: 'linear-gradient(135deg, #ec4899 0%, #be185d 100%)',
     title: 'Real People.',
     subtitle: 'Real Connection.',
     text: 'Meet people who are open to finding something meaningful.',
-    image: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=1000&q=85'
+    image: '/landing-connection.jpg'
   },
   {
     bg: 'linear-gradient(135deg, #8b5cf6 0%, #5b21b6 100%)',
     title: 'Smart Matching',
     subtitle: 'Made For You',
     text: 'Discover people based on your preferences and location.',
-    image: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1000&q=85'
+    image: '/landing-match.jpg'
   },
   {
     bg: 'linear-gradient(135deg, #f97316 0%, #c2410c 100%)',
     title: 'Chat Instantly',
     subtitle: 'When You Match',
     text: 'Keep the conversation going with messages, photos, and more.',
-    image: 'https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?auto=format&fit=crop&w=1000&q=85'
+    image: '/landing-chat.jpg'
   }
 ];
 
@@ -79,8 +79,13 @@ function InstallHelp({ id, message, onClose }) {
   );
 }
 
+function LandingPhoto({ src, alt = '', loading }) {
+  return <img src={src} alt={alt} loading={loading} />;
+}
+
 export default function LandingPage({ appInstall }) {
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const [slide, setSlide] = useState(0);
   const [installHelpPlacement, setInstallHelpPlacement] = useState(null);
   const [installMessage, setInstallMessage] = useState('');
@@ -92,6 +97,10 @@ export default function LandingPage({ appInstall }) {
     }, 6000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash]);
 
   const nextSlide = () => setSlide((current) => (current + 1) % heroSlides.length);
   const previousSlide = () => setSlide((current) => (current - 1 + heroSlides.length) % heroSlides.length);
@@ -203,7 +212,7 @@ export default function LandingPage({ appInstall }) {
             aria-hidden="true"
           >
             <div className="landing-photo-frame">
-              <img src={heroSlides[slide].image} alt="" />
+              <LandingPhoto src={heroSlides[slide].image} />
               <div className="landing-photo-shade" />
               <div className="landing-photo-caption">
                 <span>YOUR NEXT CHAPTER</span>
@@ -213,7 +222,7 @@ export default function LandingPage({ appInstall }) {
             <div className="landing-match-card">
               <div className="landing-avatar-stack">
                 <img src={heroSlides[slide].image} alt="" />
-                <img src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80" alt="" />
+                <img src="/landing-match.jpg" alt="" />
               </div>
               <div className="landing-match-copy">
                 <strong>A little chemistry</strong>
@@ -250,8 +259,8 @@ export default function LandingPage({ appInstall }) {
         </div>
         <div className="landing-feature-row">
           <div className="landing-feature-image">
-            <img
-              src="https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=900&q=85"
+            <LandingPhoto
+              src="/landing-spark.jpg"
               alt="A smiling person representing a Cuzzo profile"
               loading="lazy"
             />
@@ -265,8 +274,8 @@ export default function LandingPage({ appInstall }) {
         </div>
         <div className="landing-feature-row reverse">
           <div className="landing-feature-image">
-            <img
-              src="https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?auto=format&fit=crop&w=900&q=85"
+            <LandingPhoto
+              src="/landing-chat.jpg"
               alt="Two people sharing a warm moment"
               loading="lazy"
             />
@@ -304,16 +313,27 @@ export default function LandingPage({ appInstall }) {
         </div>
       </section>
 
-      <section className="landing-section landing-about">
+      <section className="landing-section landing-about" id="who-we-are">
         <div className="landing-about-mark"><Heart size={25} fill="currentColor" /></div>
-        <span className="landing-section-kicker">A LITTLE ABOUT US</span>
-        <h2>Dating should feel fun, safe, and real.</h2>
+        <span className="landing-section-kicker">WHO WE ARE</span>
+        <h2>Dating should feel fun, respectful, and real.</h2>
         <p>
-          Cuzzo was built for people tired of fake profiles and ghosting. Our mission is to help you find genuine connections in Lagos and beyond.
+          Cuzzo is a dating app for people looking for genuine connection. We want to make meeting someone feel more personal, with space to discover, match, and start a conversation in Lagos and beyond.
         </p>
         <button type="button" className="landing-cta" onClick={() => navigate('/register')}>
           Find your spark <span aria-hidden="true">→</span>
         </button>
+      </section>
+
+      <section className="landing-section landing-careers" id="careers" aria-labelledby="careers-heading">
+        <div>
+          <span className="landing-section-kicker">BUILD CONNECTION WITH US</span>
+          <h2 id="careers-heading">Careers at Cuzzo</h2>
+          <p>Interested in helping create a more thoughtful way to meet people? We would love to hear what you could bring to Cuzzo.</p>
+          <p>We are not listing specific openings here. Email us to ask about opportunities.</p>
+          <a className="landing-careers-link" href="mailto:cuzzowebsupport@gmail.com?subject=Careers%20at%20Cuzzo">Contact us about careers <span aria-hidden="true">→</span></a>
+        </div>
+        <HeartHandshake size={82} strokeWidth={1.2} aria-hidden="true" />
       </section>
 
       {!appInstall.installed && (
@@ -343,6 +363,8 @@ export default function LandingPage({ appInstall }) {
           <div className="landing-footer-links">
             <button type="button" onClick={() => navigate('/login')}>Login</button>
             <button type="button" onClick={() => navigate('/register')}>Register</button>
+            <a href="#who-we-are">Who we are</a>
+            <a href="#careers">Careers</a>
             <button type="button" onClick={() => navigate('/privacy')}>Privacy</button>
             <button type="button" onClick={() => navigate('/terms')}>Terms</button>
           </div>

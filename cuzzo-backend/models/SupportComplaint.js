@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 
 const supportComplaintSchema = new mongoose.Schema({
+  requestType: {
+    type: String,
+    enum: ['feedback', 'human_support'],
+    default: 'feedback'
+  },
   category: {
     type: String,
     enum: ['App issue', 'Challenge I’m facing', 'Suggestion', 'Other'],

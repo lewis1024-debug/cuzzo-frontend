@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useState } from 'react';
+import api from '../api';
 
 const AuthContext = createContext();
 
@@ -42,6 +43,16 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const logout = useCallback(() => {
+    const activeToken = localStorage.getItem('token');
+    if (activeToken) {
+      fetch(`${api.defaults.baseURL}/auth/session/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${activeToken}` },
+        keepalive: true
+      }).then((response) => {
+        if (!response.ok && response.status !== 401) console.error('Could not revoke the server session:', response.status);
+      }).catch((error) => console.error('Could not revoke the server session:', error));
+    }
     clearAuth();
     setToken(null);
     setUser(null);

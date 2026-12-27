@@ -366,6 +366,18 @@
   object-position: center 35%;
 }
 
+.landing-photo-placeholder {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  border-radius: 24px;
+  background: linear-gradient(145deg, #ed789c, #774fc4 55%, #294eaa);
+  color: rgba(255, 255, 255, .9);
+}
+
 .landing-photo-shade {
   position: absolute;
   inset: 0;
@@ -426,7 +438,21 @@
   object-fit: cover;
 }
 
-.landing-avatar-stack img + img {
+.landing-avatar-stack span {
+  display: grid;
+  width: 37px;
+  height: 37px;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #d65b84;
+  color: #fff;
+  font-weight: 700;
+}
+
+.landing-avatar-stack span + span { background: #7562bd; }
+
+.landing-avatar-stack > * + * {
   margin-left: -12px;
 }
 
@@ -712,6 +738,20 @@
   color: #fff;
 }
 
+.landing-careers {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  background: #fff8fb;
+}
+
+.landing-careers > div { max-width: 700px; }
+.landing-careers h2 { margin: 12px 0; color: #1e3a8a; font-size: clamp(28px, 4vw, 42px); }
+.landing-careers p { color: #657084; line-height: 1.7; }
+.landing-careers > svg { flex: 0 0 auto; color: #e85a82; }
+.landing-careers-link { display: inline-block; margin-top: 6px; color: #b42b58; font-weight: 700; }
+
 .landing-install-section {
   padding: 48px clamp(20px, 6vw, 72px);
   background: #f1f5f9;
@@ -792,7 +832,8 @@
   gap: 8px 18px;
 }
 
-.landing-footer-links button {
+.landing-footer-links button,
+.landing-footer-links a {
   padding: 5px 0;
   border: 0;
   background: transparent;
@@ -803,7 +844,8 @@
   transition: color 0.2s ease;
 }
 
-.landing-footer-links button:hover {
+.landing-footer-links button:hover,
+.landing-footer-links a:hover {
   color: #ffb1bf;
 }
 
@@ -819,7 +861,8 @@
 .landing-install-button:focus-visible,
 .landing-install-help button:focus-visible,
 .landing-dot:focus-visible,
-.landing-footer-links button:focus-visible {
+.landing-footer-links button:focus-visible,
+.landing-footer-links a:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 4px;
 }

@@ -3,7 +3,9 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { createHash, randomBytes } from 'node:crypto';
 import User from '../models/User.js';
+import AuthSession from '../models/AuthSession.js';
 import authMiddleware from '../middleware/auth.js';
+import { recordSessionActivity, SESSION_LIFETIME_MS } from '../utils/authSession.js';
 import { rateLimit } from 'express-rate-limit';
 import { ensureUsernameIndex, isValidUsername, normalizeUsername, USERNAME_MESSAGE } from '../usernames/username.js';
 
@@ -149,7 +151,7 @@ router.post('/register', registerRateLimit, validatePassword, async (req, res) =
       return res.status(400).json({ message: 'User already exists' });
     }
 
-    // const { token: verificationToken, hashedToken } = createVerificationToken();
+    const { token: verificationToken, hashedToken } = createVerificationToken();
     user = new User({
       name,
       username,
@@ -161,25 +163,23 @@ router.post('/register', registerRateLimit, validatePassword, async (req, res) =
       lookingFor,
       country,
       state,
-      isVerified: true
-      // isVerified: false,
-      // verificationToken: hashedToken
+      isVerified: false,
+      verificationToken: hashedToken
     });
 
     await user.save();
 
-    // Temporarily bypass verification emails for testing.
-    // try {
-    //   await sendVerificationEmail(user, verificationToken);
-    // } catch (emailError) {
-    //   console.error('Registration verification email failed:', emailError);
-    //   return res.status(503).json({
-    //     message: 'Account created, but the verification email could not be sent. Please request a resend from the login page.'
-    //   });
-    // }
+    try {
+      await sendVerificationEmail(user, verificationToken);
+    } catch (emailError) {
+      console.error('Registration verification email failed:', emailError);
+      return res.status(503).json({
+        message: 'Account created, but the verification email could not be sent. Please log in to request another verification email.'
+      });
+    }
 
     res.status(201).json({
-      message: 'Account created. You can now log in.'
+      message: 'Account created. Check your email for a verification link before logging in.'
     });
   } catch (err) {
     if (err.code === 11000 && err.keyPattern?.username) {
@@ -206,13 +206,12 @@ router.post('/login', loginRateLimit, async (req, res) => {
       return res.status(400).json({ message: 'Invalid credentials' });
     }
 
-    // Temporarily bypass email verification for testing.
-    // if (!user.isVerified) {
-    //   return res.status(403).json({
-    //     message: 'Please verify your email first',
-    //     canResendVerification: true
-    //   });
-    // }
+    if (!user.isVerified) {
+      return res.status(403).json({
+        message: 'Please verify your email first',
+        canResendVerification: true
+      });
+    }
 
     // Auto-reactivate if user was deactivated (soft delete)
 // Deleted = gone forever, do NOT let them back in
@@ -229,7 +228,18 @@ if (user.isDeactivated) {
 }
 
     // 3. Create token
-    const payload = { user: { id: user.id } };
+    const now = Date.now();
+    let payload = { user: { id: user.id } };
+    try {
+      const session = await AuthSession.create({
+        user: user._id,
+        lastActivity: new Date(now),
+        expiresAt: new Date(now + SESSION_LIFETIME_MS)
+      });
+      payload = { user: { id: user.id }, sid: session.id };
+    } catch (sessionError) {
+      console.error('Could not persist login session:', sessionError.message);
+    }
     const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1h' });
 
     res.json({
@@ -252,6 +262,28 @@ if (user.isDeactivated) {
   } catch (err) {
     console.error(err.message);
     res.status(500).json({ message: 'Server error' });
+  }
+});
+
+router.post('/session/activity', authMiddleware, async (req, res) => {
+  try {
+    const session = await recordSessionActivity(req.sessionId, req.user.id);
+    if (!session) return res.status(401).json({ message: 'Token is not valid' });
+    res.status(204).end();
+  } catch (error) {
+    console.error('Failed to record session activity:', error);
+    res.status(503).json({ message: 'Could not update session' });
+  }
+});
+
+router.post('/session/logout', authMiddleware, async (req, res) => {
+  try {
+    await AuthSession.deleteOne({ _id: req.sessionId, user: req.user.id });
+    req.app.get('io')?.in(`session:${req.sessionId}`).disconnectSockets(true);
+    res.status(204).end();
+  } catch (error) {
+    console.error('Failed to revoke session:', error);
+    res.status(503).json({ message: 'Could not sign out session' });
   }
 });
 
@@ -314,7 +346,8 @@ router.post('/resend-verification', resendVerificationRateLimit, async (req, res
 // @route   POST /api/auth/forgot-password
 // @desc    Send password reset email
 router.post('/forgot-password', forgotPasswordRateLimit, async (req, res) => {
-  const { email } = req.body;
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (!email) return res.status(400).json({ message: 'Email is required' });
   try {
     const user = await User.findOne({ email });
     if (!user) {
@@ -322,23 +355,27 @@ router.post('/forgot-password', forgotPasswordRateLimit, async (req, res) => {
       return res.status(200).json({ message: 'If an account exists with that email, a reset link has been sent' });
     }
 
-    // Create reset token valid for 15 minutes
-    const resetToken = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '15m' });
-    
-    const resetUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/reset-password/${resetToken}`;
+    const { token: resetToken, hashedToken } = createVerificationToken();
+    user.passwordResetToken = hashedToken;
+    user.passwordResetExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    await user.save();
+
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+    const resetUrl = `${frontendUrl}/reset-password/${resetToken}`;
     const safeName = escapeHtml(user.name || 'there');
 
     const mailOptions = {
       from: `"CUZZO'S" <${process.env.EMAIL_USER}>`,
       to: user.email,
       subject: 'CUZZO Password Reset Request',
+      text: `Hi ${user.name || 'there'}, reset your password using this link (valid for 15 minutes): ${resetUrl}`,
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto;">
           <h2 style="color: #ef4444;">CUZZO'S 🔥</h2>
           <p>Hi ${safeName},</p>
           <p>We received a request to reset your password. Click the button below to set a new password.</p>
           <p>This link will expire in 15 minutes.</p>
-          <a href="${resetUrl}" style="background:#ef4444;color:white;padding:12px 24px;text-decoration:none;border-radius:5px;display:inline-block;">Reset Password</a>
+          <a href="${escapeHtml(resetUrl)}" style="background:#ef4444;color:white;padding:12px 24px;text-decoration:none;border-radius:5px;display:inline-block;">Reset Password</a>
           <p style="margin-top:20px;">If you didn't request this, you can safely ignore this email.</p>
         </div>
       `
@@ -360,21 +397,27 @@ router.post('/reset-password/:token', validatePassword, async (req, res) => {
   const { token } = req.params;
 
   try {
-    // Verify token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id);
+    if (!/^[a-f0-9]{64}$/.test(token)) {
+      return res.status(400).json({ message: 'Invalid or expired token' });
+    }
+    const passwordHash = await bcrypt.hash(password, 10);
+    const user = await User.findOneAndUpdate(
+      {
+        passwordResetToken: createHash('sha256').update(token).digest('hex'),
+        passwordResetExpiresAt: { $gt: new Date() }
+      },
+      {
+        $set: { password: passwordHash },
+        $unset: { passwordResetToken: 1, passwordResetExpiresAt: 1 }
+      },
+      { returnDocument: 'after' }
+    );
     if (!user) return res.status(400).json({ message: 'Invalid or expired token' });
-
-    // Update password - pre-save hook will hash it
-    user.password = password;
-    await user.save();
 
     res.status(200).json({ message: 'Password reset successful' });
   } catch (err) {
-    if (err.name === 'TokenExpiredError') {
-      return res.status(400).json({ message: 'Token has expired' });
-    }
-    res.status(400).json({ message: 'Invalid or expired token' });
+    console.error('Password reset failed:', err);
+    res.status(500).json({ message: 'Could not reset password. Please try again.' });
   }
 });
 

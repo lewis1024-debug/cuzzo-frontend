@@ -46,7 +46,8 @@ const privacySections = [
     title: '5. Storage and security',
     paragraphs: [
       'Account and service information is stored on Cuzzo systems and may be processed by the providers described above. Cuzzo uses safeguards intended to protect information, including hashing account passwords. No online service can guarantee perfect security, so choose a unique password and avoid sending financial credentials or other highly sensitive information in a chat.',
-      'Your browser stores sign-in and app state needed for the service. Sign out on shared devices and keep your device and browser up to date.'
+      'Your browser stores sign-in and app state needed for the service. Sign out on shared devices and keep your device and browser up to date.',
+      'You can choose whether to load optional landing-page photos from Unsplash using the privacy choices on the landing page or in Settings. Google Fonts and providers needed for app features can still receive network information. This app currently has no integrated analytics or advertising trackers. Your choice is saved in browser storage on this device.'
     ]
   },
   {

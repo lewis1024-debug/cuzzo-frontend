@@ -64,6 +64,7 @@ if (!isComplete) {
 
   const handleResendVerification = async () => {
     setResendLoading(true);
+    setError('');
     setResendMessage('');
 
     try {
@@ -73,7 +74,7 @@ if (!isComplete) {
       setResendMessage(res.data.message);
       setCanResendVerification(false);
     } catch (err) {
-      setResendMessage(getAuthErrorMessage(err, 'Could not resend verification email'));
+      setError(getAuthErrorMessage(err, 'Could not resend verification email'));
     } finally {
       setResendLoading(false);
     }

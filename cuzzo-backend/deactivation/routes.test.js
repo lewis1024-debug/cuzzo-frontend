@@ -18,7 +18,8 @@ test('requires a valid reason, records it once, and reactivates on login', async
   const user = new User({
     name: 'Test',
     email: 'test@example.com',
-    password: await bcrypt.hash('password', 4)
+    password: await bcrypt.hash('password', 4),
+    isVerified: true
   });
   let updates = 0;
   t.mock.method(User, 'findOneAndUpdate', async (filter, update) => {

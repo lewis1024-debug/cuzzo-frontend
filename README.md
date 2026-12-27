@@ -19,6 +19,8 @@ This project contains both the frontend and backend for Cuzzo:
 - Registration requires a unique, case-insensitive username of 3–20 ASCII letters and numbers, including at least one letter and one number
 - Change usernames in Settings at most once every three calendar months; existing accounts can claim their first username immediately
 - Log in securely with email and password
+- Verify your email before logging in; request a replacement link from the login page
+- Request a password reset link from Settings or the login page; links expire after 15 minutes and can be used once
 - Protected routes for authenticated users only
 - Invalid sessions and sessions inactive for 15 minutes return to the landing page
 
@@ -133,6 +135,9 @@ Create a `.env` file inside the backend folder with values similar to:
 PORT=5000
 MONGO_URI=mongodb://127.0.0.1:27017/cuzzo
 JWT_SECRET=your_super_secret_key
+FRONTEND_URL=http://localhost:5173
+RESEND_API_KEY=your_resend_api_key
+FROM_EMAIL=your_verified_sender@example.com
 CLOUDINARY_CLOUD_NAME=your_cloud_name
 CLOUDINARY_API_KEY=your_api_key
 CLOUDINARY_API_SECRET=your_api_secret
@@ -140,6 +145,8 @@ TWILIO_API_KEY_SID=your_twilio_api_key_sid
 TWILIO_API_KEY_SECRET=your_twilio_api_key_secret
 TWILIO_VERIFY_SERVICE_SID=your_twilio_verify_service_sid
 ```
+
+Email verification and password reset require a Resend API key and a sender address verified with Resend. Set `FRONTEND_URL` to the public frontend origin in production. Registration creates an unverified account even if delivery fails; the user can request another verification email from the login page.
 
 Create a Twilio Verify service with SMS enabled and configure its geographic permissions and fraud protections. Phone numbers must include a country code in E.164 format. Twilio may charge for verification messages; trial accounts can only send to approved recipients. Verification proves access to a number, not identity or legal ownership. The application limits sends per account and IP and limits code attempts; configure shared rate limiting and Twilio fraud controls for multi-instance deployments.
 

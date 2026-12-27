@@ -18,11 +18,21 @@ test('calendar-month username cooldown clamps month ends', () => {
 
 test('username checks, registration, legacy claims, conflicts and cooldowns', async (t) => {
   const previousSecret = process.env.JWT_SECRET;
+  const previousResendKey = process.env.RESEND_API_KEY;
   process.env.JWT_SECRET = 'username-test-secret';
+  process.env.RESEND_API_KEY = 'test-key';
   t.after(() => {
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
+    if (previousResendKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = previousResendKey;
   });
+  const realFetch = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', (url, options) => (
+    url === 'https://api.resend.com/emails'
+      ? Promise.resolve(new Response('{}', { status: 200 }))
+      : realFetch(url, options)
+  ));
   const users = new Map([
     ['legacy', { createdAt: new Date('2020-01-01'), usernameChangedAt: null }],
     ['recent', { username: 'taken1', usernameChangedAt: new Date(), createdAt: new Date() }],

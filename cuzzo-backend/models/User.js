@@ -79,6 +79,8 @@ const userSchema = new mongoose.Schema({
     default: undefined,
     select: false
   },
+  passwordResetToken: { type: String, default: undefined, select: false },
+  passwordResetExpiresAt: { type: Date, default: undefined, select: false },
 
   // PROFILE FIELDS
   age: { type: Number },

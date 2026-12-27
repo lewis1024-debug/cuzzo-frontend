@@ -1,6 +1,8 @@
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { Suspense, useEffect, useLayoutEffect } from 'react'
 import { AuthProvider, useAuth } from './context/AuthContext'
+import { PrivacyProvider } from './context/PrivacyContext'
+import PrivacyChoices from './components/PrivacyChoices'
 import ProtectedRoute from './components/ProtectedRoute'
 import Navbar from './components/Navbar' // <- your navbar
 import { applyAppSettings, loadAppSettings } from './utils/appSettings'
@@ -92,10 +94,13 @@ function AppRoutes() {
 function App() {
   return (
     <AuthProvider>
-      <Router>
-        <AppPreferences />
-        <AppRoutes />
-      </Router>
+      <PrivacyProvider>
+        <Router>
+          <AppPreferences />
+          <AppRoutes />
+          <PrivacyChoices />
+        </Router>
+      </PrivacyProvider>
     </AuthProvider>
   );
 }

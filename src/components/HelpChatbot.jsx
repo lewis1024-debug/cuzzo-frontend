@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
 import { ArrowLeft, ArrowRight, Bot, CheckCircle2, MessageCircle, Send, Sparkles, X } from 'lucide-react';
+import api from '../api';
+import { useAuth } from '../context/AuthContext';
+import { getGuideAnswer } from '../utils/helpGuide';
 import './HelpChatbot.css';
-
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
 const suggestedQuestions = [
   'How does matching work?',
@@ -12,81 +12,13 @@ const suggestedQuestions = [
   'Can I message someone?',
 ];
 
-const getAnswer = (question) => {
-  const text = question.toLowerCase();
-
-  if (/\b(hi|hello|hey|good morning|good evening)\b/.test(text)) {
-    return {
-      text: 'Hey there! I can help you find your way around Cuzzo. What would you like to know?',
-    };
-  }
-
-  if (/\b(match|matching|swipe|like|discover)\b/.test(text)) {
-    return {
-      text: 'Browse profiles and swipe right on someone you like. When you both like each other, you’ll match and can start chatting.',
-      action: { label: 'Explore profiles', path: '/swipe' },
-    };
-  }
-
-  if (/\b(message|messag|chat|conversation)\b/.test(text)) {
-    return {
-      text: 'You can start a chat after you match. Open Chats to pick up a conversation, or explore profiles to find someone new.',
-      action: { label: 'Explore profiles', path: '/swipe' },
-    };
-  }
-
-  if (/\b(start|get started|join|sign up|register|account|create profile)\b/.test(text)) {
-    return {
-      text: 'Create a free account with Register, then add your photos and bio to complete your profile and start meeting people.',
-      action: { label: 'Create an account', path: '/register' },
-    };
-  }
-
-  if (/\b(profile|photo|picture|bio|edit)\b/.test(text)) {
-    return {
-      text: 'Your profile is where you share your photos and bio. Sign in to view and update it.',
-      action: { label: 'Sign in', path: '/login' },
-    };
-  }
-
-  if (/\b(location|near|nearby|age|preference|preferences)\b/.test(text)) {
-    return {
-      text: 'Cuzzo helps you discover people based on preferences, age, and location. You can set these up as you complete your profile.',
-      action: { label: 'Get started', path: '/register' },
-    };
-  }
-
-  if (/\b(safe|safety|privacy|private|data|terms)\b/.test(text)) {
-    return {
-      text: 'You can read how we handle your information in our Privacy Policy, or review the Terms of Service.',
-      action: { label: 'Read privacy policy', path: '/privacy' },
-    };
-  }
-
-  if (/\b(password|forgot|reset|login|log in|sign in)\b/.test(text)) {
-    return {
-      text: 'You can sign in to your account, or choose “Forgot password?” on the sign-in page to reset your password.',
-      action: { label: 'Go to sign in', path: '/login' },
-    };
-  }
-
-  if (/\b(help|what can you do|what is cuzzo|about)\b/.test(text)) {
-    return {
-      text: 'Cuzzo is a dating app for genuine connections. Create a profile, discover people, match when the interest is mutual, and chat.',
-      action: { label: 'How it works', path: '/#how-cuzzo-works' },
-    };
-  }
-
-  return {
-    text: 'I can help with getting started, profiles, matching, chatting, and account basics. Try one of the questions below.',
-  };
-};
-
 export default function HelpChatbot() {
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [complaintOpen, setComplaintOpen] = useState(false);
+  const [humanRequest, setHumanRequest] = useState(false);
   const [complaint, setComplaint] = useState({ category: 'App issue', email: '', message: '' });
   const [complaintLoading, setComplaintLoading] = useState(false);
   const [complaintError, setComplaintError] = useState('');
@@ -95,10 +27,11 @@ export default function HelpChatbot() {
     {
       id: 1,
       sender: 'bot',
-      text: 'Hi! I’m Cuzzo’s guide. Ask me how things work or where to find something.',
+      text: 'Hi! I’m Cuzzo’s automated guide. Ask me how the app works or request a person for support.',
     },
   ]);
   const messageListRef = useRef(null);
+  const messageIdRef = useRef(1);
 
   useEffect(() => {
     if (isOpen && messageListRef.current) {
@@ -112,6 +45,7 @@ export default function HelpChatbot() {
       setIsOpen(true);
     };
     const openComplaint = () => {
+      setHumanRequest(false);
       setComplaintError('');
       setComplaintSent(false);
       setComplaintOpen(true);
@@ -125,17 +59,28 @@ export default function HelpChatbot() {
     };
   }, []);
 
+  const openSupportForm = (human) => {
+    setHumanRequest(human);
+    setComplaint((current) => ({ ...current, category: human ? 'Other' : current.category }));
+    setComplaintError('');
+    setComplaintSent(false);
+    setComplaintOpen(true);
+  };
+
   const sendMessage = (question) => {
     const text = question.trim();
     if (!text) return;
 
-    const answer = getAnswer(text);
+    const answer = getGuideAnswer(text, isAuthenticated);
+    const userMessageId = ++messageIdRef.current;
+    const botMessageId = ++messageIdRef.current;
     setMessages((current) => [
       ...current,
-      { id: Date.now(), sender: 'user', text },
-      { id: Date.now() + 1, sender: 'bot', ...answer },
+      { id: userMessageId, sender: 'user', text },
+      { id: botMessageId, sender: 'bot', ...answer },
     ]);
     setInput('');
+    if (answer.human) openSupportForm(true);
   };
 
   const submitComplaint = async (event) => {
@@ -144,7 +89,7 @@ export default function HelpChatbot() {
     setComplaintLoading(true);
 
     try {
-      await axios.post(`${API_URL}/api/support/complaints`, complaint);
+      await api.post('/support/complaints', { ...complaint, requestType: humanRequest ? 'human_support' : 'feedback' });
       setComplaintSent(true);
     } catch (error) {
       setComplaintError(error?.response?.data?.message || 'We could not send your feedback. Please try again.');
@@ -170,7 +115,7 @@ export default function HelpChatbot() {
             </div>
             <div className="help-chat-heading">
               <strong>Cuzzo Guide</strong>
-              <span><i /> Here to help</span>
+              <span><i /> Automated guide</span>
             </div>
             <button
               type="button"
@@ -184,14 +129,17 @@ export default function HelpChatbot() {
 
           <div className="help-chat-intro">
             <span><Sparkles size={14} /> YOUR CUZZO GUIDE</span>
-            <p>Questions about finding your way around? I’m all ears.</p>
+            <p>Ask a question for an automatic answer, or request a person below.</p>
             <button
               type="button"
               className="help-chat-feedback-link"
-              onClick={() => setComplaintOpen(true)}
+              onClick={() => openSupportForm(true)}
             >
-              <MessageCircle size={14} /> Share feedback or report a challenge
+              <MessageCircle size={14} /> Request a person
               <ArrowRight size={14} />
+            </button>
+            <button type="button" className="help-chat-feedback-link" onClick={() => openSupportForm(false)}>
+              <MessageCircle size={14} /> Share feedback or report a challenge <ArrowRight size={14} />
             </button>
           </div>
 
@@ -204,7 +152,7 @@ export default function HelpChatbot() {
                 <div className="help-chat-feedback-success" role="status">
                   <span><CheckCircle2 size={26} /></span>
                   <h3>Thanks for letting us know</h3>
-                  <p>Your feedback has been sent to the Cuzzo team. It helps us make the app better.</p>
+                  <p>Your message was saved for the Cuzzo team. This is not live chat and a response is not guaranteed.</p>
                   <button type="button" onClick={closeComplaintForm}>Back to chat</button>
                 </div>
               ) : (
@@ -212,8 +160,8 @@ export default function HelpChatbot() {
                   <div className="help-chat-feedback-heading">
                     <span><Sparkles size={15} /></span>
                     <div>
-                      <h3>Tell us what’s up</h3>
-                      <p>Share an app issue, a challenge, or an idea. We’re listening.</p>
+                      <h3>{humanRequest ? 'Request human support' : 'Tell us what’s up'}</h3>
+                      <p>{humanRequest ? 'This sends a request for review, not a live chat. Provide an email so the team can reply if available.' : 'Share an app issue, a challenge, or an idea.'}</p>
                     </div>
                   </div>
                   <form className="help-chat-feedback-form" onSubmit={submitComplaint}>
@@ -241,7 +189,7 @@ export default function HelpChatbot() {
                     />
                     <span className="help-chat-character-count">{complaint.message.length}/2000</span>
 
-                    <label htmlFor="help-feedback-email">Email for a reply <span>(optional)</span></label>
+                    <label htmlFor="help-feedback-email">Email for a reply {!humanRequest && <span>(optional)</span>}</label>
                     <input
                       id="help-feedback-email"
                       type="email"
@@ -249,11 +197,12 @@ export default function HelpChatbot() {
                       onChange={(event) => setComplaint({ ...complaint, email: event.target.value })}
                       placeholder="you@example.com"
                       maxLength={254}
+                      required={humanRequest}
                     />
                     <p className="help-chat-feedback-note">Please don’t include passwords or sensitive personal information.</p>
                     {complaintError && <p className="help-chat-feedback-error" role="alert">{complaintError}</p>}
                     <button type="submit" disabled={complaintLoading || complaint.message.trim().length < 10}>
-                      {complaintLoading ? 'Sending...' : 'Send to Cuzzo'} <ArrowRight size={15} />
+                      {complaintLoading ? 'Sending...' : humanRequest ? 'Submit support request' : 'Send to Cuzzo'} <ArrowRight size={15} />
                     </button>
                   </form>
                 </>
