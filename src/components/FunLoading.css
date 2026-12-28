@@ -8,6 +8,20 @@
   background: rgba(32, 18, 30, .88);
   color: #fff;
 }
+.fun-loading-background {
+  position: fixed;
+  z-index: 9999;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: min(440px, calc(100% - 32px));
+  transform: translateX(-50%);
+  border-radius: 18px;
+  padding: 0 16px;
+  background: rgba(32, 18, 30, .94);
+  color: #fff;
+  pointer-events: none;
+}
+.fun-loading-background .fun-loading-content { margin: 14px auto; }
 .fun-loading-content {
   display: flex;
   flex-direction: column;

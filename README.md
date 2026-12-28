@@ -114,6 +114,12 @@ cuzzo-backend/
 
 ## Getting Started
 
+### Backend wake-up
+
+`GET /api/health` is an unauthenticated, database-independent process health check. The frontend calls it in the background on startup. A successful response does not guarantee that MongoDB is available.
+
+To keep a deployed service warm, configure an UptimeRobot HTTP(s) monitor for `https://cuzzo-backend.onrender.com/api/health` at a 5-minute interval. This can reduce cold starts, but does not guarantee uptime or a response under 200 ms; a stopped Render instance must still start before it can respond.
+
 ### 1. Install dependencies
 
 From the frontend folder:

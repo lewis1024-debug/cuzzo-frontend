@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { Suspense, useEffect, useLayoutEffect } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { PrivacyProvider } from './context/PrivacyContext'
 import PrivacyChoices from './components/PrivacyChoices'
@@ -7,6 +7,8 @@ import ProtectedRoute from './components/ProtectedRoute'
 import Navbar from './components/Navbar' // <- your navbar
 import { applyAppSettings, loadAppSettings, saveAppSettings } from './utils/appSettings'
 import api from './api'
+import { apiBaseUrl } from './apiConfig'
+import FunLoading from './components/FunLoading'
 import { useMessageNotifications } from './hooks/useMessageNotifications'
 import './app-theme.css'
 
@@ -130,10 +132,37 @@ function AppRoutes() {
 }
 
 function App() {
+  const [warmingUp, setWarmingUp] = useState(true);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    const timeout = window.setTimeout(() => controller.abort(), 45000);
+    fetch(`${apiBaseUrl}/health`, { signal: controller.signal, cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Health check returned ${response.status}`);
+        const data = await response.json();
+        if (data.ok !== true || data.status !== 'awake') throw new Error('Invalid health check response');
+      })
+      .catch((error) => {
+        if (active) console.warn('Backend warm-up failed:', error);
+      })
+      .finally(() => {
+        window.clearTimeout(timeout);
+        if (active) setWarmingUp(false);
+      });
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, []);
+
   return (
     <AuthProvider>
       <PrivacyProvider>
         <Router>
+          <FunLoading active={warmingUp} kind="wake" background />
           <AppPreferences />
           <AppRoutes />
           <PrivacyChoices />

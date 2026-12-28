@@ -9,7 +9,7 @@ const settings = {
   chat: { getMessages: getChatMessages, delay: 2000, interval: 2500 }
 };
 
-export default function FunLoading({ active, kind, progress }) {
+export default function FunLoading({ active, kind, progress, background = false }) {
   const [state, setState] = useState({ visible: false, index: 0, messages: [], patient: false });
   const [dismissed, setDismissed] = useState(false);
 
@@ -19,7 +19,8 @@ export default function FunLoading({ active, kind, progress }) {
       setDismissed(false);
       return undefined;
     }
-    const { getMessages, delay, interval } = settings[kind];
+    const { getMessages, interval } = settings[kind];
+    const delay = background ? 1000 : settings[kind].delay;
     setState({ visible: false, index: 0, messages: getMessages(), patient: false });
     let rotate;
     const show = window.setTimeout(() => {
@@ -32,7 +33,7 @@ export default function FunLoading({ active, kind, progress }) {
       window.clearInterval(rotate);
       window.clearTimeout(patient);
     };
-  }, [active, kind]);
+  }, [active, kind, background]);
 
   if (!active || !state.visible || dismissed || !state.messages.length) return null;
   const content = (
@@ -44,8 +45,8 @@ export default function FunLoading({ active, kind, progress }) {
       {kind === 'upload' && Number.isFinite(progress) ? (
         <div className="fun-progress"><span>{funCopy.uploading(progress)}</span><progress max="100" value={progress} /></div>
       ) : <span className="fun-dots" aria-hidden="true"><i /><i /><i /></span>}
-      {kind === 'wake' && <><button type="button" onClick={() => setDismissed(true)}>{funCopy.back}</button><small>{funCopy.requestContinues}</small></>}
+      {kind === 'wake' && !background && <><button type="button" onClick={() => setDismissed(true)}>{funCopy.back}</button><small>{funCopy.requestContinues}</small></>}
     </div>
   );
-  return kind === 'wake' ? <div className="fun-loading-overlay">{content}</div> : content;
+  return kind === 'wake' ? <div className={background ? 'fun-loading-background' : 'fun-loading-overlay'}>{content}</div> : content;
 }
