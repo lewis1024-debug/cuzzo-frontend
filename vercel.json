@@ -3,7 +3,7 @@
     {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "cuzzo-frontend.vercel.app" }],
-      "destination": "https://cuzzo.com.ng/:path*",
+      "destination": "https://www.cuzzo.com.ng/:path*",
       "statusCode": 301
     }
   ],

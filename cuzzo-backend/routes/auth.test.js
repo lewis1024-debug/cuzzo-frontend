@@ -95,7 +95,7 @@ test('verification and password reset emails support complete, single-use flows'
   };
   assert.equal((await post('/register', registration)).status, 201);
   assert.equal(user.isVerified, false);
-  assert.match(emails.at(-1).html, /<img src="https:\/\/cuzzo\.com\.ng\/cuzzo-logo\.png" alt="Cuzzo" width="32" height="32"/);
+  assert.match(emails.at(-1).html, /<img src="https:\/\/www\.cuzzo\.com\.ng\/cuzzo-logo\.png" alt="Cuzzo" width="32" height="32"/);
   assert.match(emails.at(-1).html, /Find your vibe\. Find your people\./);
   assert.match(emails.at(-1).html, /Found this in Spam\?[\s\S]*<b>Not Spam<\/b>[\s\S]*<b>Move to Inbox<\/b>[\s\S]*© 2026 Cuzzo/);
   assert.match(emails.at(-1).html, /Hi &lt;Test &amp; Friend&gt;/);
@@ -103,7 +103,7 @@ test('verification and password reset emails support complete, single-use flows'
   assert.match(emails.at(-1).text, /Not spam.*contacts/);
   assert.match(emails.at(-1).html, /Not spam.*contacts/);
   const verificationUrl = new URL(emails.at(-1).text.match(/https:\/\/\S+/)[0]);
-  assert.equal(verificationUrl.origin + verificationUrl.pathname, 'https://cuzzo.com.ng/verify-email');
+  assert.equal(verificationUrl.origin + verificationUrl.pathname, 'https://www.cuzzo.com.ng/verify-email');
   const firstVerificationToken = verificationUrl.searchParams.get('token');
   assert.notEqual(user.verificationToken, firstVerificationToken);
   const blocked = await post('/login', { email: user.email, password: registration.password });
@@ -128,7 +128,7 @@ test('verification and password reset emails support complete, single-use flows'
   assert.equal((await post('/login', { email: user.email, password: registration.password })).status, 200);
 
   assert.equal((await post('/forgot-password', { email: ' TEST@example.com ' })).status, 200);
-  assert.match(emails.at(-1).html, /<img src="https:\/\/cuzzo\.com\.ng\/cuzzo-logo\.png" alt="Cuzzo" width="32" height="32"/);
+  assert.match(emails.at(-1).html, /<img src="https:\/\/www\.cuzzo\.com\.ng\/cuzzo-logo\.png" alt="Cuzzo" width="32" height="32"/);
   assert.match(emails.at(-1).html, /Find your vibe\. Find your people\./);
   assert.match(emails.at(-1).html, /Found this in Spam\?[\s\S]*<b>Not Spam<\/b>[\s\S]*<b>Move to Inbox<\/b>[\s\S]*© 2026 Cuzzo/);
   assert.match(emails.at(-1).html, /Hi &lt;Test &amp; Friend&gt;/);
@@ -137,7 +137,7 @@ test('verification and password reset emails support complete, single-use flows'
   assert.match(emails.at(-1).text, /Not spam.*contacts/);
   assert.match(emails.at(-1).html, /Not spam.*contacts/);
   const resetUrl = new URL(emails.at(-1).text.match(/https:\/\/\S+/)[0]);
-  assert.equal(resetUrl.origin + resetUrl.pathname, 'https://cuzzo.com.ng/reset-password');
+  assert.equal(resetUrl.origin + resetUrl.pathname, 'https://www.cuzzo.com.ng/reset-password');
   assert.ok(emails.at(-1).html.includes(resetUrl.href));
   const resetToken = resetUrl.searchParams.get('token');
   assert.equal(user.passwordResetToken, createHash('sha256').update(resetToken).digest('hex'));

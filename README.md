@@ -148,7 +148,7 @@ TWILIO_API_KEY_SECRET=your_twilio_api_key_secret
 TWILIO_VERIFY_SERVICE_SID=your_twilio_verify_service_sid
 ```
 
-Email verification and password reset require a Resend API key and a sender address verified with Resend. Set `FRONTEND_URL=https://cuzzo.com.ng` and `APP_URL=https://cuzzo.com.ng` in the Vercel and Render environment dashboards. Email links use `FRONTEND_URL`, then `APP_URL`, and default to `https://cuzzo.com.ng`. For local development, set `FRONTEND_URL=http://localhost:5173`. Registration creates an unverified account even if delivery fails; the user can request another verification email from the login page.
+Email verification and password reset require a Resend API key and a sender address verified with Resend. Set `FRONTEND_URL=https://www.cuzzo.com.ng` and `APP_URL=https://www.cuzzo.com.ng` in the Render environment dashboard. Email links use `FRONTEND_URL`, then `APP_URL`, and default to `https://www.cuzzo.com.ng`. For local development, set `FRONTEND_URL=http://localhost:5173`. Registration creates an unverified account even if delivery fails; the user can request another verification email from the login page.
 
 ### Admin panel
 
@@ -176,7 +176,7 @@ Admin sidebar badges show unseen pending reports, open support tickets, and toda
 
 Analytics are grouped by UTC day. Daily login and next-day retention tracking begins when this version is deployed; earlier login history is unavailable. Members can open the notification bell to read support replies and broadcasts. Marking an item read clears its unread count.
 
-Notification, verification, and password reset emails load the Cuzzo logo from `https://cuzzo.com.ng/cuzzo-logo.png`; it must be publicly accessible for email clients to display it. Some email clients block images until recipients allow them.
+Notification, verification, and password reset emails load the Cuzzo logo from `https://www.cuzzo.com.ng/cuzzo-logo.png`; it must be publicly accessible for email clients to display it. Some email clients block images until recipients allow them.
 
 ### Launch database cleanup
 
@@ -196,7 +196,7 @@ Production builds use `https://cuzzo-backend.onrender.com/api` for all frontend 
 VITE_API_URL=http://localhost:5000
 ```
 
-The Vercel domain configuration must serve `cuzzo.com.ng` as the primary domain without redirecting it to `www.cuzzo.com.ng`; the manifest's start URL and scope must match the served origin. The old Vercel hostname redirects to the primary domain. Production MongoDB is configured on the backend host with `MONGODB_URI` (or legacy `MONGO_URI`), not in the frontend.
+The Vercel domain configuration serves `www.cuzzo.com.ng` as the primary domain and redirects `cuzzo.com.ng` to it; the manifest's start URL and scope match the primary origin. The old Vercel hostname redirects to the primary domain. Production MongoDB is configured on the backend host with `MONGODB_URI` (or legacy `MONGO_URI`), not in the frontend.
 
 Sign-in and registration require Cloudflare Turnstile. Set `VITE_TURNSTILE_SITE_KEY` for the frontend build and `TURNSTILE_SECRET_KEY` in the backend environment. Vite exposes `VITE_` variables to the browser, so keep the secret only on the backend. Configure the widget's allowed hostnames in Cloudflare and deploy both services; if the backend runs on Render, set the secret on Render rather than only on Vercel. For local development, set the site key in the frontend `.env` and the secret in `cuzzo-backend/.env`.
 

@@ -1,10 +1,10 @@
 {
-  "id": "https://cuzzo.com.ng/",
+  "id": "https://www.cuzzo.com.ng/",
   "name": "Cuzzo",
   "short_name": "Cuzzo",
   "description": "Discover people, make meaningful connections, and chat on Cuzzo.",
-  "start_url": "https://cuzzo.com.ng/",
-  "scope": "https://cuzzo.com.ng/",
+  "start_url": "https://www.cuzzo.com.ng/",
+  "scope": "https://www.cuzzo.com.ng/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#1e3a8a",

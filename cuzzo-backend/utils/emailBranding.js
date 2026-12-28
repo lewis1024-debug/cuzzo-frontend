@@ -3,7 +3,7 @@ export const emailHeader = `
     <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto;">
       <tr>
         <td style="vertical-align:middle;padding-right:8px;">
-          <img src="https://cuzzo.com.ng/cuzzo-logo.png" alt="Cuzzo" width="32" height="32" style="display:block;border-radius:8px;" />
+          <img src="https://www.cuzzo.com.ng/cuzzo-logo.png" alt="Cuzzo" width="32" height="32" style="display:block;border-radius:8px;" />
         </td>
         <td style="vertical-align:middle;">
           <span style="font-size:28px;font-weight:900;color:#FF2D55;letter-spacing:1px;">CUZZO</span>

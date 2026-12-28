@@ -101,7 +101,7 @@ test('email templates include correct deep links, unsubscribe and safe preview e
   const digest = createEmailContent('NEW_JOINER_DIGEST', { newUserCount: 3 }, userId);
   assert.match(digest.html, /\/discover/);
   for (const email of [message, match, profile, digest]) {
-    assert.match(email.html, /<img src="https:\/\/cuzzo\.com\.ng\/cuzzo-logo\.png" alt="Cuzzo" width="32" height="32"/);
+    assert.match(email.html, /<img src="https:\/\/www\.cuzzo\.com\.ng\/cuzzo-logo\.png" alt="Cuzzo" width="32" height="32"/);
     assert.match(email.html, /Find your vibe\. Find your people\./);
     assert.match(email.html, /Found this in Spam\?[\s\S]*<b>Not Spam<\/b>[\s\S]*<b>Move to Inbox<\/b>[\s\S]*© 2026 Cuzzo/);
     assert.match(email.html, /Manage Preferences[\s\S]*Unsubscribe/);
@@ -117,7 +117,7 @@ test('frontend URL uses configured precedence and rejects invalid schemes', (t) 
   });
   delete process.env.FRONTEND_URL;
   delete process.env.APP_URL;
-  assert.equal(getFrontendUrl(), 'https://cuzzo.com.ng');
+  assert.equal(getFrontendUrl(), 'https://www.cuzzo.com.ng');
   process.env.APP_URL = 'https://app.example/';
   assert.equal(getFrontendUrl(), 'https://app.example');
   process.env.FRONTEND_URL = 'https://frontend.example/';
@@ -255,9 +255,9 @@ test('overdue profile views are combined in one batch and exclude incognito view
   t.mock.method(globalThis, 'fetch', async (_url, options) => { payload = JSON.parse(options.body); return new Response('{"id":"sent"}', { status: 200 }); });
   await processPendingEmails(['PROFILE_VIEW']);
   assert.match(payload.subject, /Alex/);
-  assert.ok(payload.text.includes(`https://cuzzo.com.ng/login?next=/profile&userId=${senderId}`));
-  assert.ok(payload.html.includes(`https://cuzzo.com.ng/login?next=/profile&amp;userId=${senderId}`));
-  assert.ok(payload.text.includes('Unsubscribe: https://cuzzo.com.ng/settings/notifications'));
+  assert.ok(payload.text.includes(`https://www.cuzzo.com.ng/login?next=/profile&userId=${senderId}`));
+  assert.ok(payload.html.includes(`https://www.cuzzo.com.ng/login?next=/profile&amp;userId=${senderId}`));
+  assert.ok(payload.text.includes('Unsubscribe: https://www.cuzzo.com.ng/settings/notifications'));
   assert.doesNotMatch(payload.subject + payload.html, /Hidden/);
   assert.equal(writes.at(-1).update.$set.status, 'sent');
   assert.equal(writes.at(-1).filter.userId, userId);

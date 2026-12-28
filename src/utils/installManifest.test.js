@@ -4,9 +4,9 @@ import test from 'node:test';
 
 test('manifest provides valid install icons and a scoped start URL', async () => {
   const manifest = JSON.parse(await readFile(new URL('../../public/manifest.json', import.meta.url), 'utf8'));
-  assert.equal(manifest.id, 'https://cuzzo.com.ng/');
-  assert.equal(manifest.start_url, 'https://cuzzo.com.ng/');
-  assert.equal(manifest.scope, 'https://cuzzo.com.ng/');
+  assert.equal(manifest.id, 'https://www.cuzzo.com.ng/');
+  assert.equal(manifest.start_url, 'https://www.cuzzo.com.ng/');
+  assert.equal(manifest.scope, 'https://www.cuzzo.com.ng/');
   assert.equal(manifest.display, 'standalone');
   assert.ok(manifest.start_url.startsWith(manifest.scope));
   for (const size of [192, 512]) {
