@@ -1,9 +1,8 @@
 import axios from 'axios';
+import { apiBaseUrl } from './apiConfig';
 
 const api = axios.create({
-  baseURL: `${(import.meta.env.VITE_API_URL || (import.meta.env.PROD
-    ? 'https://cuzzo-backend.onrender.com'
-    : 'http://localhost:5000')).replace(/\/$/, '')}/api`,
+  baseURL: apiBaseUrl,
 });
 
 api.interceptors.request.use((config) => {

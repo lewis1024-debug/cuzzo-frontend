@@ -1,13 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
+import { apiBaseUrl as API_URL } from '../apiConfig';
 import './Chat.css';
 import { getProfileImage } from '../utils/avatar';
 import { getConversationMeta, markConversationRead, syncUnreadStateFromChats } from '../utils/chatState';
-
-const API_URL = `${(import.meta.env.VITE_API_URL || (import.meta.env.PROD
-  ? 'https://cuzzo-backend.onrender.com'
-  : 'http://localhost:5000')).replace(/\/$/, '')}/api`;
 
 const Chats = () => {
   const [chats, setChats] = useState([]);

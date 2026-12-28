@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import { apiOrigin as API_URL } from '../apiConfig';
 import './SwipePage.css';
 import { useNavigate } from 'react-router-dom';
 import { formatProfileLocation, rankProfilesByLocation } from '../utils/locationData';
@@ -9,9 +10,6 @@ import InterestPicker from '../components/InterestPicker';
 import { DISCOVER_INTERESTS } from '../utils/discoverOptions';
 import { COUNTRIES } from '../utils/countries';
 
-const API_URL = (import.meta.env.VITE_API_URL || (import.meta.env.PROD
-  ? 'https://cuzzo-backend.onrender.com'
-  : 'http://localhost:5000')).replace(/\/$/, '');
 const FILTER_STORAGE_KEY = 'cuzzo-discover-filters-v1';
 const DISTANCE_OPTIONS = [5, 10, 25, 50, 100];
 const GENDER_OPTIONS = ['all', 'women', 'men', 'non-binary'];

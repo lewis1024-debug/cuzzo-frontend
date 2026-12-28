@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { apiOrigin as API_URL } from '../apiConfig';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getAuthErrorMessage } from '../utils/authError';
@@ -8,8 +9,6 @@ import BrandMark from '../components/BrandMark';
 import Turnstile from '../components/Turnstile';
 import { getNotificationDestination } from '../utils/notificationDestination';
 import './Auth.css';
-
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
 function Login() {
   const [formData, setFormData] = useState({ email: '', password: '' });
@@ -49,6 +48,7 @@ function Login() {
     };
 
     try {
+      console.log('Login API URL:', `${API_URL}/api/auth/login`);
       const res = await axios.post(`${API_URL}/api/auth/login`, dataToSend);
       login(res.data.user, res.data.token);
       const loggedInUser = res.data.user;

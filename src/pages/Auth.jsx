@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { apiBaseUrl } from '../apiConfig';
 
 export default function Auth({ onLogin }) {
   const [isLogin, setIsLogin] = useState(true);
@@ -8,7 +9,7 @@ export default function Auth({ onLogin }) {
     e.preventDefault();
     const endpoint = isLogin ? '/login' : '/register';
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/auth${endpoint}`, {
+      const res = await fetch(`${apiBaseUrl}/auth${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(form)

@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import axios from 'axios';
+import { apiOrigin as API_URL } from '../apiConfig';
 import './Auth.css';
-
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
 function ForgotPassword() {
   const { state } = useLocation();

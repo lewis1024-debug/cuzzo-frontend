@@ -1,6 +1,7 @@
 import ImageCropper from '../components/ImageCropper';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
+import { apiBaseUrl as API_URL } from '../apiConfig';
 import {
   ArrowLeft, BadgeCheck, BriefcaseBusiness, Check, ChevronLeft, ChevronRight, CircleHelp,
   Eye, GraduationCap, Heart, ImagePlus, LogOut, MapPin, Pencil, ShieldCheck, Sparkles,
@@ -13,9 +14,6 @@ import PhoneVerification from '../components/PhoneVerification';
 import { countryOptions, formatProfileLocation, getStateOptions, updateLocationFields } from '../utils/locationData';
 import './Profile.css';
 
-const API_URL = `${(import.meta.env.VITE_API_URL || (import.meta.env.PROD
-  ? 'https://cuzzo-backend.onrender.com'
-  : 'http://localhost:5000')).replace(/\/$/, '')}/api`;
 const EMPTY_PRIVACY = {
   whoCanSeeMe: 'everyone',
   showInSwipe: true,

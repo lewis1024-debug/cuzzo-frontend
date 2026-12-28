@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import axios from 'axios';
+import { apiOrigin as API_URL } from '../apiConfig';
 import { Ban, Flag, X } from 'lucide-react';
 import './ProfileSafetyActions.css';
 
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 const reportReasons = ['Fake', 'Harassment', 'Inappropriate', 'Spam'];
 
 export default function ProfileSafetyActions({ userId, onBlocked, onAction, menu = false }) {

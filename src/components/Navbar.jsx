@@ -3,13 +3,10 @@ import { FaComments, FaCog, FaFire, FaHeart, FaUser } from 'react-icons/fa';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import api from '../api';
+import { apiBaseUrl as API_URL } from '../apiConfig';
 import './Navbar.css';
 import { getUnreadMessagesCount, syncUnreadStateFromChats } from '../utils/chatState';
 import NotificationBell from './NotificationBell';
-
-const API_URL = `${(import.meta.env.VITE_API_URL || (import.meta.env.PROD
-  ? 'https://cuzzo-backend.onrender.com'
-  : 'http://localhost:5000')).replace(/\/$/, '')}/api`;
 
 function Navbar() {
   const [clicked, setClicked] = useState(null);

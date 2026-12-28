@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import api from '../api';
+import { apiBaseUrl as API_URL } from '../apiConfig';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, LogOut, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -12,9 +13,6 @@ import EmailPreferences from '../components/EmailPreferences';
 import { loadAppSettings, saveAppSettings } from '../utils/appSettings';
 import './Settings.css';
 
-const API_URL = `${(import.meta.env.VITE_API_URL || (import.meta.env.PROD
-  ? 'https://cuzzo-backend.onrender.com'
-  : 'http://localhost:5000')).replace(/\/$/, '')}/api`;
 const REMOTE_SETTINGS = new Set([
   'whoCanMessage',
   'showOnlineStatus',

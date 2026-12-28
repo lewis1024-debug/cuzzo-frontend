@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import api from '../api';
+import { apiOrigin as API_URL } from '../apiConfig';
 import { Download, Eye, FileText, Image, MapPin, Plus, Reply, ShieldCheck, Smile, Trash2, X } from 'lucide-react';
 import './Chat.css';
 import { getProfileImage } from '../utils/avatar';
@@ -11,7 +12,6 @@ import { connectSocket } from '../utils/socketClient';
 import ProfileSafetyActions from '../components/ProfileSafetyActions';
 import ChatGuidelines from '../components/ChatGuidelines';
 
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 const MESSAGE_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥'];
 
 const groupMessageReactions = (reactions, currentUserId) => {

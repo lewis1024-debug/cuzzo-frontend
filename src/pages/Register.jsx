@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import axios from 'axios';
+import { apiOrigin as API_URL } from '../apiConfig';
 import { Eye, EyeOff, Check, X } from 'lucide-react';
 import { getAuthErrorMessage } from '../utils/authError';
 import { countryOptions, getStateOptions } from '../utils/locationData';
@@ -8,10 +9,6 @@ import useUsernameAvailability, { normalizeUsername, USERNAME_HINT } from '../ho
 import BrandMark from '../components/BrandMark';
 import Turnstile from '../components/Turnstile';
 import './Auth.css';
-
-const API_URL = (import.meta.env.VITE_API_URL || (import.meta.env.PROD
-  ? 'https://cuzzo-backend.onrender.com'
-  : 'http://localhost:5000')).replace(/\/$/, '');
 
 function Register() {
   const location = useLocation();

@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
+import { apiOrigin as API_URL } from '../apiConfig';
 import { Eye, EyeOff, Check, X } from 'lucide-react';
 import './Auth.css';
-
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
 
 function ResetPassword() {
   const [password, setPassword] = useState('');

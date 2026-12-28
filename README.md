@@ -190,11 +190,13 @@ Confirmed cleanup checks for a locally running backend, not Atlas connection cou
 
 Create a Twilio Verify service with SMS enabled and configure its geographic permissions and fraud protections. Phone numbers must include a country code in E.164 format. Twilio may charge for verification messages; trial accounts can only send to approved recipients. Verification proves access to a number, not identity or legal ownership. The application limits sends per account and IP and limits code attempts; configure shared rate limiting and Twilio fraud controls for multi-instance deployments.
 
-If the frontend needs to point to a different backend URL, create a frontend `.env` file:
+Production builds use `https://cuzzo-backend.onrender.com/api` for all frontend domains. For local development, set the backend origin in a frontend `.env` file:
 
 ```env
 VITE_API_URL=http://localhost:5000
 ```
+
+The Vercel domain configuration must serve `cuzzo.com.ng` as the primary domain without redirecting it to `www.cuzzo.com.ng`; the manifest's start URL and scope must match the served origin. The old Vercel hostname redirects to the primary domain. Production MongoDB is configured on the backend host with `MONGODB_URI` (or legacy `MONGO_URI`), not in the frontend.
 
 Sign-in and registration require Cloudflare Turnstile. Set `VITE_TURNSTILE_SITE_KEY` for the frontend build and `TURNSTILE_SECRET_KEY` in the backend environment. Vite exposes `VITE_` variables to the browser, so keep the secret only on the backend. Configure the widget's allowed hostnames in Cloudflare and deploy both services; if the backend runs on Render, set the secret on Render rather than only on Vercel. For local development, set the site key in the frontend `.env` and the secret in `cuzzo-backend/.env`.
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import { apiOrigin as API_URL } from '../apiConfig';
 import { ArrowRight, Eye, Heart, ImagePlus, Moon, Sparkles, Sun, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import './CompleteProfile.css';
@@ -9,10 +10,6 @@ import { loadAppSettings, saveAppSettings } from '../utils/appSettings';
 import ImageCropper from '../components/ImageCropper';
 import PhoneVerification from '../components/PhoneVerification';
 import { useAuth } from '../context/AuthContext';
-
-const API_URL = (import.meta.env.VITE_API_URL || (import.meta.env.PROD
-  ? 'https://cuzzo-backend.onrender.com'
-  : 'http://localhost:5000')).replace(/\/$/, '');
 
 const emptyForm = {
   name: '',

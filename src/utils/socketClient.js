@@ -1,6 +1,5 @@
 import { io } from 'socket.io-client';
-
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+import { apiOrigin as API_URL } from '../apiConfig';
 
 let socket = null;
 let activeToken = null;
