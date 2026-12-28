@@ -8,6 +8,8 @@ import { getAuthErrorMessage } from '../utils/authError';
 import BrandMark from '../components/BrandMark';
 import Turnstile from '../components/Turnstile';
 import { getNotificationDestination } from '../utils/notificationDestination';
+import FunLoading from '../components/FunLoading';
+import { funCopy } from '../utils/funMessages';
 import './Auth.css';
 
 function Login() {
@@ -88,6 +90,7 @@ function Login() {
 
   return (
     <div className="auth-container">
+      <FunLoading active={loading || resendLoading} kind="wake" />
       <div className="auth-box">
         <Link to="/" className="auth-logo-link" aria-label="Cuzzo home">
           <h1 className="auth-brand-heading" aria-label="Cuzzo"><BrandMark variant="auth" /></h1>
@@ -133,7 +136,7 @@ function Login() {
             className="btn-primary"
             disabled={loading || !turnstileToken}
           >
-            {loading ? 'Logging in...' : 'Login'}
+            {loading ? funCopy.button : 'Login'}
           </button>
         </form>
 
@@ -144,7 +147,7 @@ function Login() {
             onClick={handleResendVerification}
             disabled={resendLoading || !formData.email.trim()}
           >
-            {resendLoading ? 'Sending...' : 'Resend verification email'}
+            {resendLoading ? funCopy.button : 'Resend verification email'}
           </button>
         )}
         {resendMessage && <p className="auth-success" role="status">{resendMessage}</p>}

@@ -10,6 +10,8 @@ import { loadAppSettings, saveAppSettings } from '../utils/appSettings';
 import ImageCropper from '../components/ImageCropper';
 import PhoneVerification from '../components/PhoneVerification';
 import { useAuth } from '../context/AuthContext';
+import FunLoading from '../components/FunLoading';
+import { funCopy } from '../utils/funMessages';
 
 const emptyForm = {
   name: '',
@@ -35,9 +37,13 @@ export default function CompleteProfile() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [uploadFailed, setUploadFailed] = useState(false);
   const [error, setError] = useState('');
   const [previewPhoto, setPreviewPhoto] = useState(null);
   const replacePhotoInputRef = useRef(null);
+  const formRef = useRef(null);
   const replacePhotoIndexRef = useRef(null);
   const photoObjectUrls = useRef(new Set());
   const navigate = useNavigate();
@@ -179,6 +185,7 @@ export default function CompleteProfile() {
 
     const token = localStorage.getItem('token');
     setUploading(true);
+    setUploadProgress(null);
 
     try {
       const formDataUpload = new FormData();
@@ -195,6 +202,9 @@ export default function CompleteProfile() {
       });
 
       const res = await axios.post(`${API_URL}/api/profile/upload`, formDataUpload, {
+        onUploadProgress: (event) => {
+          if (event.total) setUploadProgress(Math.round(event.loaded * 100 / event.total));
+        },
         headers: {
           Authorization: `Bearer ${token}`
         }
@@ -222,6 +232,8 @@ export default function CompleteProfile() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setSaveFailed(false);
+    setUploadFailed(false);
 
     if (!photoItems.some(Boolean)) {
       setError('Please upload at least one profile picture before continuing.');
@@ -239,8 +251,10 @@ export default function CompleteProfile() {
     const token = localStorage.getItem('token');
     setSaving(true);
 
+    let uploadingPhotos = true;
     try {
       const uploadedPhotos = await uploadPhotos();
+      uploadingPhotos = false;
       const payload = {
         ...formData,
         name: formData.name.trim(),
@@ -264,6 +278,8 @@ export default function CompleteProfile() {
       navigate('/swipe');
     } catch (err) {
       setError(err.message || 'We could not save your profile. Please try again.');
+      setSaveFailed(true);
+      setUploadFailed(uploadingPhotos);
     } finally {
       setSaving(false);
     }
@@ -305,9 +321,9 @@ export default function CompleteProfile() {
             <p>Add a few details to help people get to know you. You can update your profile anytime.</p>
           </div>
 
-          {error && <p className="profile-setup-error" role="alert">{error}</p>}
+          {error && <p className={`profile-setup-error ${saveFailed ? 'fun-error' : ''}`} role="alert">{uploadFailed && <>{funCopy.uploadError} </>}{error} {saveFailed && <button type="button" onClick={() => formRef.current?.requestSubmit()}>{funCopy.retry}</button>}</p>}
 
-          <form className="profile-setup-form" onSubmit={handleSubmit}>
+          <form ref={formRef} className="profile-setup-form" onSubmit={handleSubmit}>
             <section className="profile-photo-section" aria-labelledby="profile-photo-heading">
               <div className="profile-section-heading">
                 <div>
@@ -324,7 +340,7 @@ export default function CompleteProfile() {
                     <div className={`profile-photo-slot ${preview ? 'has-photo' : ''}`} key={index}>
                       <div className="profile-photo-image">
                         {preview ? (
-                          <img src={preview} alt={`Profile photo ${index + 1} preview`} />
+                          <img className={uploading || saving ? 'fun-busy-image' : undefined} src={preview} alt={`Profile photo ${index + 1} preview`} />
                         ) : (
                           <span><ImagePlus size={21} /> Photo {index + 1}</span>
                         )}
@@ -379,6 +395,7 @@ export default function CompleteProfile() {
                   );
                 })}
               </div>
+              <FunLoading active={uploading || saving} kind="upload" progress={uploading ? uploadProgress : null} />
               <input
                 ref={replacePhotoInputRef}
                 type="file"

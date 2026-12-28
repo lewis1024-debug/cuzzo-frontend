@@ -11,6 +11,8 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import InterestPicker from '../components/InterestPicker';
 import PhoneVerification from '../components/PhoneVerification';
+import FunLoading from '../components/FunLoading';
+import { funCopy } from '../utils/funMessages';
 import { countryOptions, formatProfileLocation, getStateOptions, updateLocationFields } from '../utils/locationData';
 import './Profile.css';
 
@@ -154,6 +156,9 @@ export default function Profile() {
   const [draggedPhoto, setDraggedPhoto] = useState(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
+  const [failedPhoto, setFailedPhoto] = useState(null);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -226,6 +231,8 @@ export default function Profile() {
 
   const handleSave = async () => {
     if (!form || saving) return;
+    setFailedPhoto(null);
+    setSaveFailed(false);
     if ((form.country !== savedForm.country || form.state !== savedForm.state) && (!form.country || !form.state)) {
       setError('Select a country and state or region before saving.');
       return;
@@ -273,6 +280,7 @@ export default function Profile() {
       setNotice('Saved — your Swipe profile is up to date.');
     } catch (saveError) {
       setError(saveError.response?.data?.message || 'We could not save your profile. Please try again.');
+      setSaveFailed(true);
     } finally {
       setSaving(false);
     }
@@ -280,6 +288,8 @@ export default function Profile() {
 
   const addPhoto = async (file) => {
   if (!file || !form) return;
+    setFailedPhoto(null);
+    setSaveFailed(false);
     if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
       setError('Choose an image no larger than 5 MB.');
       return;
@@ -289,12 +299,16 @@ export default function Profile() {
       return;
     }
     setUploading(true);
+    setUploadProgress(null);
     setError('');
     const uploadData = new FormData();
     uploadData.append('photo', file);
     try {
       const response = await axios.post(`${API_URL}/profile/photo`, uploadData, {
-        headers: AUTH_HEADER()
+        headers: AUTH_HEADER(),
+        onUploadProgress: (event) => {
+          if (event.total) setUploadProgress(Math.round(event.loaded * 100 / event.total));
+        }
       });
       const updatedProfile = response.data;
       const uploadedGallery = getGallery(updatedProfile);
@@ -311,6 +325,7 @@ export default function Profile() {
       setNotice('Photo added to your profile.');
     } catch (uploadError) {
       setError(uploadError.response?.data?.message || 'Could not upload this photo. Please try again.');
+      setFailedPhoto(file);
     } finally {
       setUploading(false);
     }
@@ -460,7 +475,7 @@ export default function Profile() {
           </span>
         </header>
 
-        {error && <div className="profile-alert profile-alert-error" role="alert">{error}</div>}
+        {error && <div className={`profile-alert ${failedPhoto || saveFailed ? 'fun-error' : 'profile-alert-error'}`} role="alert">{failedPhoto && <span>{funCopy.uploadError} </span>}{error} {(failedPhoto || saveFailed) && <button type="button" onClick={() => failedPhoto ? addPhoto(failedPhoto) : handleSave()}>{funCopy.retry}</button>}</div>}
         {notice && <div className="profile-alert profile-alert-success" role="status"><Check size={16} />{notice}</div>}
 
         <section className="profile-card profile-hero-card" aria-label="Profile photos and identity">
@@ -470,7 +485,7 @@ export default function Profile() {
             onTouchEnd={handleCarouselTouchEnd}
           >
             {currentPhoto ? (
-              <img src={currentPhoto} alt={`${form.name || 'Your'} profile photo ${activePhoto + 1}`} />
+              <img className={uploading || saving ? 'fun-busy-image' : undefined} src={currentPhoto} alt={`${form.name || 'Your'} profile photo ${activePhoto + 1}`} />
             ) : (
               <div className="profile-empty-cover"><ImagePlus size={38} /><span>Your main photo goes here</span></div>
             )}
@@ -610,6 +625,7 @@ export default function Profile() {
           </div>
         </section>
 
+        <FunLoading active={uploading || saving} kind="upload" progress={uploading ? uploadProgress : null} />
         <section className="profile-card profile-completion-card">
           <div className="profile-completion-top">
             <div><p className="profile-eyebrow">FIRST IMPRESSIONS</p><h2>Profile completeness</h2></div>

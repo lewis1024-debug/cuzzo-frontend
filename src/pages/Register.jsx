@@ -8,6 +8,8 @@ import { countryOptions, getStateOptions } from '../utils/locationData';
 import useUsernameAvailability, { normalizeUsername, USERNAME_HINT } from '../hooks/useUsernameAvailability';
 import BrandMark from '../components/BrandMark';
 import Turnstile from '../components/Turnstile';
+import FunLoading from '../components/FunLoading';
+import { funCopy } from '../utils/funMessages';
 import './Auth.css';
 
 function Register() {
@@ -130,6 +132,7 @@ function Register() {
 
   return (
     <div className="auth-container">
+      <FunLoading active={loading} kind="wake" />
       <div className="auth-box">
         <Link to="/" className="auth-logo-link" aria-label="Cuzzo home">
           <BrandMark variant="auth" />
@@ -238,7 +241,7 @@ function Register() {
                 className="btn-primary"
                 disabled={loading || !turnstileToken || !isPasswordStrong || usernameAvailability.status !== 'available'}
               >
-                {isPasswordStrong ? 'Create Account' : 'Complete Password Requirements'}
+                {loading ? funCopy.button : isPasswordStrong ? 'Create Account' : 'Complete Password Requirements'}
               </button>
             </form>
 

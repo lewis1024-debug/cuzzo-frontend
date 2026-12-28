@@ -3,6 +3,8 @@ import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom'
 import axios from 'axios';
 import { apiOrigin as API_URL } from '../apiConfig';
 import { Eye, EyeOff, Check, X } from 'lucide-react';
+import FunLoading from '../components/FunLoading';
+import { funCopy } from '../utils/funMessages';
 import './Auth.css';
 
 function ResetPassword() {
@@ -10,6 +12,7 @@ function ResetPassword() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [loading, setLoading] = useState(false);
   const { token: pathToken } = useParams();
   const [searchParams] = useSearchParams();
   const token = pathToken || searchParams.get('token');
@@ -22,17 +25,21 @@ function ResetPassword() {
       setError('Invalid link');
       return;
     }
+    setLoading(true);
     try {
       await axios.post(`${API_URL}/api/auth/reset-password/${token}`, { password });
       setSuccess(true);
       setTimeout(() => navigate('/login'), 2000);
     } catch (err) {
       setError(err.response?.data?.message || 'Invalid link');
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
     <div className="auth-container">
+      <FunLoading active={loading} kind="wake" />
       <div className="auth-box">
         <h1 className="logo">CUZZO'S 🔥</h1>
         <h2>Set New Password</h2>
@@ -47,7 +54,7 @@ function ResetPassword() {
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </div>
-            <button type="submit" className="btn-primary">Reset Password</button>
+            <button type="submit" className="btn-primary" disabled={loading}>{loading ? funCopy.button : 'Reset Password'}</button>
           </form>
         )}
       </div>

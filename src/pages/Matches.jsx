@@ -6,11 +6,14 @@ import './Matches.css';
 import { getProfileImage } from '../utils/avatar';
 import ProfileSafetyActions from '../components/ProfileSafetyActions';
 import { formatProfileLocation } from '../utils/locationData';
+import FunLoading from '../components/FunLoading';
+import { funCopy } from '../utils/funMessages';
 
 function Matches() {
   const [matches, setMatches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [refreshTick, setRefreshTick] = useState(0);
   const [selectedMatch, setSelectedMatch] = useState(null);
   const [viewingPhoto, setViewingPhoto] = useState(null);
   const navigate = useNavigate();
@@ -80,7 +83,13 @@ function Matches() {
       active = false;
       window.clearInterval(intervalId);
     };
-  }, [token]);
+  }, [token, refreshTick]);
+
+  const refreshMatches = () => {
+    setError('');
+    setLoading(true);
+    setRefreshTick((current) => current + 1);
+  };
 
   const handleStartChat = async (otherUserId) => {
     setError('');
@@ -97,6 +106,7 @@ function Matches() {
     <div className="matches-page">
       <h1 className="logo">CUZZO</h1>
       <div className="loader"></div>
+      <FunLoading active={loading} kind="match" />
     </div>
   );
 
@@ -106,11 +116,11 @@ function Matches() {
       <h2 className="matches-title">Your Matches 🔥</h2>
       <p className="matches-subtitle">You matched with these people — start chatting now.</p>
 
-      {error && <p className="matches-error" role="alert">{error}</p>}
+      {error && <div role="alert"><p>{funCopy.matchError}</p><p>{error}</p><button type="button" onClick={refreshMatches}>{funCopy.retry}</button></div>}
       {matches.length === 0 && !error ? (
         <div className="no-matches-card">
-          <p className="no-matches">No matches yet. Keep swiping!</p>
-          <span className="match-hint">A match will appear here as soon as someone likes you back.</span>
+          <p className="no-matches">{funCopy.matchEmpty}</p>
+          <button type="button" onClick={refreshMatches}>{funCopy.refresh}</button>
         </div>
       ) : (
         <div className="matches-grid">

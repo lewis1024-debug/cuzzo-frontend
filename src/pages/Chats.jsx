@@ -5,6 +5,7 @@ import { apiBaseUrl as API_URL } from '../apiConfig';
 import './Chat.css';
 import { getProfileImage } from '../utils/avatar';
 import { getConversationMeta, markConversationRead, syncUnreadStateFromChats } from '../utils/chatState';
+import FunLoading from '../components/FunLoading';
 
 const Chats = () => {
   const [chats, setChats] = useState([]);
@@ -64,7 +65,7 @@ const Chats = () => {
     };
   }, [token]);
 
-  if (loading) return <div className="chat-container"><p>Loading chats...</p></div>;
+  if (loading) return <div className="chat-container"><p>Loading chats...</p><FunLoading active={loading} kind="chat" /></div>;
 
   return (
     <div className="chats-page">

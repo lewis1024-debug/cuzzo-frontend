@@ -1,0 +1,68 @@
+.fun-loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(32, 18, 30, .88);
+  color: #fff;
+}
+.fun-loading-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 440px;
+  margin: 20px auto;
+  text-align: center;
+}
+.fun-loading-content p { margin: 0; font-weight: 700; font-size: 1.05rem; }
+.fun-loading-content small { line-height: 1.5; }
+.fun-loading-content button {
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 24px;
+  background: #e83e76;
+  color: #fff;
+  cursor: pointer;
+}
+.fun-dots { display: flex; gap: 6px; }
+.fun-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e83e76;
+  animation: fun-pulse 1s infinite alternate;
+}
+.fun-dots i:nth-child(2) { animation-delay: .2s; }
+.fun-dots i:nth-child(3) { animation-delay: .4s; }
+.fun-progress { display: grid; gap: 6px; width: min(240px, 80vw); }
+.fun-progress progress { width: 100%; accent-color: #e83e76; }
+.fun-busy-image { filter: blur(3px); }
+.profile-alert.fun-error, .profile-setup-error.fun-error {
+  border: 1px solid #e8c6d4;
+  background: #fff5f9;
+  color: #703b52;
+}
+.fun-error button {
+  margin-left: 8px;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: #e83e76;
+  color: #fff;
+  cursor: pointer;
+}
+.fun-skeletons { display: flex; justify-content: center; gap: 10px; }
+.fun-skeletons span {
+  width: min(25vw, 110px);
+  height: 145px;
+  border-radius: 16px;
+  background: #eadde3;
+  animation: fun-pulse 1s infinite alternate;
+}
+@keyframes fun-pulse { from { opacity: .4; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .fun-dots i, .fun-skeletons span { animation: none; }
+}

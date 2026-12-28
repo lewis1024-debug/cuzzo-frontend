@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { apiOrigin as API_URL } from '../apiConfig';
+import FunLoading from '../components/FunLoading';
+import { funCopy } from '../utils/funMessages';
 import './Auth.css';
 
 function ForgotPassword() {
@@ -31,6 +33,7 @@ function ForgotPassword() {
 
   return (
     <div className="auth-container">
+      <FunLoading active={loading} kind="wake" />
       <div className="auth-box">
         <h1 className="logo">CUZZO'S 🔥</h1>
         <h2>Reset Password</h2>
@@ -49,7 +52,7 @@ function ForgotPassword() {
           />
 
           <button type="submit" className="btn-primary" disabled={loading}>
-            {loading ? 'Sending...' : 'Send Reset Link'}
+            {loading ? funCopy.button : 'Send Reset Link'}
           </button>
         </form>
 

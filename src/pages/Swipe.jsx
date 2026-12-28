@@ -9,6 +9,8 @@ import ProfileSafetyActions from '../components/ProfileSafetyActions';
 import InterestPicker from '../components/InterestPicker';
 import { DISCOVER_INTERESTS } from '../utils/discoverOptions';
 import { COUNTRIES } from '../utils/countries';
+import FunLoading from '../components/FunLoading';
+import { funCopy } from '../utils/funMessages';
 
 const FILTER_STORAGE_KEY = 'cuzzo-discover-filters-v1';
 const DISTANCE_OPTIONS = [5, 10, 25, 50, 100];
@@ -497,7 +499,7 @@ function Swipe() {
       </header>
       <div className="swipe-state-panel">
         <div className="loader" />
-        <p>Finding your next connection…</p>
+        <FunLoading active={loading} kind="match" />
       </div>
       {filterDialog}
     </div>
@@ -511,17 +513,11 @@ function Swipe() {
       </header>
       <div className="swipe-state-panel swipe-error-panel">
         <div className="state-icon"><X size={25} /></div>
-        <h2>{typeof error === 'string' ? error : error.title}</h2>
+        <h2>{typeof error === 'string' ? error : funCopy.matchError}</h2>
         {typeof error === 'string' ? (
           <p>Something got in the way. Give it another try.</p>
-        ) : (
-          <p className="swipe-error-details">
-            Error: {error.message}<br />
-            Status: {error.status}<br />
-            API URL: {error.url}
-          </p>
-        )}
-        <button onClick={handleReload} className="reload-btn">Try again</button>
+        ) : null}
+        <button onClick={handleReload} className="reload-btn">{funCopy.retry}</button>
       </div>
       {filterDialog}
     </div>
@@ -537,9 +533,9 @@ function Swipe() {
         <div className="state-icon"><Sparkles size={25} /></div>
         <span className="swipe-eyebrow">YOU'RE ALL CAUGHT UP</span>
         <h2>No more profiles for now</h2>
-        <p>Check back soon to discover someone new.</p>
+        <p>{funCopy.matchEmpty}</p>
         <button onClick={handleReload} className="reload-btn" disabled={isResetting}>
-          <RotateCcw size={17} /> Reload profiles
+          <RotateCcw size={17} /> {funCopy.refresh}
         </button>
         <button onClick={handleReset} className="reload-btn reload-btn-secondary" disabled={isResetting}>
           See passed profiles again

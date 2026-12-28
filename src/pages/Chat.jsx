@@ -11,6 +11,7 @@ import { parseChatText } from '../utils/parseChatText';
 import { connectSocket } from '../utils/socketClient';
 import ProfileSafetyActions from '../components/ProfileSafetyActions';
 import ChatGuidelines from '../components/ChatGuidelines';
+import FunLoading from '../components/FunLoading';
 
 const MESSAGE_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥'];
 
@@ -70,6 +71,7 @@ const createViewOncePreview = (imageUrl) => new Promise((resolve, reject) => {
 
 function Chat({ showProfileOnLoad = false }) {
   const [messages, setMessages] = useState([]);
+  const [loadingMessages, setLoadingMessages] = useState(false);
   const [newMessage, setNewMessage] = useState('');
   const [replyTarget, setReplyTarget] = useState(null);
   const [selectedMessageId, setSelectedMessageId] = useState(null);
@@ -277,6 +279,8 @@ function Chat({ showProfileOnLoad = false }) {
 
     const newSocket = connectSocket(token);
     if (!newSocket) return;
+    let active = true;
+    setLoadingMessages(true);
     setSocket(newSocket);
 
     const fetchMessages = async () => {
@@ -316,6 +320,8 @@ function Chat({ showProfileOnLoad = false }) {
           return;
         }
         console.error('Failed to load chat:', err);
+      } finally {
+        if (active) setLoadingMessages(false);
       }
     };
 
@@ -472,6 +478,7 @@ function Chat({ showProfileOnLoad = false }) {
     newSocket.on('stop-typing', handleStopTyping);
 
     return () => {
+      active = false;
       if (typingTimerRef.current) {
         clearTimeout(typingTimerRef.current);
       }
@@ -846,6 +853,7 @@ function Chat({ showProfileOnLoad = false }) {
 
   return (
     <div className="chat-page">
+      <FunLoading active={loadingMessages} kind="chat" />
       <div className="chat-header">
         <button className="back-btn" onClick={() => navigate('/matches')}>
           ←
