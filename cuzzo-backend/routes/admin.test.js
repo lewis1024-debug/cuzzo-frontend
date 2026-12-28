@@ -19,6 +19,7 @@ import authRoutes from './auth.js';
 import authMiddleware from '../middleware/auth.js';
 
 test('admin access, session revocation, signup settings, bans and targeted report resolution', async (t) => {
+  t.mock.method(User, 'hasNewerTokenVersion', async () => false);
   const previous = { JWT_SECRET: process.env.JWT_SECRET, RESEND_API_KEY: process.env.RESEND_API_KEY, FRONTEND_URL: process.env.FRONTEND_URL };
   process.env.JWT_SECRET = 'admin-test-secret';
   process.env.RESEND_API_KEY = 'test-key';

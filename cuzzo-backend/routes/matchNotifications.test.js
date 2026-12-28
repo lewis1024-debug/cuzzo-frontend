@@ -19,6 +19,7 @@ test('new matches remain unseen independently for each user, without flagging le
 });
 
 test('marks only the authenticated user’s requested matches as seen', async (t) => {
+  t.mock.method(User, 'hasNewerTokenVersion', async () => false);
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => {

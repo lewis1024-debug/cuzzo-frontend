@@ -13,6 +13,7 @@ const query = (value) => ({
 });
 
 test('phone verification is account-bound, limited, and required to change a saved number', async (t) => {
+  t.mock.method(User, 'hasNewerTokenVersion', async () => false);
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => {

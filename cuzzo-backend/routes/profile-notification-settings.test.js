@@ -8,6 +8,7 @@ import BlockedWord from '../models/BlockedWord.js';
 import Report from '../models/Report.js';
 
 test('email notification preference is validated and persisted', async (t) => {
+  t.mock.method(User, 'hasNewerTokenVersion', async () => false);
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => { if (previousSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previousSecret; });
@@ -45,6 +46,7 @@ test('email notification preference is validated and persisted', async (t) => {
 });
 
 test('updating a bio saves it and flags matching blocked content', async (t) => {
+  t.mock.method(User, 'hasNewerTokenVersion', async () => false);
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => { if (previousSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previousSecret; });

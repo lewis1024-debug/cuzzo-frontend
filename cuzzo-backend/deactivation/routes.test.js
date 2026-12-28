@@ -8,6 +8,7 @@ import authRoutes from '../routes/auth.js';
 import deactivationRoutes from './routes.js';
 
 test('requires a valid reason, records it once, and reactivates on login', async (t) => {
+  t.mock.method(User, 'hasNewerTokenVersion', async () => false);
   const previousSecret = process.env.JWT_SECRET;
   const previousTurnstileSecret = process.env.TURNSTILE_SECRET_KEY;
   process.env.JWT_SECRET = 'test-secret';
@@ -42,6 +43,7 @@ test('requires a valid reason, records it once, and reactivates on login', async
   t.mock.method(User, 'exists', async ({ _id }) => _id === user.id);
   t.mock.method(User, 'findOne', async ({ email }) => email === user.email ? user : null);
   t.mock.method(user, 'save', async () => user);
+  t.mock.method(User, 'findById', () => ({ select: () => ({ lean: async () => { throw new Error('Alerts are not under test'); } }) }));
 
   const app = express();
   app.use(express.json());

@@ -10,6 +10,7 @@ import AppSettings from '../models/AppSettings.js';
 import profileViews from './profileViews.js';
 
 test('only explicit, authorized non-incognito profile views queue notifications', async (t) => {
+  t.mock.method(User, 'hasNewerTokenVersion', async () => false);
   const oldSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => { if (oldSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = oldSecret; });

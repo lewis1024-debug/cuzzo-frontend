@@ -15,6 +15,7 @@ import EmailLog from '../models/EmailLog.js';
 import LoginActivity from '../models/LoginActivity.js';
 import checkSignupsEnabled from '../middleware/checkSignups.js';
 import { getFrontendUrl } from '../config.js';
+import { getClientIp, readLogoutAllToken, sendLoginAlert } from '../services/loginAlert.js';
 
 const router = express.Router();
 
@@ -43,6 +44,18 @@ const forgotPasswordRateLimit = rateLimit({
 const resendVerificationRateLimit = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 3,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+const revokeAllSessions = async (req, userId) => {
+  await AuthSession.deleteMany({ user: userId });
+  req.app.get('io')?.in(`presence:${userId}`).disconnectSockets(true);
+};
+
+const logoutAllRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -237,7 +250,7 @@ if (user.isDeactivated) {
     } catch (sessionError) {
       console.error('Could not persist login session:', sessionError.message);
     }
-    const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1h' });
+    const token = jwt.sign({ ...payload, tv: user.tokenVersion || 0 }, process.env.JWT_SECRET, { expiresIn: '1h' });
     try {
       const current = new Date();
       const day = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), current.getUTCDate()));
@@ -245,6 +258,10 @@ if (user.isDeactivated) {
     } catch (error) {
       console.error('Could not record login analytics:', error);
     }
+
+    // Not awaited: email delivery must never delay or fail the login.
+    sendLoginAlert(user, { ip: getClientIp(req), userAgent: req.get('user-agent') })
+      .catch((error) => console.error('Login alert email failed:', error));
 
     res.json({
       token,
@@ -289,6 +306,21 @@ router.post('/session/logout', authMiddleware, async (req, res) => {
   } catch (error) {
     console.error('Failed to revoke session:', error);
     res.status(503).json({ message: 'Could not sign out session' });
+  }
+});
+
+// Authorised by the signed link in a login alert email, so no sign-in is needed.
+router.post('/logout-all', logoutAllRateLimit, async (req, res) => {
+  const userId = readLogoutAllToken(req.body?.token);
+  if (!userId) return res.status(400).json({ message: 'This link is invalid or has expired.' });
+  try {
+    // Also invalidates tokens that have no session record.
+    await User.updateOne({ _id: userId }, { $inc: { tokenVersion: 1 } });
+    await revokeAllSessions(req, userId);
+    res.json({ message: 'You have been logged out of all devices.' });
+  } catch (error) {
+    console.error('Failed to revoke all sessions:', error);
+    res.status(503).json({ message: 'Could not log out your devices. Please try again.' });
   }
 });
 
@@ -423,11 +455,19 @@ router.post('/reset-password/:token', validatePassword, async (req, res) => {
       },
       {
         $set: { password: passwordHash },
-        $unset: { passwordResetToken: 1, passwordResetExpiresAt: 1 }
+        $unset: { passwordResetToken: 1, passwordResetExpiresAt: 1 },
+        $inc: { tokenVersion: 1 }
       },
       { returnDocument: 'after' }
     );
     if (!user) return res.status(400).json({ message: 'Invalid or expired token' });
+
+    // The version bump already rejects old tokens, so a cleanup failure must not fail the reset.
+    try {
+      await revokeAllSessions(req, String(user._id));
+    } catch (error) {
+      console.error('Could not clear sessions after password reset:', error);
+    }
 
     res.status(200).json({ message: 'Password reset successful' });
   } catch (err) {

@@ -7,6 +7,7 @@ import Notification from '../models/Notification.js';
 import routes from './notifications.js';
 
 test('notification list and read actions are scoped to the signed-in user', async (t) => {
+  t.mock.method(User, 'hasNewerTokenVersion', async () => false);
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => { if (previousSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previousSecret; });

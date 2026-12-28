@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import AuthSession from '../models/AuthSession.js';
+import User from '../models/User.js';
 
 export const SESSION_IDLE_MS = 15 * 60 * 1000;
 export const SESSION_LIFETIME_MS = 60 * 60 * 1000;
@@ -14,6 +15,7 @@ export async function authenticateSession(token) {
   }
   const userId = decoded?.user?.id;
   if (typeof userId !== 'string' || !userId) return null;
+  if (await User.hasNewerTokenVersion(userId, decoded.tv ?? 0)) return null;
 
   // Tokens issued before session records were introduced do not contain a sid.
   // Accept them temporarily if they are still cryptographically valid and unexpired.

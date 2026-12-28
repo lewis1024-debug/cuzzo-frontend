@@ -38,6 +38,7 @@ const privacySections = [
     paragraphs: [
       'Information is shared with other members as described above, and with service providers that help operate Cuzzo, such as hosting, database, file-storage, and communications providers. Those providers should process information only to provide or support the service.',
       'Cuzzo uses Resend to deliver account and notification emails. Depending on your settings, notification emails may include another member’s name and up to 60 characters of a message. Incognito profile views are not included.',
+      'To help protect your account, Cuzzo may email you after a sign-in with the time, browser and device type, IP address, and approximate city and country. The IP address is sent to ipwho.is to estimate that location. Cuzzo does not store the location; it keeps scrambled (hashed) records of devices and IP addresses to recognise new sign-ins.',
       'When you request phone verification, your phone number and verification code are sent to Twilio Verify to deliver and check the code.',
       'When you sign in or register, Cloudflare Turnstile processes browser and network information to help prevent automated abuse.',
       'Information may also be disclosed when required by law, to respond to valid legal process, to protect members or the service from harm or fraud, or as part of a business transfer. Cuzzo does not make your private chat content a public profile field.'

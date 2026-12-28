@@ -82,6 +82,17 @@ const userSchema = new mongoose.Schema({
   },
   passwordResetToken: { type: String, default: undefined, select: false },
   passwordResetExpiresAt: { type: Date, default: undefined, select: false },
+  // Tokens carrying an older version are rejected.
+  tokenVersion: { type: Number, default: 0 },
+  loginAlert: {
+    type: new mongoose.Schema({
+      devices: [String],
+      ips: [String],
+      lastAlertAt: Date
+    }, { _id: false }),
+    default: undefined,
+    select: false
+  },
 
   // PROFILE FIELDS
   age: { type: Number },
@@ -200,5 +211,11 @@ userSchema.pre('save', async function() {
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);
 });
+
+// True when the account's password was reset (or all devices logged out) after a token was issued.
+userSchema.statics.hasNewerTokenVersion = async function(userId, version) {
+  if (!mongoose.isValidObjectId(userId)) return false;
+  return Boolean(await this.exists({ _id: userId, tokenVersion: { $gt: version } }));
+};
 
 export default mongoose.model('User', userSchema);

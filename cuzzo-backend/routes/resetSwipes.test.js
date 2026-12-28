@@ -8,6 +8,7 @@ import authMiddleware from '../middleware/auth.js';
 import resetPassedSwipes from './resetSwipes.js';
 
 test('resetting passed profiles affects only the authenticated user’s passes', async (t) => {
+  t.mock.method(User, 'hasNewerTokenVersion', async () => false);
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => {

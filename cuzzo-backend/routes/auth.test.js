@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import bcrypt from 'bcryptjs';
 import express from 'express';
+import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import AuthSession from '../models/AuthSession.js';
 import authRoutes from './auth.js';
@@ -31,10 +32,19 @@ test('verification and password reset emails support complete, single-use flows'
   });
 
   const emails = [];
+  const alerts = [];
+  t.mock.method(User, 'findById', () => ({ select: () => ({ lean: async () => ({}) }) }));
   let signupsEnabled = true;
   t.mock.method(Setting, 'findOne', () => ({ lean: async () => ({ value: signupsEnabled }) }));
   t.mock.method(EmailLog, 'create', async () => ({}));
-  t.mock.method(User, 'exists', async () => true);
+  t.mock.method(User, 'exists', async (filter) => (
+    filter.tokenVersion ? (user?.tokenVersion || 0) > filter.tokenVersion.$gt : true
+  ));
+  // The session record is deliberately kept so rejection must come from the token version.
+  t.mock.method(AuthSession, 'findOne', () => ({ lean: async () => ({ _id: '507f1f77bcf86cd799439011' }) }));
+  t.mock.method(AuthSession, 'findOneAndUpdate', () => ({ lean: async () => ({}) }));
+  const revoked = [];
+  t.mock.method(AuthSession, 'deleteMany', async (filter) => revoked.push(filter));
   let failMail = false;
   let user;
   const realFetch = globalThis.fetch;
@@ -42,8 +52,14 @@ test('verification and password reset emails support complete, single-use flows'
     if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
       return Promise.resolve(new Response('{"success":true}', { status: 200 }));
     }
+    if (String(url).startsWith('https://ipwho.is/')) return Promise.resolve(new Response('{"success":false}'));
     if (url !== 'https://api.resend.com/emails') return realFetch(url, options);
-    emails.push(JSON.parse(options.body));
+    const email = JSON.parse(options.body);
+    if (email.subject === 'New login to your Cuzzo account') {
+      alerts.push(email);
+      return Promise.resolve(new Response('{}'));
+    }
+    emails.push(email);
     return Promise.resolve(new Response(JSON.stringify(failMail ? { message: 'delivery failed' } : {}), {
       status: failMail ? 500 : 200
     }));
@@ -71,6 +87,7 @@ test('verification and password reset emails support complete, single-use flows'
       user.password = update.$set.password;
       user.passwordResetToken = undefined;
       user.passwordResetExpiresAt = undefined;
+      user.tokenVersion = (user.tokenVersion || 0) + update.$inc.tokenVersion;
     }
     return user;
   });
@@ -118,14 +135,26 @@ test('verification and password reset emails support complete, single-use flows'
   assert.equal((await fetch(`${base}/verify-email?token=${firstVerificationToken}`)).status, 400);
   assert.equal((await fetch(`${base}/verify-email?token=${verificationToken}`)).status, 200);
   assert.equal((await fetch(`${base}/verify-email?token=${verificationToken}`)).status, 400);
-  assert.equal((await post('/login', { email: user.email, password: registration.password })).status, 200);
+  assert.equal(alerts.length, 0);
+  const oldLogin = await post('/login', { email: user.email, password: registration.password });
+  assert.equal(oldLogin.status, 200);
+  const oldToken = (await oldLogin.json()).token;
+  // A token without a session record can only be rejected by its version.
+  const oldSessionlessToken = jwt.sign({ user: { id: user.id } }, process.env.JWT_SECRET);
+  const useToken = async (token) => (await fetch(`${base}/session/activity`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` }
+  })).status;
+  assert.equal(await useToken(oldToken), 204);
+  assert.equal(await useToken(oldSessionlessToken), 204);
+  while (!alerts.length) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(alerts[0].to[0] ?? alerts[0].to, user.email);
+  assert.ok(!JSON.stringify(alerts[0]).includes(registration.password));
   signupsEnabled = false;
   const paused = await post('/register', { ...registration, email: 'new@example.com', username: 'newuser' });
   assert.equal(paused.status, 403);
   assert.equal((await paused.json()).message, 'Signups are paused. Please check back soon.');
   assert.equal((await post('/login', { email: user.email, password: registration.password })).status, 200);
   signupsEnabled = true;
-  assert.equal((await post('/login', { email: user.email, password: registration.password })).status, 200);
 
   assert.equal((await post('/forgot-password', { email: ' TEST@example.com ' })).status, 200);
   assert.match(emails.at(-1).html, /<img src="https:\/\/www\.cuzzo\.com\.ng\/cuzzo-logo\.png" alt="Cuzzo" width="32" height="32"/);
@@ -144,6 +173,13 @@ test('verification and password reset emails support complete, single-use flows'
   assert.equal((await post(`/reset-password/${resetToken}`, { password: 'weak' })).status, 400);
   assert.equal((await post(`/reset-password/${resetToken}`, { password: 'NewStrong2!' })).status, 200);
   assert.equal(await bcrypt.compare('NewStrong2!', user.password), true);
+  assert.equal(user.tokenVersion, 1);
+  assert.deepEqual(revoked, [{ user: user.id }]);
+  assert.equal(await useToken(oldToken), 401);
+  assert.equal(await useToken(oldSessionlessToken), 401);
+  const newLogin = await post('/login', { email: user.email, password: 'NewStrong2!' });
+  assert.equal(newLogin.status, 200);
+  assert.equal(await useToken((await newLogin.json()).token), 204);
   assert.equal((await post(`/reset-password/${resetToken}`, { password: 'NewStrong2!' })).status, 400);
 
   assert.equal((await post('/forgot-password', { email: user.email })).status, 200);

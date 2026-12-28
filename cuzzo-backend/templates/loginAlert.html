@@ -1,0 +1,26 @@
+<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:0 16px;color:#222;">
+  {{header}}
+  <p>Hi {{name}},</p>
+  <p>We noticed a new login to your Cuzzo account.</p>
+  <table role="presentation" cellpadding="6" cellspacing="0" style="width:100%;background:#f7f7f8;border-radius:12px;font-size:14px;word-break:break-word;">
+    <tr><td style="color:#666;">When</td><td>{{time}}</td></tr>
+    <tr><td style="color:#666;">Device</td><td>{{device}}</td></tr>
+    <tr><td style="color:#666;">Location</td><td>{{location}}</td></tr>
+    <tr><td style="color:#666;">IP Address</td><td>{{ip}}</td></tr>
+  </table>
+  <h3 style="font-size:17px;margin:24px 0 4px;">Was this you?</h3>
+  <p style="margin-top:0;">If yes, you don't need to do anything. Just keep enjoying Cuzzo.</p>
+  <p><strong>If this wasn't you, act now:</strong></p>
+  <p>Change your password immediately:<br>
+    <a href="{{changePasswordUrl}}" style="display:inline-block;margin-top:6px;background:#FF2D55;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:24px;">Change Password</a></p>
+  <p>Log out of all devices:<br>
+    <a href="{{logoutAllUrl}}" style="display:inline-block;margin-top:6px;background:#222;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:24px;">Log Out Everywhere</a></p>
+  <ul style="padding-left:18px;line-height:1.6;">
+    <li>Check your email - if someone changed your password, reset it from a device you trust</li>
+    <li>Never share your OTP / verification code with anyone - Cuzzo will never ask for it</li>
+  </ul>
+  <p>Contact us: <a href="{{supportUrl}}" style="color:#FF2D55;">support@cuzzo.com.ng</a></p>
+  <p>Stay safe,<br>The Cuzzo Team<br><a href="https://www.cuzzo.com.ng" style="color:#FF2D55;">cuzzo.com.ng</a></p>
+  <p style="color:#666;font-size:12px;line-height:1.5;">If you didn't log in, please ignore any other email asking you to click a link - only use the buttons in this email or type cuzzo.com.ng directly in your browser.</p>
+  {{footer}}
+</div>

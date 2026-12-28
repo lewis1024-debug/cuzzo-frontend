@@ -8,6 +8,7 @@ import { createUnsubscribeToken } from '../services/emailService.js';
 import User from '../models/User.js';
 
 test('email preferences are authenticated, validated and can be unsubscribed with a signed link', async (t) => {
+  t.mock.method(User, 'hasNewerTokenVersion', async () => false);
   const previous = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'test-secret';
   t.after(() => { if (previous === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previous; });
