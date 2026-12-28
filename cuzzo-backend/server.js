@@ -67,15 +67,19 @@ const uploadsPath = path.join(__dirname, 'uploads');
 
 dotenv.config({ path: path.join(__dirname, '.env') });
 const app = express();
-app.set('trust proxy', 1);
+const healthHeaders = { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' };
 const health = (req, res) => {
-  res.set({ 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' })
-    .json({ ok: true, status: 'awake', time: new Date().toISOString() });
+  res.set(healthHeaders).json({ ok: true, status: 'awake', time: new Date().toISOString() });
 };
-app.head('/api/health', health);
+const healthHead = (req, res) => res.set({
+  ...healthHeaders,
+  'Content-Type': 'application/json; charset=utf-8'
+}).status(200).end();
+app.head('/api/health', healthHead);
+app.head('/health', healthHead);
 app.get('/api/health', health);
-app.head('/health', health);
 app.get('/health', health);
+app.set('trust proxy', 1);
 app.use(cors());
 const PUBLIC_PROFILE_FIELDS = 'name username age location country state bio aboutMe gender lookingFor profilePic photos interests isVerified phoneVerified isOnline preferences.showOnlineStatus height relationshipStatus job education religion languages smoking drinking seekingIntent promptAnswers';
 const PUBLIC_PROFILE_FIELDS_WITH_PRIVACY = `${PUBLIC_PROFILE_FIELDS} profilePrivacy`;
