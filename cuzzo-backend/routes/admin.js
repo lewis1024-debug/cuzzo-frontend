@@ -9,6 +9,7 @@ import AdminLog from '../models/AdminLog.js';
 import AdminSession from '../models/AdminSession.js';
 import AppSettings from '../models/AppSettings.js';
 import Setting from '../models/Setting.js';
+import adminPackRoutes from './adminPack.js';
 import User from '../models/User.js';
 import Message from '../models/Message.js';
 import Chat from '../models/Chat.js';
@@ -22,7 +23,7 @@ import { createVerificationToken, sendVerificationEmail } from './auth.js';
 
 const router = express.Router();
 const loginLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
-const userFields = 'name email profilePic photos location country state isVerified isBanned createdAt lastSeenAt';
+const userFields = 'name email profilePic photos location country state isVerified isBanned isShadowBanned createdAt lastSeenAt';
 const listUser = (user) => ({
   id: String(user._id),
   name: user.name || '',
@@ -31,10 +32,11 @@ const listUser = (user) => ({
   city: user.location || '',
   verified: user.isVerified === true,
   isBanned: user.isBanned === true,
+  isShadowBanned: user.isShadowBanned === true,
   createdAt: user.createdAt || null,
   lastSeenAt: user.lastSeenAt || null
 });
-const pendingFilter = { $or: [{ status: 'pending' }, { status: { $exists: false } }] };
+const pendingFilter = { $or: [{ status: { $in: ['pending', 'Pending'] } }, { status: { $exists: false } }] };
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const validId = (id) => mongoose.isValidObjectId(id);
 const pageNumber = (value) => {
@@ -56,7 +58,7 @@ router.post('/login', loginLimit, wrap(async (req, res) => {
   if (!email || email.length > 254 || !password || Buffer.byteLength(password, 'utf8') > 72) return res.status(400).json({ message: 'Invalid credentials' });
   const admin = await Admin.findOne({ email }).select('+password');
   if (!admin || !await bcrypt.compare(password, admin.password)) return res.status(401).json({ message: 'Invalid credentials' });
-  await AdminLog.create({ adminId: admin._id, action: 'LOGIN' });
+  await AdminLog.create({ adminId: admin._id, adminEmail: admin.email, action: 'LOGIN' });
   const session = await AdminSession.create({ adminId: admin._id, expiresAt: new Date(Date.now() + 12 * 60 * 60 * 1000) });
   const token = jwt.sign({ role: 'admin', purpose: 'admin', sid: String(session._id) }, process.env.JWT_SECRET, { subject: String(admin._id), expiresIn: '12h', algorithm: 'HS256' });
   return res.json({ token, admin: { id: admin._id, name: admin.name, email: admin.email } });
@@ -67,13 +69,15 @@ router.use(async (req, res, next) => {
   try {
     const userMatch = req.path.match(/^\/users\/([a-f\d]{24})(?:\/|$)/i);
     const note = noteValue(req.body?.note ?? req.body?.reason ?? '') ?? '';
-    await AdminLog.create({ adminId: req.admin._id, action: `${req.method} ${req.path}`, targetUserId: userMatch?.[1] || null, note });
+    await AdminLog.create({ adminId: req.admin._id, adminEmail: req.admin.email, action: `${req.method} ${req.path}`, targetUserId: userMatch?.[1] || null, note, reason: note });
     next();
   } catch (error) {
     console.error('Could not write admin audit log:', error);
     res.status(503).json({ message: 'Could not record admin action' });
   }
 });
+
+router.use(adminPackRoutes);
 
 router.get('/me', wrap(async (req, res) => res.json({ admin: req.admin })));
 router.post('/logout', wrap(async (req, res) => {
@@ -128,7 +132,7 @@ router.get('/users/:id', wrap(async (req, res) => {
 router.put('/users/:id/ban', wrap(async (req, res) => {
   const reason = noteValue(req.body?.reason);
   if (!validId(req.params.id) || !reason || req.body?.confirm !== true) return res.status(400).json({ message: 'A reason and confirmation are required' });
-  const user = await banUser(req.params.id, req.app.get('io'));
+  const user = await banUser(req.params.id, req.app.get('io'), reason);
   if (!user) return res.status(404).json({ message: 'User not found' });
   res.json({ message: 'User banned' });
 }));
@@ -160,9 +164,12 @@ router.delete('/users/:id', wrap(async (req, res) => {
 }));
 
 router.get('/reports', wrap(async (req, res) => {
-  const status = req.query.status || 'all';
-  if (!['all', 'pending', 'resolved'].includes(status)) return res.status(400).json({ message: 'Invalid report status' });
-  const filter = status === 'pending' ? pendingFilter : status === 'resolved' ? { status: 'resolved' } : {};
+  const status = typeof req.query.status === 'string' ? req.query.status.toLowerCase() : 'all';
+  if (!['all', 'pending', 'resolved', 'reviewed', 'actioned', 'dismissed'].includes(status)) return res.status(400).json({ message: 'Invalid report status' });
+  const filter = status === 'pending' ? pendingFilter : status === 'actioned'
+    ? { $or: [{ status: { $in: ['actioned', 'Actioned'] } }, { status: 'resolved', resolution: { $ne: 'dismiss' } }] }
+    : status === 'dismissed' ? { $or: [{ status: { $in: ['dismissed', 'Dismissed'] } }, { status: 'resolved', resolution: 'dismiss' }] }
+    : status === 'reviewed' ? { status: { $in: ['reviewed', 'Reviewed'] } } : status === 'all' ? {} : { status };
   const reports = await Report.find(filter).populate('reporter', 'name email profilePic').populate('reportedUser', 'name email profilePic photos bio aboutMe').sort({ createdAt: -1 }).lean();
   res.json({ reports });
 }));
@@ -185,9 +192,9 @@ router.put('/reports/:id/resolve', wrap(async (req, res) => {
   }, { $set: { resolutionLock: lock, resolutionLockAt: new Date() } }, { returnDocument: 'after' });
   if (!report) return res.status(409).json({ message: 'Report is unavailable or already resolved' });
   try {
-    await AdminLog.create({ adminId: req.admin._id, action: `RESOLVE_${action.toUpperCase()}`, targetUserId: report.reportedUser, note });
+    await AdminLog.create({ adminId: req.admin._id, adminEmail: req.admin.email, action: `RESOLVE_${action.toUpperCase()}`, targetUserId: report.reportedUser, note, reason: note });
     if (action === 'ban_user') {
-      if (!await banUser(report.reportedUser, req.app.get('io'))) throw new Error('Reported user no longer exists');
+      if (!await banUser(report.reportedUser, req.app.get('io'), note)) throw new Error('Reported user no longer exists');
       await Promise.all([
         Message.deleteMany({ sender: report.reportedUser }),
         Message.updateMany({ 'replyTo.senderId': String(report.reportedUser) }, { $unset: { replyTo: 1 } }),

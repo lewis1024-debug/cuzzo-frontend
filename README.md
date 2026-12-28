@@ -28,7 +28,7 @@ This project contains both the frontend and backend for Cuzzo:
 - Complete profile details after registration
 - Edit personal information such as name, bio, phone, about me, and preferences
 - Verify a phone number by SMS for a complete profile; verification can be completed later
-- Phone verification is required for the verified badge and verified-only discovery
+- Swipe profiles show an email-verified badge; phone verification is also required for verified-only discovery
 - Select a country and its ISO state or region subdivisions during registration and profile editing; countries without subdivisions use Other
 - Add an optional city in either profile form; changing country or a previously selected state clears an outdated city
 - Upload and crop a profile photo
@@ -169,6 +169,10 @@ The worker stores jobs and delivery logs in MongoDB, retries failures up to thre
 To preview the four sample subjects without sending, run `npm run test:emails -- --to you@example.com` from `cuzzo-backend`. Add `--send` and confirm interactively to deliver the samples to your own address. Sample links use fictional user IDs.
 
 Human support requests are saved and emailed to `support@cuzzo.com.ng` using the same Resend configuration. Use a verified sender that can send to this address. If email delivery fails, the request remains saved and the user is asked to retry or contact support directly.
+
+The admin panel includes moderation, report review, support tickets, analytics, blocked-word management, and in-app broadcasts. Support replies go to the authenticated account linked when the ticket was submitted; otherwise they go to its supplied email address. Profile bio and chat content matching blocked words, phone numbers, or social handles is flagged for review, not blocked. Automatically generated reports do not store message text.
+
+Analytics are grouped by UTC day. Daily login and next-day retention tracking begins when this version is deployed; earlier login history is unavailable. Members can open the notification bell to read support replies and broadcasts. Marking an item read clears its unread count.
 
 Notification, verification, and password reset emails load the Cuzzo logo from `https://cuzzo.com.ng/cuzzo-logo.png`; it must be publicly accessible for email clients to display it. Some email clients block images until recipients allow them.
 

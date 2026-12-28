@@ -103,7 +103,7 @@ test('admin access, session revocation, signup settings, bans and targeted repor
   assert.equal(decoded.role, 'admin');
   assert.equal(decoded.exp - decoded.iat, 12 * 60 * 60);
   const users = await (await request('/admin/users', 'GET', null, token)).json();
-  assert.deepEqual(Object.keys(users.users[0]).sort(), ['city', 'createdAt', 'email', 'id', 'isBanned', 'lastSeenAt', 'name', 'photo', 'verified'].sort());
+  assert.deepEqual(Object.keys(users.users[0]).sort(), ['city', 'createdAt', 'email', 'id', 'isBanned', 'isShadowBanned', 'lastSeenAt', 'name', 'photo', 'verified'].sort());
   assert.equal(users.users[0].id, String(userId));
   assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: false, notificationsEnabled: false }, token)).status, 200);
   const signup = await request('/auth/register', 'POST', { email: user.email, password: 'Strong1!' });

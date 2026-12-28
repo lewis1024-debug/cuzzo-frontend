@@ -4,7 +4,7 @@ const reportSchema = new mongoose.Schema({
   reporter: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
-    required: true
+    default: null
   },
   reportedUser: {
     type: mongoose.Schema.Types.ObjectId,
@@ -13,7 +13,7 @@ const reportSchema = new mongoose.Schema({
   },
   reason: {
     type: String,
-    enum: ['Fake', 'Harassment', 'Inappropriate', 'Spam'],
+    enum: ['Fake', 'Harassment', 'Inappropriate', 'Spam', 'Auto-flagged: blocked content'],
     required: true
   },
   details: {
@@ -21,9 +21,12 @@ const reportSchema = new mongoose.Schema({
     maxlength: 1000,
     default: ''
   },
-  status: { type: String, enum: ['pending', 'resolved'], default: 'pending', index: true },
-  resolution: { type: String, enum: ['ban_user', 'delete_content', 'dismiss'], default: undefined },
+  status: { type: String, enum: ['pending', 'resolved', 'reviewed', 'actioned', 'dismissed', 'Pending', 'Reviewed', 'Actioned', 'Dismissed'], default: 'Pending', index: true },
+  resolution: { type: String, enum: ['ban_user', 'delete_content', 'dismiss', 'warn', 'ban'], default: undefined },
   resolutionNote: { type: String, maxlength: 1000, default: '' },
+  adminNote: { type: String, maxlength: 1000, default: '' },
+  contentType: { type: String, enum: ['bio', 'message'], default: undefined },
+  messageId: { type: mongoose.Schema.Types.ObjectId, ref: 'Message', default: undefined },
   resolvedAt: { type: Date, default: null },
   resolutionLock: { type: String, default: '' },
   resolutionLockAt: { type: Date, default: null }

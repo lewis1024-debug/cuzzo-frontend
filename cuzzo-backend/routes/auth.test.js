@@ -8,6 +8,7 @@ import AuthSession from '../models/AuthSession.js';
 import authRoutes from './auth.js';
 import EmailLog from '../models/EmailLog.js';
 import Setting from '../models/Setting.js';
+import LoginActivity from '../models/LoginActivity.js';
 
 test('verification and password reset emails support complete, single-use flows', async (t) => {
   const previous = {
@@ -72,6 +73,7 @@ test('verification and password reset emails support complete, single-use flows'
     return user;
   });
   t.mock.method(AuthSession, 'create', async () => ({ id: '507f1f77bcf86cd799439011' }));
+  t.mock.method(LoginActivity, 'updateOne', async () => ({}));
 
   const app = express();
   app.use(express.json());
@@ -157,5 +159,8 @@ test('verification and password reset emails support complete, single-use flows'
   assert.equal(failedRegistration.status, 503);
   assert.match((await failedRegistration.json()).message, /account created.*could not be sent/i);
   assert.equal(user.isVerified, false);
-  assert.equal((await post('/login', { email: user.email, password: registration.password })).status, 403);
+  user.isBanned = true;
+  const suspended = await post('/login', { email: user.email, password: registration.password });
+  assert.equal(suspended.status, 403);
+  assert.equal((await suspended.json()).message, 'Account suspended');
 });

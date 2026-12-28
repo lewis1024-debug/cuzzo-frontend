@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import express from 'express';
+import mongoose from 'mongoose';
+import adminPack from './adminPack.js';
+import User from '../models/User.js';
+import AuthSession from '../models/AuthSession.js';
+import Report from '../models/Report.js';
+import AdminLog from '../models/AdminLog.js';
+import Notification from '../models/Notification.js';
+import SupportComplaint from '../models/SupportComplaint.js';
+import Broadcast from '../models/Broadcast.js';
+import Match from '../models/Match.js';
+import Message from '../models/Message.js';
+import Swipe from '../models/Swipe.js';
+import LoginActivity from '../models/LoginActivity.js';
+import BlockedWord from '../models/BlockedWord.js';
+import { flagBlockedContent } from '../services/contentSafety.js';
+import { discoveryVisibilityFilter, isProfileDiscoverable } from '../utils/profileVisibility.js';
+
+test('moderation, support, analytics and broadcasts use actual user records', async (t) => {
+  const userId = new mongoose.Types.ObjectId();
+  const reportId = new mongoose.Types.ObjectId();
+  const ticketId = new mongoose.Types.ObjectId();
+  const adminId = new mongoose.Types.ObjectId();
+  const user = { _id: userId, isVerified: false };
+  const report = { _id: reportId, reportedUser: userId };
+  const ticket = { _id: ticketId, userId, save: async () => ticket };
+  const notices = [];
+  let warningUpdates = 0;
+  let finalStatus;
+  let revoked = false;
+  const today = new Date().toISOString().slice(0, 10);
+  const query = { select: () => ({ lean: () => ({ cursor: async function* () { yield user; } }) }) };
+  t.mock.method(User, 'findByIdAndUpdate', async (_id, update) => { Object.assign(user, update.$set); return user; });
+  t.mock.method(User, 'exists', async () => true);
+  t.mock.method(User, 'updateOne', async (_filter, update) => { if (update.$inc?.warningCount) warningUpdates++; });
+  t.mock.method(User, 'find', () => query);
+  t.mock.method(User, 'countDocuments', async () => 1);
+  t.mock.method(AuthSession, 'deleteMany', async () => { revoked = true; });
+  t.mock.method(AdminLog, 'create', async () => ({}));
+  t.mock.method(Report, 'findOneAndUpdate', async () => report);
+  t.mock.method(Report, 'updateOne', async (_filter, update) => { if (update.$set.status) finalStatus = update.$set.status; return { matchedCount: 1 }; });
+  t.mock.method(Notification, 'updateOne', async (_filter, update) => { notices.push(update.$setOnInsert); });
+  t.mock.method(Notification, 'create', async (value) => { notices.push(value); });
+  t.mock.method(Notification, 'insertMany', async (values) => { notices.push(...values); });
+  t.mock.method(SupportComplaint, 'findById', async () => ticket);
+  t.mock.method(Broadcast, 'create', async (value) => ({ ...value, save: async () => {} }));
+  for (const [model, count] of [[User, 2], [Match, 3], [Message, 4], [Swipe, 5]]) {
+    t.mock.method(model, 'aggregate', async () => [{ _id: today, count }]);
+  }
+  t.mock.method(LoginActivity, 'aggregate', async () => [{ _id: new Date(`${today}T00:00:00.000Z`), count: 1, returned: 0 }]);
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => { req.admin = { _id: adminId, email: 'admin@example.test' }; next(); });
+  app.use('/api/admin', adminPack);
+  const server = await new Promise((resolve) => { const instance = app.listen(0, '127.0.0.1', () => resolve(instance)); });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const url = `http://127.0.0.1:${server.address().port}/api/admin`;
+  const request = (path, body) => fetch(url + path, body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+
+  assert.equal((await request(`/users/${userId}/ban`, { reason: 'Safety' })).status, 200);
+  assert.equal(user.isBanned, true);
+  assert.equal(user.banReason, 'Safety');
+  assert.equal(revoked, true);
+  assert.equal((await request(`/users/${userId}/shadowban`, {})).status, 200);
+  assert.equal(user.isShadowBanned, true);
+  assert.equal(isProfileDiscoverable(user, {}), false);
+  assert.deepEqual(discoveryVisibilityFilter({}).isShadowBanned, { $ne: true });
+  assert.equal((await request(`/users/${userId}/verify`, {})).status, 200);
+  assert.equal(user.isVerified, true);
+  assert.equal((await request(`/reports/${reportId}/action`, { action: 'warn', note: 'Please review' })).status, 200);
+  assert.equal(warningUpdates, 1);
+  assert.equal(finalStatus, 'Actioned');
+  assert.equal(notices.at(-1).message, 'Your profile was flagged');
+  assert.equal((await request(`/support/${ticketId}/reply`, { reply: 'We can help' })).status, 200);
+  assert.equal(ticket.status, 'In Progress');
+  assert.equal(notices.at(-1).message, 'We can help');
+  const analytics = await (await request('/analytics?range=7d')).json();
+  assert.equal(analytics.totalUsers, 1);
+  assert.equal(analytics.activeToday, 1);
+  assert.equal(analytics.matchesToday, 3);
+  assert.equal(analytics.messagesToday, 4);
+  assert.equal(analytics.daily.at(-1).swipes, 5);
+  const sent = await request('/broadcast', { title: 'Hello', message: 'Welcome', target: 'all' });
+  assert.equal(sent.status, 200);
+  assert.equal((await sent.json()).recipients, 1);
+  assert.equal(notices.at(-1).userId, userId);
+});
+
+test('blocked words, phone numbers and handles flag content without storing message text', async (t) => {
+  const userId = new mongoose.Types.ObjectId();
+  const reports = [];
+  t.mock.method(BlockedWord, 'find', () => ({ select: () => ({ lean: async () => [{ word: 'unsafe' }] }) }));
+  t.mock.method(Report, 'create', async (value) => reports.push(value));
+  assert.equal(await flagBlockedContent(userId, 'An UnSaFe bio', 'bio'), true);
+  assert.equal(await flagBlockedContent(userId, 'Call +234 801 234 5678', 'message', userId), true);
+  assert.equal(await flagBlockedContent(userId, 'Follow @someone', 'bio'), true);
+  assert.equal(await flagBlockedContent(userId, 'A friendly profile', 'bio'), false);
+  assert.equal(reports.length, 3);
+  assert.equal(reports[0].reason, 'Auto-flagged: blocked content');
+  assert.equal(reports[0].contentType, 'bio');
+  assert.equal(reports[1].messageId, userId);
+  assert.ok(reports.every((item) => !('text' in item)));
+});

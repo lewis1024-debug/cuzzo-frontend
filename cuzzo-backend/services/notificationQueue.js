@@ -113,11 +113,11 @@ export async function queueDailyJoinerDigests(now = new Date()) {
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   const newcomers = await User.find({
     createdAt: { $gte: cutoff, $lte: now }, isVerified: true, isBanned: { $ne: true }, isDeactivated: { $ne: true }, deletedAt: null
-  }).select('location country blockedUsers profilePrivacy isVerified phoneVerified isDeactivated deletedAt +locationCoordinates').lean();
+  }).select('location country blockedUsers profilePrivacy isVerified phoneVerified isBanned isShadowBanned isDeactivated deletedAt +locationCoordinates').lean();
   const recipients = User.find({
     isVerified: true, isBanned: { $ne: true }, isDeactivated: { $ne: true }, deletedAt: null,
     lastSeenAt: { $ne: null, $lte: cutoff }
-  }).select('location country blockedUsers profilePrivacy isVerified phoneVerified isDeactivated deletedAt +locationCoordinates').lean().cursor();
+  }).select('location country blockedUsers profilePrivacy isVerified phoneVerified isBanned isShadowBanned isDeactivated deletedAt +locationCoordinates').lean().cursor();
 
   for await (const user of recipients) {
     const count = newcomers.filter((candidate) =>

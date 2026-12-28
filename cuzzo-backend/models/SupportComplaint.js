@@ -21,7 +21,11 @@ const supportComplaintSchema = new mongoose.Schema({
     type: String,
     maxlength: 254,
     default: ''
-  }
+  },
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
+  status: { type: String, enum: ['Open', 'In Progress', 'Resolved'], default: 'Open', index: true },
+  adminReply: { type: String, maxlength: 2000, default: '' },
+  repliedAt: { type: Date, default: null }
 }, { timestamps: true });
 
 export default mongoose.model('SupportComplaint', supportComplaintSchema);

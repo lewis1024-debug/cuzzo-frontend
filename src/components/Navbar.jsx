@@ -5,6 +5,7 @@ import axios from 'axios';
 import api from '../api';
 import './Navbar.css';
 import { getUnreadMessagesCount, syncUnreadStateFromChats } from '../utils/chatState';
+import NotificationBell from './NotificationBell';
 
 const API_URL = `${(import.meta.env.VITE_API_URL || (import.meta.env.PROD
   ? 'https://cuzzo-backend.onrender.com'
@@ -121,6 +122,8 @@ function Navbar() {
         </div>
         <span className="nav-label">Chats</span>
       </NavLink>
+
+      <NotificationBell />
 
       {/* PROFILE */}
       <NavLink

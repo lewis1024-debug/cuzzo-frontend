@@ -4,6 +4,7 @@ import authMiddleware from '../middleware/auth.js'; // add .js
 import upload from '../middleware/upload.js'; 
 import User from '../models/User.js'; // add .js
 import { DISCOVER_INTERESTS } from '../constants/discoverOptions.js';
+import { flagBlockedContent } from '../services/contentSafety.js';
 
 const router = express.Router();
 
@@ -200,7 +201,7 @@ router.put('/update', authMiddleware, async (req, res) => {
       }
     }
 
-    const currentUser = await User.findById(req.user.id).select('profilePic photos phone');
+    const currentUser = await User.findById(req.user.id).select('profilePic photos phone bio');
     if (!currentUser) return res.status(404).json({ message: 'User not found' });
     if (phone !== undefined && (typeof phone !== 'string' || phone !== (currentUser.phone || ''))) {
       return res.status(403).json({ message: 'Verify your phone number before updating it.' });
@@ -246,6 +247,10 @@ router.put('/update', authMiddleware, async (req, res) => {
     ).select('-password');
 
     if (!updatedUser) return res.status(404).json({ message: 'User not found' });
+    if (bio !== undefined && bio !== currentUser.bio) {
+      try { await flagBlockedContent(req.user.id, bio, 'bio'); }
+      catch (error) { console.error('Could not flag profile content:', error); }
+    }
     res.json(updatedUser);
   } catch (err) {
     console.error('Failed to update profile:', err);

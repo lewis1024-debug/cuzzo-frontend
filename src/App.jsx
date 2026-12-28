@@ -30,6 +30,7 @@ import LegalPage from './pages/LegalPage'
 import Settings from './pages/Settings'
 import Unsubscribe from './pages/Unsubscribe'
 import { AdminLogin, AdminLayout, AdminOverview, AdminUsers, AdminUserDetail, AdminReports, AdminEmailLogs, AdminSettings } from './pages/admin/AdminPanel'
+import { AdminSupport, AdminAnalytics, AdminSafety, AdminBroadcast } from './pages/admin/AdminExtras'
 
 function AppPreferences() {
   const { user, token } = useAuth();
@@ -100,6 +101,10 @@ function AppRoutes() {
           <Route path="users" element={<AdminUsers />} />
           <Route path="users/:id" element={<AdminUserDetail />} />
           <Route path="reports" element={<AdminReports />} />
+          <Route path="support" element={<AdminSupport />} />
+          <Route path="analytics" element={<AdminAnalytics />} />
+          <Route path="safety" element={<AdminSafety />} />
+          <Route path="broadcast" element={<AdminBroadcast />} />
           <Route path="email-logs" element={<AdminEmailLogs />} />
           <Route path="settings" element={<AdminSettings />} />
         </Route>

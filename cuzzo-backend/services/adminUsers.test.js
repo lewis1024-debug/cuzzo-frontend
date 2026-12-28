@@ -17,6 +17,8 @@ import EmailQueue from '../models/EmailQueue.js';
 import EmailLog from '../models/EmailLog.js';
 import EmailNotification from '../models/EmailNotification.js';
 import SupportComplaint from '../models/SupportComplaint.js';
+import Notification from '../models/Notification.js';
+import LoginActivity from '../models/LoginActivity.js';
 import { deleteUserData } from './adminUsers.js';
 import { seedAdmin } from './adminSeed.js';
 
@@ -81,7 +83,7 @@ test('account deletion revokes access and removes related records, retaining uno
   t.mock.method(User, 'deleteOne', async () => { calls.push('user'); });
   t.mock.method(ChatDocument, 'find', () => ({ select: () => ({ lean: async () => [] }) }));
   t.mock.method(Message, 'find', () => ({ select: () => ({ lean: async () => [] }) }));
-  for (const [model, label] of [[AuthSession, 'sessions'], [ChatDocument, 'documents'], [Chat, 'chats'], [Message, 'messages'], [Match, 'matches'], [Swipe, 'swipes'], [Report, 'reports'], [EmailPreference, 'preferences'], [EmailQueue, 'queue'], [EmailLog, 'logs'], [EmailNotification, 'notifications'], [SupportComplaint, 'complaints']]) {
+  for (const [model, label] of [[AuthSession, 'sessions'], [ChatDocument, 'documents'], [Chat, 'chats'], [Message, 'messages'], [Match, 'matches'], [Swipe, 'swipes'], [Report, 'reports'], [EmailPreference, 'preferences'], [EmailQueue, 'queue'], [EmailLog, 'logs'], [EmailNotification, 'notifications'], [Notification, 'in-app-notifications'], [LoginActivity, 'login-activity'], [SupportComplaint, 'complaints']]) {
     t.mock.method(model, 'deleteMany', async () => { calls.push(label); });
   }
   t.mock.method(Message, 'updateMany', async () => { calls.push('message-links'); });
@@ -95,7 +97,7 @@ test('account deletion revokes access and removes related records, retaining uno
   const io = { in: () => ({ disconnectSockets: () => { disconnected = true; } }) };
   assert.equal(await deleteUserData(id, io), true);
   assert.equal(disconnected, true);
-  for (const name of ['sessions', 'documents', 'chats', 'messages', 'matches', 'swipes', 'reports', 'preferences', 'queue', 'logs', 'notifications', 'complaints', 'profileviews', 'user-links', 'message-links']) {
+  for (const name of ['sessions', 'documents', 'chats', 'messages', 'matches', 'swipes', 'reports', 'preferences', 'queue', 'logs', 'notifications', 'in-app-notifications', 'login-activity', 'complaints', 'profileviews', 'user-links', 'message-links']) {
     assert.ok(calls.includes(name), `missing ${name}`);
   }
   assert.equal(calls.at(-1), 'user');

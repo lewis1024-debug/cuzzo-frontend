@@ -4,6 +4,8 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import profileRoutes from './profile.js';
+import BlockedWord from '../models/BlockedWord.js';
+import Report from '../models/Report.js';
 
 test('email notification preference is validated and persisted', async (t) => {
   const previousSecret = process.env.JWT_SECRET;
@@ -24,6 +26,7 @@ test('email notification preference is validated and persisted', async (t) => {
   const server = await new Promise((resolve) => {
     const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
   });
+
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const token = jwt.sign({ user: { id: userId } }, process.env.JWT_SECRET);
   const patch = (value) => fetch(`http://127.0.0.1:${server.address().port}/profile/settings`, {
@@ -39,4 +42,37 @@ test('email notification preference is validated and persisted', async (t) => {
   assert.equal(saved, false);
   assert.equal((await patch(true)).status, 200);
   assert.equal(saved, true);
+});
+
+test('updating a bio saves it and flags matching blocked content', async (t) => {
+  const previousSecret = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = 'test-secret';
+  t.after(() => { if (previousSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previousSecret; });
+  const userId = '507f1f77bcf86cd799439011';
+  let savedBio;
+  let report;
+  t.mock.method(User, 'exists', async () => true);
+  t.mock.method(User, 'findById', () => ({ select: async () => ({ bio: 'Old bio', photos: [] }) }));
+  t.mock.method(User, 'findByIdAndUpdate', (_id, update) => ({
+    select: async () => { savedBio = update.bio; return { bio: savedBio }; }
+  }));
+  t.mock.method(BlockedWord, 'find', () => ({ select: () => ({ lean: async () => [{ word: 'unsafe' }] }) }));
+  t.mock.method(Report, 'create', async (value) => { report = value; });
+  const app = express();
+  app.use(express.json());
+  app.use('/profile', profileRoutes);
+  const server = await new Promise((resolve) => {
+    const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const token = jwt.sign({ user: { id: userId } }, process.env.JWT_SECRET);
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/profile/update`, {
+    method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bio: 'An UnSaFe bio' })
+  });
+  assert.equal(response.status, 200);
+  assert.equal(savedBio, 'An UnSaFe bio');
+  assert.equal(report.reportedUser, userId);
+  assert.equal(report.contentType, 'bio');
+  assert.equal(report.reason, 'Auto-flagged: blocked content');
 });

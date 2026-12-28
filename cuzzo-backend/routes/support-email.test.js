@@ -56,7 +56,7 @@ test('human support requests are saved and emailed, with delivery failures repor
   assert.equal((await post(request)).status, 201);
   assert.deepEqual(saved[0], {
     category: 'App issue', requestType: 'human_support',
-    message: 'Please help me sign in.', email: 'user@example.com'
+    message: 'Please help me sign in.', email: 'user@example.com', userId: null
   });
   assert.deepEqual(emails[0].to, ['support@cuzzo.com.ng']);
   assert.equal(emails[0].from, 'sender@example.com');

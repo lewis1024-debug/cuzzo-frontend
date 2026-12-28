@@ -16,6 +16,8 @@ import EmailQueue from '../models/EmailQueue.js';
 import EmailLog from '../models/EmailLog.js';
 import EmailNotification from '../models/EmailNotification.js';
 import SupportComplaint from '../models/SupportComplaint.js';
+import Notification from '../models/Notification.js';
+import LoginActivity from '../models/LoginActivity.js';
 import { deleteViewOnceAsset, isValidViewOnceAssetId } from '../utils/viewOnceMedia.js';
 
 const documentsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'uploads', 'chat-documents');
@@ -50,8 +52,8 @@ async function removeOwnedDocument(document) {
   throw new Error('Unknown document storage type');
 }
 
-export async function banUser(userId, io) {
-  const user = await User.findByIdAndUpdate(userId, { $set: { isBanned: true, isOnline: false } }, { returnDocument: 'after' });
+export async function banUser(userId, io, reason) {
+  const user = await User.findByIdAndUpdate(userId, { $set: { isBanned: true, isOnline: false, ...(reason !== undefined ? { banReason: reason } : {}) } }, { returnDocument: 'after' });
   if (!user) return null;
   await AuthSession.deleteMany({ user: userId });
   io?.in(`presence:${userId}`).disconnectSockets(true);
@@ -85,13 +87,15 @@ export async function deleteUserData(userId, io) {
     EmailQueue.deleteMany({ $or: [{ userId }, { 'data.senderId': { $in: ids } }, { 'data.viewerIds': { $in: ids } }] }),
     EmailLog.deleteMany({ userId }),
     EmailNotification.deleteMany({ $or: [{ recipient: userId }, { subjectUser: userId }, { cursor: userId }] }),
-    user.email ? SupportComplaint.deleteMany({ email: user.email }) : Promise.resolve(),
+    Notification.deleteMany({ userId }),
+    LoginActivity.deleteMany({ userId }),
+    SupportComplaint.deleteMany({ $or: [{ userId }, ...(user.email ? [{ email: user.email }] : [])] }),
     User.updateMany({ _id: { $ne: userId } }, { $pull: { likes: userId, passes: userId, matches: userId, blockedUsers: userId } }),
     Message.updateMany({ 'reactions.user': userId }, { $pull: { reactions: { user: objectId } } }),
     Message.updateMany({ 'replyTo.senderId': String(userId) }, { $unset: { replyTo: 1 } })
   ]);
   const db = mongoose.connection.db;
-  const legacy = ['profileviews', 'likes', 'blocks', 'notifications', 'conversations', 'vibematches', 'otps', 'passwordresets'];
+  const legacy = ['profileviews', 'likes', 'blocks', 'conversations', 'vibematches', 'otps', 'passwordresets'];
   const collections = await db.listCollections({}, { nameOnly: true }).toArray();
   const names = new Set(collections.filter((entry) => entry.type === 'collection').map((entry) => entry.name));
   const fields = ['userId', 'senderId', 'receiverId', 'viewerId', 'matchedUserId', 'recipientId', 'ownerId', 'user', 'users', 'participants'];

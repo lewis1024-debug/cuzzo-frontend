@@ -2,6 +2,8 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import SupportComplaint from '../models/SupportComplaint.js';
 import { sendEmailViaResend } from '../utils/email.js';
+import { authenticateSession } from '../utils/authSession.js';
+import User from '../models/User.js';
 
 const router = express.Router();
 const categories = ['App issue', 'Challenge I’m facing', 'Suggestion', 'Other'];
@@ -38,11 +40,21 @@ router.post('/complaints', complaintRateLimit, async (req, res) => {
       return res.status(400).json({ message: 'Enter a valid email address or leave it blank' });
     }
 
+    let userId = null;
+    const authorization = req.header('Authorization');
+    if (authorization) {
+      const session = authorization.startsWith('Bearer ') && await authenticateSession(authorization.slice(7));
+      if (!session || !await User.exists({ _id: session.user.id, isBanned: { $ne: true } })) {
+        return res.status(401).json({ message: 'Invalid session' });
+      }
+      userId = session.user.id;
+    }
     await SupportComplaint.create({
       category,
       requestType,
       message: trimmedMessage,
-      email: normalizedEmail
+      email: normalizedEmail,
+      userId
     });
     if (requestType === 'human_support') {
       try {

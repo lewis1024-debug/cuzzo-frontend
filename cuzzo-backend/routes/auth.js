@@ -12,6 +12,7 @@ import { ensureUsernameIndex, isValidUsername, normalizeUsername, USERNAME_MESSA
 import { sendEmailViaResend } from '../utils/email.js';
 import { emailHeader, emailSpamNote } from '../utils/emailBranding.js';
 import EmailLog from '../models/EmailLog.js';
+import LoginActivity from '../models/LoginActivity.js';
 import checkSignupsEnabled from '../middleware/checkSignups.js';
 
 const router = express.Router();
@@ -200,7 +201,7 @@ router.post('/login', loginRateLimit, verifyTurnstile, async (req, res) => {
       return res.status(400).json({ message: 'Invalid credentials' });
     }
 
-    if (user.isBanned) return res.status(403).json({ message: 'Account unavailable' });
+    if (user.isBanned) return res.status(403).json({ message: 'Account suspended' });
     if (!user.isVerified) {
       return res.status(403).json({
         message: 'Please verify your email first',
@@ -237,6 +238,13 @@ if (user.isDeactivated) {
       console.error('Could not persist login session:', sessionError.message);
     }
     const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1h' });
+    try {
+      const current = new Date();
+      const day = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), current.getUTCDate()));
+      await LoginActivity.updateOne({ userId: user._id, day }, { $setOnInsert: { userId: user._id, day } }, { upsert: true });
+    } catch (error) {
+      console.error('Could not record login analytics:', error);
+    }
 
     res.json({
       token,

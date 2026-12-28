@@ -6,7 +6,7 @@ import 'react-toastify/dist/ReactToastify.css';
 import api from '../../api';
 import './admin.css';
 
-const adminApi = axios.create({ baseURL: api.defaults.baseURL });
+export const adminApi = axios.create({ baseURL: api.defaults.baseURL });
 adminApi.interceptors.request.use((config) => {
   const token = sessionStorage.getItem('adminToken');
   if (token) config.headers.Authorization = `Bearer ${token}`;
@@ -15,9 +15,11 @@ adminApi.interceptors.request.use((config) => {
 
 const errorMessage = (error) => error?.response?.data?.message || 'Something went wrong. Please try again.';
 const date = (value) => value ? new Date(value).toLocaleDateString() : '—';
-const status = (report) => report.status || 'pending';
+const status = (report) => report.status === 'resolved'
+  ? (report.resolution === 'dismiss' ? 'dismissed' : 'actioned')
+  : (report.status || 'pending').toLowerCase();
 
-function useResource(url) {
+export function useResource(url) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
@@ -33,7 +35,7 @@ function useResource(url) {
   return { data, error, refresh };
 }
 
-function Feedback({ error, data }) {
+export function Feedback({ error, data }) {
   if (error) return <p className="admin-error" role="alert">{error}</p>;
   if (!data) return <p role="status">Loading…</p>;
   return null;
@@ -102,7 +104,7 @@ export function AdminLayout() {
   };
   if (!sessionStorage.getItem('adminToken')) return <Navigate to="/admin/login" replace />;
   if (!admin) return <main className="admin-loading"><Feedback data={admin} error={error} /></main>;
-  const links = [['/admin', 'Overview'], ['/admin/users', 'Users'], ['/admin/reports', 'Reports'], ['/admin/email-logs', 'Email Logs'], ['/admin/settings', 'Settings']];
+  const links = [['/admin', 'Overview'], ['/admin/users', 'Users'], ['/admin/reports', 'Reports'], ['/admin/support', 'Support'], ['/admin/analytics', 'Analytics'], ['/admin/safety', 'Safety'], ['/admin/broadcast', 'Broadcast'], ['/admin/email-logs', 'Email Logs'], ['/admin/settings', 'Settings']];
   return <div className="admin-shell">
     <aside className="admin-sidebar">
       <Link to="/admin" className="admin-brand"><img src="/cuzzo-logo.png" alt="" /> <span>Cuzzo <small>Admin</small></span></Link>
@@ -116,7 +118,7 @@ export function AdminLayout() {
   </div>;
 }
 
-function SectionTitle({ title, description }) {
+export function SectionTitle({ title, description }) {
   return <div className="admin-heading"><h1>{title}</h1>{description && <p>{description}</p>}</div>;
 }
 
@@ -134,6 +136,7 @@ function UserTable({ users, onAction, compact = false }) {
       <td><div className="admin-actions"><Link to={`/admin/users/${user.id || user._id}`}>View</Link>{!compact && <>
         <button type="button" onClick={() => onAction(user, 'verify')}>{(user.verified ?? user.isVerified) ? 'Unverify' : 'Verify'}</button>
         <button type="button" onClick={() => onAction(user, user.isBanned ? 'unban' : 'ban')}>{user.isBanned ? 'Unban' : 'Ban'}</button>
+        <button type="button" onClick={() => onAction(user, user.isShadowBanned ? 'unshadowban' : 'shadowban')}>{user.isShadowBanned ? 'Remove shadow-ban' : 'Shadow-ban'}</button>
         <button className="danger" type="button" onClick={() => onAction(user, 'delete')}>Delete</button>
       </>}</div></td>
     </tr>)}</tbody></table>{!users.length && <p className="admin-empty">No users found.</p>}</div>;
@@ -148,10 +151,10 @@ function ReportTable({ reports, showResolve = false }) {
   const [busy, setBusy] = useState(false);
   const resolve = async (event) => {
     event.preventDefault();
-    if (action !== 'dismiss' && !window.confirm(action === 'ban_user' ? 'Ban this user and delete their messages?' : 'Delete the selected profile content?')) return;
+    if (['ban', 'delete_content'].includes(action) && !window.confirm(action === 'ban' ? 'Ban this user?' : 'Delete the selected profile content?')) return;
     setBusy(true);
     try {
-      await adminApi.put(`/admin/reports/${selected._id}/resolve`, { action, note, contentType, photoUrl, confirm: action !== 'dismiss' });
+      await adminApi.post(`/admin/reports/${selected._id}/action`, { action, note, contentType, photoUrl });
       toast.success('Report resolved');
       setSelected(null);
       window.dispatchEvent(new Event('admin-refresh-reports'));
@@ -159,25 +162,36 @@ function ReportTable({ reports, showResolve = false }) {
     finally { setBusy(false); }
   };
   return <>
-    <div className="admin-table-scroll"><table><thead><tr><th>Reporter</th><th>Reported user</th><th>Reason</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
+    {!showResolve ? <div className="admin-table-scroll"><table><thead><tr><th>Reporter</th><th>Reported user</th><th>Reason</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
       <tbody>{reports.map((report) => <tr key={report._id}>
         <td>{report.reporter?.name || 'Unavailable'}</td><td>{report.reportedUser?.name || 'Unavailable'}</td><td>{report.reason}</td><td>{date(report.createdAt)}</td>
         <td><span className="admin-badge">{status(report)}</span></td><td><button type="button" onClick={() => { setSelected(report); setNote(''); setAction('dismiss'); setContentType('bio'); setPhotoUrl(''); }}>View{showResolve && status(report) === 'pending' ? ' / Resolve' : ''}</button></td>
-      </tr>)}</tbody></table>{!reports.length && <p className="admin-empty">No reports found.</p>}</div>
+      </tr>)}</tbody></table>{!reports.length && <p className="admin-empty">No reports found.</p>}</div> :
+      <div className="admin-report-cards">{reports.map((report) => <article className="admin-card" key={report._id}>
+        <strong>{report.reportedUser?.name || 'Unavailable'}</strong>
+        <p>Reported by {report.reporter?.name || 'Automatic flag'} · {date(report.createdAt)}</p>
+        <p>{report.reason} · {status(report)}</p>
+        {report.reportedUser?.bio && <p className="admin-content-preview">{report.reportedUser.bio}</p>}
+        {report.reportedUser?.profilePic && <img className="admin-selected-photo" src={report.reportedUser.profilePic} alt="Reported profile" />}
+        <div className="admin-actions">{['pending', 'reviewed'].includes(status(report)) && <>
+          {status(report) === 'pending' && <button type="button" onClick={async () => { try { await adminApi.post(`/admin/reports/${report._id}/review`); window.dispatchEvent(new Event('admin-refresh-reports')); } catch (err) { toast.error(errorMessage(err)); } }}>Mark reviewed</button>}
+          {[['warn', 'Warn'], ['delete_content', 'Delete content'], ['ban', 'Ban user'], ['dismiss', 'Dismiss']].map(([value, label]) => <button key={value} type="button" onClick={() => { setSelected(report); setNote(''); setAction(value); setContentType('bio'); setPhotoUrl(''); }}>{label}</button>)}
+        </>}<button type="button" onClick={() => { setSelected(report); setNote(''); setAction('dismiss'); }}>View</button></div>
+      </article>)}{!reports.length && <p className="admin-empty">No reports found.</p>}</div>}
     {selected && <div className="admin-modal-backdrop" onClick={() => setSelected(null)}><section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="report-title" onClick={(event) => event.stopPropagation()}>
       <h2 id="report-title">Report details</h2>
       <p><strong>Reporter:</strong> {selected.reporter?.name || 'Unavailable'} ({selected.reporter?.email || '—'})</p>
       <p><strong>Reported:</strong> {selected.reportedUser?.name || 'Unavailable'} ({selected.reportedUser?.email || '—'})</p>
       <p><strong>Reason:</strong> {selected.reason}</p><p><strong>Details:</strong> {selected.details || '—'}</p>
       {selected.reportedUser?._id && <Link to={`/admin/users/${selected.reportedUser._id}`}>View profile</Link>}
-      {showResolve && status(selected) === 'pending' && <form onSubmit={resolve}>
-        <label>Action<select value={action} onChange={(e) => setAction(e.target.value)}><option value="dismiss">Dismiss</option><option value="ban_user">Ban user & delete their messages</option><option value="delete_content">Delete profile content</option></select></label>
+      {showResolve && ['pending', 'reviewed'].includes(status(selected)) && <form onSubmit={resolve}>
+        <label>Action<select value={action} onChange={(e) => setAction(e.target.value)}><option value="warn">Warn</option><option value="dismiss">Dismiss</option><option value="ban">Ban user</option><option value="delete_content">Delete profile content</option></select></label>
         {action === 'delete_content' && <>
           <label>Content<select value={contentType} onChange={(e) => setContentType(e.target.value)}><option value="bio">Bio</option><option value="aboutMe">About me</option><option value="photo">Specific photo</option></select></label>
           {contentType === 'photo' && <label>Photo<select value={photoUrl} onChange={(e) => setPhotoUrl(e.target.value)} required><option value="">Select a photo</option>{[...new Set([selected.reportedUser?.profilePic, ...(selected.reportedUser?.photos || [])].filter(Boolean))].map((url, index) => <option key={url} value={url}>Photo {index + 1}: {url}</option>)}</select>{photoUrl && <img className="admin-selected-photo" src={photoUrl} alt="Selected profile content" />}</label>}
           {contentType !== 'photo' && <p className="admin-content-preview">{selected.reportedUser?.[contentType] || 'No content'}</p>}
         </>}
-        <label>Note{action === 'ban_user' ? ' (required)' : ''}<textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} required={action === 'ban_user'} /></label>
+        <label>Note{action === 'ban' ? ' (required)' : ''}<textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} required={action === 'ban'} /></label>
         <button className="admin-primary" disabled={busy} type="submit">Resolve report</button>
       </form>}
       <button type="button" onClick={() => setSelected(null)}>Close</button>
@@ -204,10 +218,11 @@ function useUserActions(refresh, afterDelete) {
       if (reason === null) return;
       if (!reason.trim()) { toast.error('A ban reason is required'); return; }
     }
-    if (['ban', 'unban', 'delete'].includes(action) && !window.confirm(action === 'delete' ? 'Are you sure? This deletes all their data.' : `${action === 'ban' ? 'Ban' : 'Unban'} this user?`)) return;
+    if (['ban', 'unban', 'delete', 'shadowban', 'unshadowban'].includes(action) && !window.confirm(action === 'delete' ? 'Are you sure? This deletes all their data.' : `${action} this user?`)) return;
     try {
       if (action === 'delete') await adminApi.delete(`/admin/users/${id}`, { data: { confirm: true } });
       else if (action === 'verify') await adminApi.put(`/admin/users/${id}/verify`, { verified: !(user.verified ?? user.isVerified) });
+      else if (['shadowban', 'unshadowban'].includes(action)) await adminApi.post(`/admin/users/${id}/${action}`);
       else await adminApi.put(`/admin/users/${id}/${action}`, action === 'ban' ? { reason, confirm: true } : {});
       toast.success(action === 'delete' ? 'User deleted; unverified files need manual cleanup.' : 'User updated');
       if (action === 'delete' && afterDelete) afterDelete(); else refresh();
@@ -243,24 +258,32 @@ export function AdminUserDetail() {
   const onAction = useUserActions(refresh, () => navigate('/admin/users'));
   if (!data || error) return <Feedback data={data} error={error} />;
   const { user, reports, messagesCount, matchesCount } = data;
+  const removeContent = async (contentType, photoUrl) => {
+    if (!window.confirm(`Delete this ${contentType}?`)) return;
+    try { await adminApi.post(`/admin/users/${id}/content`, { contentType, photoUrl, confirm: true }); toast.success('Profile content removed'); refresh(); }
+    catch (err) { toast.error(errorMessage(err)); }
+  };
   return <><Link to="/admin/users">← Back to users</Link><SectionTitle title={user.name} description={user.email} />
     <section className="admin-section"><UserIdentity user={user} /><div className="admin-actions admin-detail-actions">
       <button type="button" onClick={() => onAction(user, 'verify')}>{user.isVerified ? 'Unverify' : 'Verify'}</button>
       <button type="button" onClick={() => onAction(user, user.isBanned ? 'unban' : 'ban')}>{user.isBanned ? 'Unban' : 'Ban'}</button>
+      <button type="button" onClick={() => onAction(user, user.isShadowBanned ? 'unshadowban' : 'shadowban')}>{user.isShadowBanned ? 'Remove shadow-ban' : 'Shadow-ban'}</button>
       <button className="danger" type="button" onClick={() => onAction(user, 'delete')}>Delete</button></div>
       <dl className="admin-details">{[['Username', user.username], ['City', user.location], ['Country', user.country], ['Age', user.age], ['Gender', user.gender], ['Bio', user.bio], ['Verified', user.isVerified ? 'Yes' : 'No'], ['Banned', user.isBanned ? 'Yes' : 'No'], ['Joined', date(user.createdAt)], ['Last seen', date(user.lastSeenAt)], ['Messages', messagesCount], ['Matches', matchesCount]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}</dl>
+      {user.bio && <button type="button" onClick={() => removeContent('bio')}>Delete bio</button>}
+      <div className="admin-report-cards">{[...new Set([user.profilePic, ...(user.photos || [])].filter(Boolean))].map((photo) => <div key={photo}><img className="admin-selected-photo" src={photo} alt="Profile" /><button type="button" onClick={() => removeContent('photo', photo)}>Delete this photo</button></div>)}</div>
     </section><section className="admin-section"><h2>Reports against this user</h2><ReportTable reports={reports} /></section>
   </>;
 }
 
 export function AdminReports() {
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState('Pending');
   const { data, error, refresh } = useResource(`/admin/reports?status=${filter}`);
   useEffect(() => {
     window.addEventListener('admin-refresh-reports', refresh);
     return () => window.removeEventListener('admin-refresh-reports', refresh);
   }, [refresh]);
-  return <><SectionTitle title="Reports" description="Review member safety reports." /><label className="admin-filter-label">Status <select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">All</option><option value="pending">Pending</option><option value="resolved">Resolved</option></select></label><Feedback data={data} error={error} />
+  return <><SectionTitle title="Reports" description="Review member safety reports." /><div className="admin-actions" aria-label="Report status">{['Pending', 'Reviewed', 'Actioned', 'Dismissed'].map((value) => <button type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} key={value}>{value}</button>)}</div><Feedback data={data} error={error} />
     {data && <section className="admin-section"><ReportTable reports={data.reports} showResolve /></section>}
   </>;
 }

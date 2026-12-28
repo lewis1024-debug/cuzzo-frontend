@@ -22,6 +22,9 @@ import EmailPreference from './models/EmailPreference.js';
 import EmailQueue from './models/EmailQueue.js';
 import EmailLog from './models/EmailLog.js';
 import EmailWorkerLease from './models/EmailWorkerLease.js';
+import Notification from './models/Notification.js';
+import LoginActivity from './models/LoginActivity.js';
+import SupportComplaint from './models/SupportComplaint.js';
 import { DISCOVER_INTERESTS } from './constants/discoverOptions.js';
 import { countSharedInterests, distanceBetweenCoordinatesKm, hasProfilePhoto } from './utils/discovery.js';
 import authRoutes from './routes/auth.js';
@@ -37,6 +40,7 @@ import profileViewRoutes from './routes/profileViews.js';
 import emailPreferencesRoutes from './routes/emailPreferences.js';
 import adminRoutes from './routes/admin.js';
 import resetPassedSwipes from './routes/resetSwipes.js';
+import notificationRoutes from './routes/notifications.js';
 import authMiddleware from './middleware/auth.js';
 import { authenticateSession } from './utils/authSession.js';
 import { seedAdmin } from './scripts/seedAdmin.js';
@@ -44,6 +48,7 @@ import { seedSignupSetting } from './services/appSettings.js';
 import { processPendingEmails, queueNotification } from './services/notificationQueue.js';
 import { startEmailWorker } from './jobs/emailWorker.js';
 import { calculateVibeScore } from './utils/vibeScore.js';
+import { flagBlockedContent } from './services/contentSafety.js';
 import upload from './middleware/upload.js';
 import documentUpload from './middleware/documentUpload.js';
 import viewOnceUpload from './middleware/viewOnceUpload.js';
@@ -219,6 +224,7 @@ app.use('/api/profile-views', profileViewRoutes);
 app.use('/api/profile', profileViewRoutes);
 app.use('/api/email-preferences', emailPreferencesRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 app.delete('/api/users/me', verifyToken, async (req, res) => {
   try {
@@ -270,6 +276,9 @@ app.delete('/api/users/me', verifyToken, async (req, res) => {
       EmailPreference.deleteMany({ userId }),
       EmailQueue.deleteMany({ userId }),
       EmailLog.deleteMany({ userId }),
+      Notification.deleteMany({ userId }),
+      LoginActivity.deleteMany({ userId }),
+      SupportComplaint.deleteMany({ userId }),
       User.updateMany(
         { _id: { $ne: userId } },
         { $pull: { likes: userId, passes: userId, matches: userId, blockedUsers: userId } }
@@ -295,7 +304,8 @@ app.get('/api/users', verifyToken, async (req, res) => {
     const users = await User.find({
       _id: { $ne: myId, $nin: [...swipedIds, ...blockedIds] },
       isDeactivated: { $ne: true },
-      isBanned: { $ne: true }
+      isBanned: { $ne: true },
+      isShadowBanned: { $ne: true }
     }).select(PUBLIC_PROFILE_FIELDS_WITH_PRIVACY);
     res.json(users.map(serializePublicProfile));
   } catch (err) {
@@ -407,6 +417,7 @@ app.get('/api/users/discover', verifyToken, async (req, res) => {
       _id: { $nin: [...excludedIds] },
       isDeactivated: { $ne: true },
       isBanned: { $ne: true },
+      isShadowBanned: { $ne: true },
       age: { $gte: minAge, $lte: maxAge },
       'profilePrivacy.showInSwipe': { $ne: false },
       'profilePrivacy.incognito': { $ne: true },
@@ -1302,6 +1313,10 @@ io.on('connection', (socket) => {
           }
         }
         throw error;
+      }
+      if (text) {
+        try { await flagBlockedContent(senderId, text, 'message', message._id); }
+        catch (error) { console.error('Could not flag chat content:', error); }
       }
       const normalizedMessage = message.toObject();
       delete normalizedMessage.viewOnceAssetId;

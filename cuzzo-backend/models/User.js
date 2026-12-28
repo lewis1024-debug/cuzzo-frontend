@@ -167,6 +167,10 @@ const userSchema = new mongoose.Schema({
     default: false
   },
   isBanned: { type: Boolean, default: false, index: true },
+  banReason: { type: String, maxlength: 1000, default: '' },
+  isShadowBanned: { type: Boolean, default: false, index: true },
+  warningCount: { type: Number, default: 0 },
+  warnedReports: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Report' }], default: [], select: false },
   lastSeen: {
     type: Date,
     default: Date.now

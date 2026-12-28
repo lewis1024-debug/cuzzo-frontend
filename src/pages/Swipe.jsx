@@ -593,7 +593,7 @@ function Swipe() {
                 <div className="profile-name-row">
                   <h2>{currentProfile.name}</h2>
                   {currentProfile.age != null && <span className="profile-age">{currentProfile.age}</span>}
-                  {currentProfile.isVerified && currentProfile.phoneVerified && <BadgeCheck className="swipe-verified-badge" size={19} aria-label="Phone verified" />}
+                  {currentProfile.isVerified && <BadgeCheck className="swipe-verified-badge" size={19} aria-label={currentProfile.phoneVerified ? 'Email and phone verified' : 'Email verified'} />}
                   {currentProfile.isOnline && <span className="swipe-online-indicator" aria-label="Online" />}
                 </div>
                 {currentProfile.username && <p className="profile-location">@{currentProfile.username}</p>}
