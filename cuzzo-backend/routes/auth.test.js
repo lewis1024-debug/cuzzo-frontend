@@ -15,11 +15,13 @@ test('verification and password reset emails support complete, single-use flows'
     JWT_SECRET: process.env.JWT_SECRET,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     FRONTEND_URL: process.env.FRONTEND_URL,
+    APP_URL: process.env.APP_URL,
     TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY
   };
   process.env.JWT_SECRET = 'test-secret';
   process.env.RESEND_API_KEY = 'test-key';
-  process.env.FRONTEND_URL = 'https://frontend.example';
+  delete process.env.FRONTEND_URL;
+  delete process.env.APP_URL;
   process.env.TURNSTILE_SECRET_KEY = 'test-secret';
   t.after(() => {
     for (const [key, value] of Object.entries(previous)) {
@@ -100,7 +102,9 @@ test('verification and password reset emails support complete, single-use flows'
   assert.match(emails.at(-1).html, /Welcome to Cuzzo![\s\S]*Verify email/);
   assert.match(emails.at(-1).text, /Not spam.*contacts/);
   assert.match(emails.at(-1).html, /Not spam.*contacts/);
-  const firstVerificationToken = new URL(emails.at(-1).text.match(/https:\/\/\S+/)[0]).searchParams.get('token');
+  const verificationUrl = new URL(emails.at(-1).text.match(/https:\/\/\S+/)[0]);
+  assert.equal(verificationUrl.origin + verificationUrl.pathname, 'https://cuzzo.com.ng/verify-email');
+  const firstVerificationToken = verificationUrl.searchParams.get('token');
   assert.notEqual(user.verificationToken, firstVerificationToken);
   const blocked = await post('/login', { email: user.email, password: registration.password });
   assert.equal(blocked.status, 403);
@@ -132,7 +136,10 @@ test('verification and password reset emails support complete, single-use flows'
   assert.match(emails.at(-1).html, /If you didn't request this/);
   assert.match(emails.at(-1).text, /Not spam.*contacts/);
   assert.match(emails.at(-1).html, /Not spam.*contacts/);
-  const resetToken = new URL(emails.at(-1).text.match(/https:\/\/\S+/)[0]).pathname.split('/').at(-1);
+  const resetUrl = new URL(emails.at(-1).text.match(/https:\/\/\S+/)[0]);
+  assert.equal(resetUrl.origin + resetUrl.pathname, 'https://cuzzo.com.ng/reset-password');
+  assert.ok(emails.at(-1).html.includes(resetUrl.href));
+  const resetToken = resetUrl.searchParams.get('token');
   assert.equal(user.passwordResetToken, createHash('sha256').update(resetToken).digest('hex'));
   assert.equal((await post(`/reset-password/${resetToken}`, { password: 'weak' })).status, 400);
   assert.equal((await post(`/reset-password/${resetToken}`, { password: 'NewStrong2!' })).status, 200);
@@ -140,7 +147,7 @@ test('verification and password reset emails support complete, single-use flows'
   assert.equal((await post(`/reset-password/${resetToken}`, { password: 'NewStrong2!' })).status, 400);
 
   assert.equal((await post('/forgot-password', { email: user.email })).status, 200);
-  const expiredToken = new URL(emails.at(-1).text.match(/https:\/\/\S+/)[0]).pathname.split('/').at(-1);
+  const expiredToken = new URL(emails.at(-1).text.match(/https:\/\/\S+/)[0]).searchParams.get('token');
   user.passwordResetExpiresAt = new Date(Date.now() - 1);
   assert.equal((await post(`/reset-password/${expiredToken}`, { password: 'NewStrong2!' })).status, 400);
   const count = emails.length;

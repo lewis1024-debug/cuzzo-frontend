@@ -1,18 +1,12 @@
 import { Resend } from 'resend';
 import jwt from 'jsonwebtoken';
 import { emailHeader, emailSpamNote } from '../utils/emailBranding.js';
+import { getFrontendUrl } from '../config.js';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[char]);
 const safeName = (value) => String(value || 'Someone').replace(/[\r\n]+/g, ' ').trim().slice(0, 80) || 'Someone';
-
-function frontendOrigin() {
-  if (!process.env.FRONTEND_URL) throw new Error('FRONTEND_URL must be configured');
-  const url = new URL(process.env.FRONTEND_URL);
-  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('FRONTEND_URL must use HTTP or HTTPS');
-  return url.origin;
-}
 
 export function createUnsubscribeToken(userId) {
   if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET must be configured');
@@ -22,7 +16,7 @@ export function createUnsubscribeToken(userId) {
 }
 
 export function createEmailContent(type, data, userId) {
-  const origin = frontendOrigin();
+  const origin = getFrontendUrl();
   const name = safeName(data.senderName);
   const userPath = data.senderId ? encodeURIComponent(String(data.senderId)) : '';
   let subject;
@@ -52,10 +46,10 @@ export function createEmailContent(type, data, userId) {
     body = viewers.length ? `Say hello to ${viewers.map((viewer) => safeName(viewer.name)).join(', ')}.` : 'There’s new curiosity around your profile.';
     viewerLinks = viewers.map((viewer) => ({
       name: safeName(viewer.name),
-      url: new URL(`/profile/${encodeURIComponent(String(viewer.id))}`, origin).toString()
+      url: new URL(`/login?next=/profile&userId=${encodeURIComponent(String(viewer.id))}`, origin).toString()
     }));
     button = 'See a profile';
-    destination = viewers.length ? `/profile/${encodeURIComponent(String(viewers[0].id))}` : '/discover';
+    destination = viewers.length ? `/login?next=/profile&userId=${encodeURIComponent(String(viewers[0].id))}` : '/discover';
   } else if (type === 'NEW_JOINER_DIGEST') {
     const count = Math.max(0, Number(data.newUserCount) || 0);
     subject = `✨ ${count} new people just joined near you`;
@@ -68,7 +62,7 @@ export function createEmailContent(type, data, userId) {
   }
   const link = new URL(destination, origin).toString();
   const preferences = new URL('/settings/notifications', origin).toString();
-  const unsubscribe = new URL(`/unsubscribe?token=${encodeURIComponent(createUnsubscribeToken(userId))}`, origin).toString();
+  const unsubscribe = preferences;
   const viewerText = viewerLinks.map((viewer) => `${viewer.name}: ${viewer.url}`).join('\n');
   const viewerHtml = viewerLinks.map((viewer) => `<a href="${escapeHtml(viewer.url)}">${escapeHtml(viewer.name)}</a>`).join(' · ');
   const text = `${heading}\n\n${body}${viewerText ? `\n\n${viewerText}` : ''}\n\n${button}: ${link}\n\nManage Preferences: ${preferences}\nUnsubscribe: ${unsubscribe}`;

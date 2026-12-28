@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
 import { Eye, EyeOff, Check, X } from 'lucide-react';
 import './Auth.css';
@@ -11,12 +11,18 @@ function ResetPassword() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
-  const { token } = useParams();
+  const { token: pathToken } = useParams();
+  const [searchParams] = useSearchParams();
+  const token = pathToken || searchParams.get('token');
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    if (!token || !/^[a-f\d]{64}$/i.test(token)) {
+      setError('Invalid link');
+      return;
+    }
     try {
       await axios.post(`${API_URL}/api/auth/reset-password/${token}`, { password });
       setSuccess(true);

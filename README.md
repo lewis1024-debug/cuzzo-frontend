@@ -148,7 +148,7 @@ TWILIO_API_KEY_SECRET=your_twilio_api_key_secret
 TWILIO_VERIFY_SERVICE_SID=your_twilio_verify_service_sid
 ```
 
-Email verification and password reset require a Resend API key and a sender address verified with Resend. Set `FRONTEND_URL` to the public frontend origin in production. Registration creates an unverified account even if delivery fails; the user can request another verification email from the login page.
+Email verification and password reset require a Resend API key and a sender address verified with Resend. Set `FRONTEND_URL=https://cuzzo.com.ng` and `APP_URL=https://cuzzo.com.ng` in the Vercel and Render environment dashboards. Email links use `FRONTEND_URL`, then `APP_URL`, and default to `https://cuzzo.com.ng`. For local development, set `FRONTEND_URL=http://localhost:5173`. Registration creates an unverified account even if delivery fails; the user can request another verification email from the login page.
 
 ### Admin panel
 

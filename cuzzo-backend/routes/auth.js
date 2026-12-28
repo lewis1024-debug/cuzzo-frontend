@@ -14,6 +14,7 @@ import { emailHeader, emailSpamNote } from '../utils/emailBranding.js';
 import EmailLog from '../models/EmailLog.js';
 import LoginActivity from '../models/LoginActivity.js';
 import checkSignupsEnabled from '../middleware/checkSignups.js';
+import { getFrontendUrl } from '../config.js';
 
 const router = express.Router();
 
@@ -87,8 +88,7 @@ export const createVerificationToken = () => {
 const spamGuidance = 'If you found this email in your spam folder, please mark it as "Not spam" and add the Cuzzo sender to your contacts for a better experience.';
 
 export const sendVerificationEmail = async (user, token) => {
-  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
-  const verificationUrl = `${frontendUrl}/verify-email?token=${encodeURIComponent(token)}`;
+  const verificationUrl = `${getFrontendUrl()}/verify-email?token=${encodeURIComponent(token)}`;
   const safeVerificationUrl = escapeHtml(verificationUrl);
   const safeName = escapeHtml(user.name || 'there');
 
@@ -365,8 +365,7 @@ router.post('/forgot-password', forgotPasswordRateLimit, async (req, res) => {
     user.passwordResetExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
     await user.save();
 
-    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
-    const resetUrl = `${frontendUrl}/reset-password/${resetToken}`;
+    const resetUrl = `${getFrontendUrl()}/reset-password?token=${encodeURIComponent(resetToken)}`;
     const safeName = escapeHtml(user.name || 'there');
 
     const mailOptions = {

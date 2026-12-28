@@ -13,6 +13,7 @@ import { queueNotification, processPendingEmails, queueDailyJoinerDigests, areNe
 import { getEmailPreference } from './emailPreferences.js';
 import { startEmailWorker } from '../jobs/emailWorker.js';
 import AppSettings from '../models/AppSettings.js';
+import { getFrontendUrl } from '../config.js';
 
 const userId = '507f1f77bcf86cd799439011';
 const senderId = '507f1f77bcf86cd799439012';
@@ -89,13 +90,13 @@ test('email templates include correct deep links, unsubscribe and safe preview e
   assert.ok(!message.text.includes(data.previewText));
   assert.match(message.html, new RegExp(`/chat/${senderId}`));
   assert.match(message.html, /settings\/notifications/);
-  assert.match(message.html, /unsubscribe\?token=/);
+  assert.match(message.text, /Unsubscribe: https:\/\/cuzzo\.example\/settings\/notifications/);
   const match = createEmailContent('VIBE_MATCH', data, userId);
   assert.match(match.subject, /99% vibe match/);
   assert.match(match.html, new RegExp(`/profile/${senderId}`));
   const profile = createEmailContent('PROFILE_VIEW', { viewerCount: 3, viewers: [{ id: senderId, name: '<Alex>' }] }, userId);
   assert.match(profile.subject, /3 people/);
-  assert.match(profile.html, new RegExp(`/profile/${senderId}`));
+  assert.ok(profile.text.includes(`https://cuzzo.example/login?next=/profile&userId=${senderId}`));
   assert.match(profile.html, /&lt;Alex&gt;/);
   const digest = createEmailContent('NEW_JOINER_DIGEST', { newUserCount: 3 }, userId);
   assert.match(digest.html, /\/discover/);
@@ -105,6 +106,24 @@ test('email templates include correct deep links, unsubscribe and safe preview e
     assert.match(email.html, /Found this in Spam\?[\s\S]*<b>Not Spam<\/b>[\s\S]*<b>Move to Inbox<\/b>[\s\S]*© 2026 Cuzzo/);
     assert.match(email.html, /Manage Preferences[\s\S]*Unsubscribe/);
   }
+});
+
+test('frontend URL uses configured precedence and rejects invalid schemes', (t) => {
+  const previous = { FRONTEND_URL: process.env.FRONTEND_URL, APP_URL: process.env.APP_URL };
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  });
+  delete process.env.FRONTEND_URL;
+  delete process.env.APP_URL;
+  assert.equal(getFrontendUrl(), 'https://cuzzo.com.ng');
+  process.env.APP_URL = 'https://app.example/';
+  assert.equal(getFrontendUrl(), 'https://app.example');
+  process.env.FRONTEND_URL = 'https://frontend.example/';
+  assert.equal(getFrontendUrl(), 'https://frontend.example');
+  process.env.FRONTEND_URL = 'ftp://frontend.example';
+  assert.throws(() => getFrontendUrl(), /HTTP or HTTPS/);
 });
 
 test('queue skips online recipients, respects opt-outs, enforces cooldown and stores only preview', async (t) => {
@@ -210,8 +229,10 @@ test('worker sends through Resend, logs success, and fails after three attempts'
 });
 
 test('overdue profile views are combined in one batch and exclude incognito viewers', async (t) => {
-  const previous = { FRONTEND_URL: process.env.FRONTEND_URL, JWT_SECRET: process.env.JWT_SECRET, RESEND_API_KEY: process.env.RESEND_API_KEY, FROM_EMAIL: process.env.FROM_EMAIL };
-  Object.assign(process.env, { FRONTEND_URL: 'https://cuzzo.example', JWT_SECRET: 'test-secret', RESEND_API_KEY: 'test-key', FROM_EMAIL: 'sender@example.test' });
+  const previous = { FRONTEND_URL: process.env.FRONTEND_URL, APP_URL: process.env.APP_URL, JWT_SECRET: process.env.JWT_SECRET, RESEND_API_KEY: process.env.RESEND_API_KEY, FROM_EMAIL: process.env.FROM_EMAIL };
+  delete process.env.FRONTEND_URL;
+  delete process.env.APP_URL;
+  Object.assign(process.env, { JWT_SECRET: 'test-secret', RESEND_API_KEY: 'test-key', FROM_EMAIL: 'sender@example.test' });
   t.after(() => { for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
   const hiddenId = '507f1f77bcf86cd799439015';
   let job = { _id: '507f1f77bcf86cd799439013', userId, type: 'PROFILE_VIEW', data: { viewerIds: [senderId] }, attempts: 0 };
@@ -234,6 +255,9 @@ test('overdue profile views are combined in one batch and exclude incognito view
   t.mock.method(globalThis, 'fetch', async (_url, options) => { payload = JSON.parse(options.body); return new Response('{"id":"sent"}', { status: 200 }); });
   await processPendingEmails(['PROFILE_VIEW']);
   assert.match(payload.subject, /Alex/);
+  assert.ok(payload.text.includes(`https://cuzzo.com.ng/login?next=/profile&userId=${senderId}`));
+  assert.ok(payload.html.includes(`https://cuzzo.com.ng/login?next=/profile&amp;userId=${senderId}`));
+  assert.ok(payload.text.includes('Unsubscribe: https://cuzzo.com.ng/settings/notifications'));
   assert.doesNotMatch(payload.subject + payload.html, /Hidden/);
   assert.equal(writes.at(-1).update.$set.status, 'sent');
   assert.equal(writes.at(-1).filter.userId, userId);
