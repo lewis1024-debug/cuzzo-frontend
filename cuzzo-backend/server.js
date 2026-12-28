@@ -68,10 +68,15 @@ const uploadsPath = path.join(__dirname, 'uploads');
 dotenv.config({ path: path.join(__dirname, '.env') });
 const app = express();
 app.set('trust proxy', 1);
+const health = (req, res) => {
+  res.set({ 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' })
+    .json({ ok: true, status: 'awake', time: new Date().toISOString() });
+};
+app.head('/api/health', health);
+app.get('/api/health', health);
+app.head('/health', health);
+app.get('/health', health);
 app.use(cors());
-app.get('/api/health', (req, res) => {
-  res.set('Cache-Control', 'no-store').json({ ok: true, status: 'awake', time: new Date().toISOString() });
-});
 const PUBLIC_PROFILE_FIELDS = 'name username age location country state bio aboutMe gender lookingFor profilePic photos interests isVerified phoneVerified isOnline preferences.showOnlineStatus height relationshipStatus job education religion languages smoking drinking seekingIntent promptAnswers';
 const PUBLIC_PROFILE_FIELDS_WITH_PRIVACY = `${PUBLIC_PROFILE_FIELDS} profilePrivacy`;
 const DISCOVER_PROFILE_FIELDS = `${PUBLIC_PROFILE_FIELDS} createdAt profilePrivacy`;

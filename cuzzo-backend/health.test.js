@@ -57,4 +57,26 @@ test('health endpoint responds without authentication or a database', { timeout:
   assert.equal(data.ok, true);
   assert.equal(data.status, 'awake');
   assert.equal(new Date(data.time).toISOString(), data.time);
+
+  for (const path of ['/api/health', '/health']) {
+    for (const method of ['GET', 'HEAD']) {
+      const result = await fetch(`http://127.0.0.1:${port}${path}`, {
+        method,
+        headers: { Origin: 'http://localhost:5173', 'User-Agent': 'UptimeRobot/2.0' },
+        redirect: 'manual'
+      });
+      assert.equal(result.status, 200, `${method} ${path}`);
+      assert.equal(result.headers.get('cache-control'), 'no-store');
+      assert.equal(result.headers.get('access-control-allow-origin'), '*');
+      assert.match(result.headers.get('content-type'), /^application\/json/);
+      if (method === 'HEAD') {
+        assert.equal(await result.text(), '');
+      } else {
+        const body = await result.json();
+        assert.equal(body.ok, true);
+        assert.equal(body.status, 'awake');
+        assert.equal(new Date(body.time).toISOString(), body.time);
+      }
+    }
+  }
 });

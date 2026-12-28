@@ -116,7 +116,7 @@ cuzzo-backend/
 
 ### Backend wake-up
 
-`GET /api/health` is an unauthenticated, database-independent process health check. The frontend calls it in the background on startup. A successful response does not guarantee that MongoDB is available.
+`GET` and `HEAD` requests to `/api/health` (or its `/health` alias) are unauthenticated, database-independent process health checks. The frontend calls `/api/health` in the background on startup. A successful response does not guarantee that MongoDB is available.
 
 To keep a deployed service warm, configure an UptimeRobot HTTP(s) monitor for `https://cuzzo-backend.onrender.com/api/health` at a 5-minute interval. This can reduce cold starts, but does not guarantee uptime or a response under 200 ms; a stopped Render instance must still start before it can respond.
 
