@@ -24,6 +24,7 @@ const supportComplaintSchema = new mongoose.Schema({
   },
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
   status: { type: String, enum: ['Open', 'In Progress', 'Resolved'], default: 'Open', index: true },
+  adminSeen: { type: Boolean, default: false },
   adminReply: { type: String, maxlength: 2000, default: '' },
   repliedAt: { type: Date, default: null }
 }, { timestamps: true });

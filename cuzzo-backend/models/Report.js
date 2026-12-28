@@ -22,6 +22,7 @@ const reportSchema = new mongoose.Schema({
     default: ''
   },
   status: { type: String, enum: ['pending', 'resolved', 'reviewed', 'actioned', 'dismissed', 'Pending', 'Reviewed', 'Actioned', 'Dismissed'], default: 'Pending', index: true },
+  adminSeen: { type: Boolean, default: false },
   resolution: { type: String, enum: ['ban_user', 'delete_content', 'dismiss', 'warn', 'ban'], default: undefined },
   resolutionNote: { type: String, maxlength: 1000, default: '' },
   adminNote: { type: String, maxlength: 1000, default: '' },

@@ -15,6 +15,7 @@ import Message from '../models/Message.js';
 import Chat from '../models/Chat.js';
 import Match from '../models/Match.js';
 import Report from '../models/Report.js';
+import SupportComplaint from '../models/SupportComplaint.js';
 import EmailLog from '../models/EmailLog.js';
 import requireAdmin from '../middleware/requireAdmin.js';
 import { getAppSettings } from '../services/appSettings.js';
@@ -37,6 +38,8 @@ const listUser = (user) => ({
   lastSeenAt: user.lastSeenAt || null
 });
 const pendingFilter = { $or: [{ status: { $in: ['pending', 'Pending'] } }, { status: { $exists: false } }] };
+const openSupportFilter = { $or: [{ status: { $in: ['Open', 'In Progress'] } }, { status: { $exists: false } }] };
+const unseenFilter = { adminSeen: { $ne: true } };
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const validId = (id) => mongoose.isValidObjectId(id);
 const pageNumber = (value) => {
@@ -65,6 +68,23 @@ router.post('/login', loginLimit, wrap(async (req, res) => {
 }));
 
 router.use(requireAdmin);
+router.get('/notifications/counts', wrap(async (_req, res) => {
+  const now = new Date();
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const todayFilter = { createdAt: { $gte: today } };
+  const [pendingReports, openSupport, newUsersToday, newUsersUnread, autoFlagged, unreadReports, unreadSupport, unreadUsersToday] = await Promise.all([
+    Report.countDocuments(pendingFilter),
+    SupportComplaint.countDocuments(openSupportFilter),
+    User.countDocuments(todayFilter),
+    User.countDocuments(unseenFilter),
+    Report.countDocuments({ ...pendingFilter, reason: /Auto-flagged/i }),
+    Report.countDocuments({ ...pendingFilter, ...unseenFilter }),
+    SupportComplaint.countDocuments({ ...openSupportFilter, ...unseenFilter }),
+    User.countDocuments({ ...todayFilter, ...unseenFilter })
+  ]);
+  res.json({ pendingReports, openSupport, newUsersToday, newUsersUnread, autoFlagged, unreadReports, unreadSupport, unreadUsersToday });
+}));
+
 router.use(async (req, res, next) => {
   try {
     const userMatch = req.path.match(/^\/users\/([a-f\d]{24})(?:\/|$)/i);
@@ -78,6 +98,23 @@ router.use(async (req, res, next) => {
 });
 
 router.use(adminPackRoutes);
+
+router.post('/notifications/mark-seen', wrap(async (req, res) => {
+  const targets = {
+    users: [User, {}],
+    reports: [Report, pendingFilter],
+    support: [SupportComplaint, openSupportFilter]
+  };
+  const target = Object.hasOwn(targets, req.body?.type) ? targets[req.body.type] : null;
+  if (!target) return res.status(400).json({ message: 'Choose users, reports, or support' });
+  const [model, filter] = target;
+  const result = await model.updateMany(
+    { $and: [filter, unseenFilter, { $or: [{ createdAt: { $lte: new Date() } }, { createdAt: { $exists: false } }] }] },
+    { $set: { adminSeen: true } },
+    { timestamps: false }
+  );
+  res.json({ marked: result.modifiedCount });
+}));
 
 router.get('/me', wrap(async (req, res) => res.json({ admin: req.admin })));
 router.post('/logout', wrap(async (req, res) => {

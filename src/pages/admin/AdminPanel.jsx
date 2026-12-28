@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { Link, NavLink, Navigate, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { Bell } from 'lucide-react';
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import api from '../../api';
@@ -18,6 +19,7 @@ const date = (value) => value ? new Date(value).toLocaleDateString() : '—';
 const status = (report) => report.status === 'resolved'
   ? (report.resolution === 'dismiss' ? 'dismissed' : 'actioned')
   : (report.status || 'pending').toLowerCase();
+const seenTypes = { '/admin/users': 'users', '/admin/reports': 'reports', '/admin/support': 'support' };
 
 export function useResource(url) {
   const [data, setData] = useState(null);
@@ -76,6 +78,12 @@ export function AdminLogin() {
 export function AdminLayout() {
   const [admin, setAdmin] = useState(null);
   const [error, setError] = useState('');
+  const [counts, setCounts] = useState(null);
+  const [countsError, setCountsError] = useState('');
+  const [markError, setMarkError] = useState('');
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const countsRequest = useRef(0);
+  const { pathname } = useLocation();
   const navigate = useNavigate();
   const clearSession = useCallback(() => {
     sessionStorage.removeItem('adminToken');
@@ -98,6 +106,45 @@ export function AdminLayout() {
     });
     return () => adminApi.interceptors.response.eject(interceptor);
   }, [clearSession]);
+  const refreshCounts = useCallback(async () => {
+    const request = ++countsRequest.current;
+    try {
+      const { data } = await adminApi.get('/admin/notifications/counts');
+      if (request === countsRequest.current) { setCounts(data); setCountsError(''); }
+    } catch (err) {
+      console.error('Could not load admin notification counts:', err);
+      if (request === countsRequest.current) setCountsError('Could not load notification counts. They may be out of date.');
+    }
+  }, []);
+  useEffect(() => {
+    if (!admin) return undefined;
+    refreshCounts();
+    const interval = window.setInterval(refreshCounts, 30000);
+    window.addEventListener('focus', refreshCounts);
+    return () => {
+      countsRequest.current++;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshCounts);
+    };
+  }, [admin, refreshCounts]);
+  const markSeen = useCallback(async (type, isActive = () => true) => {
+    setMarkError('');
+    try {
+      await adminApi.post('/admin/notifications/mark-seen', { type });
+      if (isActive()) refreshCounts();
+    } catch (err) {
+      console.error('Could not mark admin notifications as seen:', err);
+      if (isActive()) setMarkError('Could not clear the notification badge. Please try reopening the page.');
+    }
+  }, [refreshCounts]);
+  useEffect(() => {
+    if (!admin) return undefined;
+    const type = seenTypes[pathname];
+    if (!type) { setMarkError(''); return undefined; }
+    let active = true;
+    markSeen(type, () => active);
+    return () => { active = false; };
+  }, [admin, pathname, markSeen]);
   const logout = async () => {
     try { await adminApi.post('/admin/logout'); clearSession(); }
     catch (err) { if (![401, 403].includes(err.response?.status)) toast.error('Could not sign out. Please try again.'); }
@@ -105,13 +152,32 @@ export function AdminLayout() {
   if (!sessionStorage.getItem('adminToken')) return <Navigate to="/admin/login" replace />;
   if (!admin) return <main className="admin-loading"><Feedback data={admin} error={error} /></main>;
   const links = [['/admin', 'Overview'], ['/admin/users', 'Users'], ['/admin/reports', 'Reports'], ['/admin/support', 'Support'], ['/admin/analytics', 'Analytics'], ['/admin/safety', 'Safety'], ['/admin/broadcast', 'Broadcast'], ['/admin/email-logs', 'Email Logs'], ['/admin/settings', 'Settings']];
+  const badges = { Users: counts?.unreadUsersToday, Reports: counts?.unreadReports, Support: counts?.unreadSupport, Safety: counts?.autoFlagged };
+  const total = counts ? counts.pendingReports + counts.openSupport + counts.newUsersToday : 0;
+  const bubble = (count, label, orange = false) => count > 0 && <span className={`admin-notification-badge${orange ? ' orange' : ''}`} aria-label={`${count} ${label}`}>{count > 99 ? '99+' : count}</span>;
   return <div className="admin-shell">
     <aside className="admin-sidebar">
       <Link to="/admin" className="admin-brand"><img src="/cuzzo-logo.png" alt="" /> <span>Cuzzo <small>Admin</small></span></Link>
-      <nav aria-label="Admin navigation">{links.map(([href, label]) => <NavLink key={href} to={href} end={href === '/admin'}>{label}</NavLink>)}</nav>
+      <nav aria-label="Admin navigation">{links.map(([href, label]) => <NavLink key={href} to={href} end={href === '/admin'} onClick={() => { if (pathname === href && seenTypes[href]) markSeen(seenTypes[href]); }}><span>{label}</span>{bubble(badges[label], label === 'Safety' ? 'auto-flagged reports' : 'unseen', label === 'Safety')}</NavLink>)}</nav>
     </aside>
     <div className="admin-main">
-      <header className="admin-topbar"><span>{admin.email}</span><button type="button" onClick={logout}>Logout</button></header>
+      <header className="admin-topbar">
+        <div className="admin-notifications" onKeyDown={(event) => { if (event.key === 'Escape') setNotificationsOpen(false); }}>
+          <button type="button" className="admin-notification-toggle" aria-label={`Notifications, ${total} total`} aria-expanded={notificationsOpen} aria-controls="admin-notifications-list" onClick={() => setNotificationsOpen((open) => !open)}>
+            <Bell size={20} aria-hidden="true" />{bubble(total, 'total notifications')}
+          </button>
+          {notificationsOpen && <div id="admin-notifications-list" className="admin-notification-menu">
+            <strong>Notifications</strong>
+            {counts ? <>
+              {[['/admin/reports', `${counts.pendingReports} pending reports`], ['/admin/support', `${counts.openSupport} open support tickets`], ['/admin/users', `${counts.newUsersToday} new users today`]].map(([href, label]) =>
+                <Link key={href} to={href} onClick={() => { setNotificationsOpen(false); if (pathname === href) markSeen(seenTypes[href]); }}>{label}</Link>
+              )}
+            </> : <p>{countsError || 'Loading notifications…'}</p>}
+          </div>}
+        </div>
+        <span className="admin-topbar-email">{admin.email}</span><button type="button" onClick={logout}>Logout</button>
+      </header>
+      {(countsError || markError) && <p className="admin-notification-error" role="alert">{markError || countsError}</p>}
       <main className="admin-content"><Outlet /></main>
     </div>
     <ToastContainer position="bottom-right" autoClose={3000} />
