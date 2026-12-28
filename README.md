@@ -241,6 +241,7 @@ The backend creates the partial unique username index before accepting registrat
 ### Swipe page
 - Displays candidate profiles in a card stack
 - Lets users like or pass
+- Reloads profiles without changing swipes; confirmed pass resets leave likes, matches, and chats intact
 - Shows gender and preference information
 
 ### Profile page

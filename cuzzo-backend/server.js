@@ -36,6 +36,7 @@ import usernameRoutes from './usernames/routes.js';
 import profileViewRoutes from './routes/profileViews.js';
 import emailPreferencesRoutes from './routes/emailPreferences.js';
 import adminRoutes from './routes/admin.js';
+import resetPassedSwipes from './routes/resetSwipes.js';
 import authMiddleware from './middleware/auth.js';
 import { authenticateSession } from './utils/authSession.js';
 import { seedAdmin } from './scripts/seedAdmin.js';
@@ -965,15 +966,7 @@ app.post('/api/messages/:userId/read', verifyToken, async (req, res) => {
   }
 });
 
-// RESET SWIPES
-app.post('/api/users/reset-swipes', verifyToken, async (req, res) => {
-  try {
-    await Swipe.deleteMany({ swiper: req.user.id });
-    res.json({ message: "Swipes reset" });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error' });
-  }
-});
+app.post('/api/users/reset-swipes', verifyToken, resetPassedSwipes);
 
 app.get('/', (req, res) => {
   res.send('Cuzzo API is running 🔥');

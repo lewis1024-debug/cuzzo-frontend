@@ -61,6 +61,7 @@ function Swipe() {
   const [match, setMatch] = useState(null);
   const [exitDir, setExitDir] = useState("");
   const [isActing, setIsActing] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
   const [filters, setFilters] = useState(readSavedFilters);
   const [draftFilters, setDraftFilters] = useState(readSavedFilters);
   const [showFilters, setShowFilters] = useState(false);
@@ -170,15 +171,19 @@ function Swipe() {
   };
 
   const handleReset = async () => {
+    if (isResetting || !window.confirm('Show passed profiles again? Your matches and chats will NOT be deleted.')) return;
     const token = localStorage.getItem('token');
+    setIsResetting(true);
     try {
       await axios.post(`${API_URL}/api/users/reset-swipes`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      fetchUsers(token, filters);
-      alert("Reset done! Swiping from start 🎉");
+      await fetchUsers(token, filters);
     } catch (err) {
-      setError("Reset failed");
+      console.error('Failed to reset passed profiles', err);
+      setError(err.response?.data?.message || 'Could not show passed profiles again. Please try again.');
+    } finally {
+      setIsResetting(false);
     }
   };
 
@@ -535,11 +540,11 @@ function Swipe() {
         <span className="swipe-eyebrow">YOU'RE ALL CAUGHT UP</span>
         <h2>No more profiles for now</h2>
         <p>Check back soon to discover someone new.</p>
-        <button onClick={handleReload} className="reload-btn">
+        <button onClick={handleReload} className="reload-btn" disabled={isResetting}>
           <RotateCcw size={17} /> Reload profiles
         </button>
-        <button onClick={handleReset} className="reload-btn reload-btn-secondary">
-          Reset and start again
+        <button onClick={handleReset} className="reload-btn reload-btn-secondary" disabled={isResetting}>
+          See passed profiles again
         </button>
       </div>
       {filterDialog}

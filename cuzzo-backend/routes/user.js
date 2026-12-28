@@ -4,6 +4,7 @@ import User from '../models/User.js';
 import Match from '../models/Match.js';
 import Swipe from '../models/Swipe.js';
 import Message from '../models/Message.js';
+import resetPassedSwipes from './resetSwipes.js';
 
 const router = express.Router();
 
@@ -69,15 +70,7 @@ router.get('/matches', verifyToken, async (req, res) => {
   }
 });
 
-// RESET SWIPES
-router.post('/reset-swipes', verifyToken, async (req, res) => {
-  try {
-    await Swipe.deleteMany({ swiper: req.user.id });
-    res.json({ message: "Swipes reset" });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error' });
-  }
-});
+router.post('/reset-swipes', verifyToken, resetPassedSwipes);
 // DELETE /users/me - HARD DELETE ACCOUNT
 router.delete('/me', verifyToken, async (req, res) => {
   try {
