@@ -6,6 +6,8 @@ import './Chat.css';
 import { getProfileImage } from '../utils/avatar';
 import { getConversationMeta, markConversationRead, syncUnreadStateFromChats } from '../utils/chatState';
 import FunLoading from '../components/FunLoading';
+import PresenceStatus from '../components/PresenceStatus';
+import { usePresenceStatuses } from '../hooks/usePresence';
 
 const Chats = () => {
   const [chats, setChats] = useState([]);
@@ -15,6 +17,8 @@ const Chats = () => {
   const token = localStorage.getItem('token');
   const userData = JSON.parse(localStorage.getItem('user') || '{}');
   const myId = userData?._id;
+
+  const statuses = usePresenceStatuses(chats.map((chat) => (chat.user || chat)._id).sort());
 
   const sortedChats = [...chats].sort((a, b) => {
     const aUserId = a?.user?._id || a?._id;
@@ -107,6 +111,7 @@ const Chats = () => {
                     <h3>{otherUser.name}</h3>
                     <span className="chat-time">{previewTime ? new Date(previewTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</span>
                   </div>
+                  <PresenceStatus status={statuses[otherUser._id]} />
                   <div className="chat-preview-row">
                     <p className="last-message">
                       {isMine ? 'You: ' : ''}{previewText || 'Start a conversation'}

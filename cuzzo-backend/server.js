@@ -41,6 +41,9 @@ import emailPreferencesRoutes from './routes/emailPreferences.js';
 import adminRoutes from './routes/admin.js';
 import resetPassedSwipes from './routes/resetSwipes.js';
 import notificationRoutes from './routes/notifications.js';
+import presenceRoutes from './routes/presence.js';
+import { expireStalePresence, markOffline, markOnline, presenceOf } from './utils/presence.js';
+import { createMatchAlerts, createMessageAlert, readMessageAlert } from './services/alerts.js';
 import authMiddleware from './middleware/auth.js';
 import { authenticateSession } from './utils/authSession.js';
 import { seedAdmin } from './scripts/seedAdmin.js';
@@ -82,7 +85,7 @@ app.get('/api/health', health);
 app.get('/health', health);
 app.set('trust proxy', 1);
 app.use(cors());
-const PUBLIC_PROFILE_FIELDS = 'name username age location country state bio aboutMe gender lookingFor profilePic photos interests isVerified phoneVerified isOnline preferences.showOnlineStatus height relationshipStatus job education religion languages smoking drinking seekingIntent promptAnswers';
+const PUBLIC_PROFILE_FIELDS = 'name username age location country state bio aboutMe gender lookingFor profilePic photos interests isVerified phoneVerified isOnline lastSeenAt preferences.showOnlineStatus height relationshipStatus job education religion languages smoking drinking seekingIntent promptAnswers';
 const PUBLIC_PROFILE_FIELDS_WITH_PRIVACY = `${PUBLIC_PROFILE_FIELDS} profilePrivacy`;
 const DISCOVER_PROFILE_FIELDS = `${PUBLIC_PROFILE_FIELDS} createdAt profilePrivacy`;
 const PORT = Number(process.env.PORT) || 5000;
@@ -93,7 +96,7 @@ const serializePublicProfile = (user) => {
     delete profile.location;
     delete profile.state;
   }
-  return profile;
+  return { ...profile, ...presenceOf(profile) };
 };
 
 const markConversationMessagesRead = (myId, otherId, roomId) => Message.updateMany(
@@ -239,6 +242,7 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api', moderationRoutes);
 app.use('/api/support', supportRoutes);
 app.use('/api/users', deactivationRoutes);
+app.use('/api/users', presenceRoutes);
 app.use('/api/matches', matchNotificationRoutes);
 app.use('/api/phone-verification', phoneVerificationRoutes);
 app.use('/api/usernames', usernameRoutes);
@@ -299,7 +303,7 @@ app.delete('/api/users/me', verifyToken, async (req, res) => {
       EmailPreference.deleteMany({ userId }),
       EmailQueue.deleteMany({ userId }),
       EmailLog.deleteMany({ userId }),
-      Notification.deleteMany({ userId }),
+      Notification.deleteMany({ $or: [{ userId }, { relatedUserId: userId }] }),
       LoginActivity.deleteMany({ userId }),
       SupportComplaint.deleteMany({ userId }),
       User.updateMany(
@@ -465,10 +469,7 @@ app.get('/api/users/discover', verifyToken, async (req, res) => {
 
     let users = await User.find(query).select(`${DISCOVER_PROFILE_FIELDS} +locationCoordinates`).lean();
     if (onlineOnly) {
-      users = users.filter((user) => (
-        connectedUsers.has(user._id.toString()) &&
-        user.preferences?.showOnlineStatus !== false
-      ));
+      users = users.filter((user) => presenceOf(user).isOnline);
     }
     if (hasPhoto) {
       users = users.filter(hasProfilePhoto);
@@ -513,7 +514,7 @@ app.get('/api/users/discover', verifyToken, async (req, res) => {
         Number.isFinite(locationCoordinates?.longitude)
         ? { distanceKm: Math.round(distanceBetweenCoordinatesKm(currentCoordinates, locationCoordinates)) }
         : {}),
-      isOnline: connectedUsers.has(user._id.toString()) && user.preferences?.showOnlineStatus !== false
+      ...presenceOf(user)
     })));
   } catch (err) {
     console.error('Failed to discover users:', err);
@@ -578,6 +579,11 @@ app.post('/api/swipe',
         await ensureConversation(myId, likedUserId);
         if (isNewMatch) {
           try {
+            await createMatchAlerts(myId, likedUserId);
+          } catch (error) {
+            console.error('Failed to create match alerts:', error);
+          }
+          try {
             const users = await User.find({ _id: { $in: [myId, likedUserId] } })
               .select('interests age location country state lastSeenAt +locationCoordinates').lean();
             if (users.length === 2) {
@@ -624,6 +630,7 @@ app.get('/api/matches', verifyToken, async (req, res) => {
       if (!user || blockedIds.has(user._id.toString())) return [];
       return [{
         ...user,
+        ...presenceOf(user),
         matchId: match._id.toString(),
         isNew: isNewMatchForUser(match, myId)
       }];
@@ -788,6 +795,7 @@ app.get('/api/messages/:userId', verifyToken, async (req, res) => {
       await expireViewOnceMessage(message);
     }
     await markConversationMessagesRead(myId, otherId, roomId);
+    readMessageAlert(myId, otherId).catch((error) => console.error('Failed to read message alert:', error));
     const reader = await User.findById(myId).select('preferences.readReceipts').lean();
     if (reader?.preferences?.readReceipts !== false) {
       io.to(roomId).emit('message-read', { readerId: myId });
@@ -969,6 +977,7 @@ app.post('/api/messages/:userId/read', verifyToken, async (req, res) => {
     }
     const roomId = getConversationRoomId(myId, otherId);
     const result = await markConversationMessagesRead(myId, otherId, roomId);
+    readMessageAlert(myId, otherId).catch((error) => console.error('Failed to read message alert:', error));
     const reader = await User.findById(myId).select('preferences.readReceipts').lean();
     if (reader?.preferences?.readReceipts !== false) {
       io.to(roomId).emit('message-read', { readerId: myId });
@@ -1112,17 +1121,9 @@ io.on('connection', (socket) => {
       return next(new Error('Could not validate account'));
     }
   });
-  User.updateOne({ _id: socket.data.userId }, { $set: { isOnline: true, lastSeenAt: new Date() } })
+  markOnline(socket.data.userId)
     .catch((error) => console.error('Failed to update online status:', error));
   socket.data.joinedRooms = new Set();
-
-  let lastHeartbeat = 0;
-  socket.on('presence-heartbeat', () => {
-    if (Date.now() - lastHeartbeat < 30_000) return;
-    lastHeartbeat = Date.now();
-    User.updateOne({ _id: socket.data.userId }, { $set: { isOnline: true, lastSeenAt: new Date() } })
-      .catch((error) => console.error('Failed to update presence:', error));
-  });
 
   socket.on('join-room', async (payload = {}) => {
     try {
@@ -1356,6 +1357,12 @@ io.on('connection', (socket) => {
           createdAt: message.createdAt,
           text: text || (viewOnce ? '📷 View once photo' : imageUrl ? '📷 Photo' : document ? `📄 ${document.name}` : '📍 Location shared')
         });
+      }
+      try {
+        const viewingChat = (await io.in(room).fetchSockets()).some((item) => item.data.userId === receiverId);
+        if (!viewingChat) await createMessageAlert(senderId, receiverId);
+      } catch (error) {
+        console.error('Failed to create message alert:', error);
       }
       try {
         const queued = await queueNotification('NEW_MESSAGE', receiverId, {

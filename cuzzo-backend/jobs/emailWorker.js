@@ -1,16 +1,13 @@
 import cron from 'node-cron';
 import { processPendingEmails, queueDailyJoinerDigests } from '../services/notificationQueue.js';
-import User from '../models/User.js';
+import { expireStalePresence } from '../utils/presence.js';
 
 const run = (task) => () => Promise.resolve().then(task).catch((error) => console.error('Email worker failed:', error));
 
 export function startEmailWorker() {
   const options = { timezone: 'Africa/Lagos', noOverlap: true };
   const tasks = [
-    cron.schedule('* * * * *', run(() => User.updateMany(
-      { isOnline: true, $or: [{ lastSeenAt: null }, { lastSeenAt: { $lte: new Date(Date.now() - 5 * 60 * 1000) } }] },
-      { $set: { isOnline: false } }
-    )), options),
+    cron.schedule('* * * * *', run(() => expireStalePresence()), options),
     cron.schedule('*/15 * * * *', run(() => processPendingEmails(['NEW_MESSAGE', 'VIBE_MATCH'])), options),
     cron.schedule('0 */6 * * *', run(() => processPendingEmails(['PROFILE_VIEW'])), options),
     cron.schedule('0 9 * * *', run(async () => {

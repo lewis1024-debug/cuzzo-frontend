@@ -185,7 +185,7 @@ export default function Profile() {
   );
   const completion = useMemo(() => form ? getCompletion(form, user?.phoneVerified === true) : { percent: 0, missing: [] }, [form, user?.phoneVerified]);
   const currentPhoto = form?.photos[activePhoto];
-  const isProfileOnline = Boolean(user?.isOnline || form?.showOnlineStatus);
+  const isProfileOnline = Boolean(form?.showOnlineStatus);
 
   const fetchProfile = useCallback(async () => {
     setLoading(true);

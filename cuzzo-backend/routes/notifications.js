@@ -9,12 +9,21 @@ router.get('/', async (req, res) => {
   try {
     const [notifications, unreadCount] = await Promise.all([
       Notification.find({ userId: req.user.id }).sort({ createdAt: -1 }).limit(50).lean(),
-      Notification.countDocuments({ userId: req.user.id, isRead: false })
+      Notification.countDocuments({ userId: req.user.id, isRead: false, seenAt: null })
     ]);
     res.json({ notifications, unreadCount });
   } catch (error) {
     console.error('Could not load notifications:', error);
     res.status(500).json({ message: 'Could not load notifications' });
+  }
+});
+router.post('/seen', async (req, res) => {
+  try {
+    await Notification.updateMany({ userId: req.user.id, seenAt: null }, { $set: { seenAt: new Date() } });
+    res.status(204).end();
+  } catch (error) {
+    console.error('Could not mark notifications seen:', error);
+    res.status(500).json({ message: 'Could not update notifications' });
   }
 });
 router.put('/:id/read', async (req, res) => {

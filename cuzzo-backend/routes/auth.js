@@ -16,6 +16,7 @@ import LoginActivity from '../models/LoginActivity.js';
 import checkSignupsEnabled from '../middleware/checkSignups.js';
 import { getFrontendUrl } from '../config.js';
 import { getClientIp, readLogoutAllToken, sendLoginAlert } from '../services/loginAlert.js';
+import { markOffline, markOnline } from '../utils/presence.js';
 
 const router = express.Router();
 
@@ -51,6 +52,7 @@ const resendVerificationRateLimit = rateLimit({
 const revokeAllSessions = async (req, userId) => {
   await AuthSession.deleteMany({ user: userId });
   req.app.get('io')?.in(`presence:${userId}`).disconnectSockets(true);
+  await markOffline(userId).catch((error) => console.error('Failed to set offline:', error));
 };
 
 const logoutAllRateLimit = rateLimit({
@@ -221,7 +223,7 @@ router.post('/login', loginRateLimit, verifyTurnstile, async (req, res) => {
         canResendVerification: true
       });
     }
-    await User.updateOne({ _id: user._id }, { $set: { lastSeenAt: new Date() } });
+    await markOnline(user._id);
 
     // Auto-reactivate if user was deactivated (soft delete)
 // Deleted = gone forever, do NOT let them back in
@@ -302,6 +304,8 @@ router.post('/session/logout', authMiddleware, async (req, res) => {
   try {
     await AuthSession.deleteOne({ _id: req.sessionId, user: req.user.id });
     req.app.get('io')?.in(`session:${req.sessionId}`).disconnectSockets(true);
+    // Another signed-in device flips this back with its next heartbeat.
+    await markOffline(req.user.id).catch((error) => console.error('Failed to set offline:', error));
     res.status(204).end();
   } catch (error) {
     console.error('Failed to revoke session:', error);

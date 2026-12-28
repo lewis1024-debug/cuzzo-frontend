@@ -9,6 +9,8 @@ import { applyAppSettings, loadAppSettings, saveAppSettings } from './utils/appS
 import api from './api'
 import { apiBaseUrl } from './apiConfig'
 import { useMessageNotifications } from './hooks/useMessageNotifications'
+import { useHeartbeat } from './hooks/usePresence'
+import Alerts from './pages/Alerts'
 import './app-theme.css'
 
 // Import pages
@@ -76,6 +78,7 @@ function AppRoutes() {
   useInactivityLogout();
   useSessionExpiry();
   useMessageNotifications(token, user?._id || user?.id);
+  useHeartbeat(token);
 
   useLayoutEffect(() => {
     if (isLoggingOut && (pathname === '/' || pathname === '/register' || pathname === '/login')) {
@@ -118,6 +121,7 @@ function AppRoutes() {
         <Route path="/swipe" element={<ProtectedRoute><AppLayout><Swipe /></AppLayout></ProtectedRoute>} />
         <Route path="/discover" element={<ProtectedRoute><AppLayout><Swipe /></AppLayout></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><AppLayout><Profile /></AppLayout></ProtectedRoute>} />
+        <Route path="/alerts" element={<ProtectedRoute><AppLayout><Alerts /></AppLayout></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><AppLayout><Settings /></AppLayout></ProtectedRoute>} />
         <Route path="/settings/notifications" element={<ProtectedRoute><AppLayout><Settings /></AppLayout></ProtectedRoute>} />
         <Route path="/complete-profile" element={<ProtectedRoute><AppLayout><CompleteProfile /></AppLayout></ProtectedRoute>} />

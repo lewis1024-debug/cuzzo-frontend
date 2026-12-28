@@ -1,17 +1,17 @@
 import { NavLink } from 'react-router-dom';
-import { FaComments, FaCog, FaFire, FaHeart, FaUser } from 'react-icons/fa';
+import { FaBell, FaComments, FaCog, FaFire, FaHeart, FaUser } from 'react-icons/fa';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import api from '../api';
 import { apiBaseUrl as API_URL } from '../apiConfig';
 import './Navbar.css';
 import { getUnreadMessagesCount, syncUnreadStateFromChats } from '../utils/chatState';
-import NotificationBell from './NotificationBell';
 
 function Navbar() {
   const [clicked, setClicked] = useState(null);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [newMatchesCount, setNewMatchesCount] = useState(0);
+  const [alertCount, setAlertCount] = useState(0);
 
   useEffect(() => {
     let hasSyncedUnreadFromServer = false;
@@ -74,6 +74,27 @@ function Navbar() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    const refreshAlerts = async () => {
+      try {
+        const { data } = await api.get('/notifications');
+        if (active) setAlertCount(data.unreadCount || 0);
+      } catch (error) {
+        console.error('Failed to refresh alerts:', error);
+      }
+    };
+
+    refreshAlerts();
+    const intervalId = window.setInterval(refreshAlerts, 20000);
+    window.addEventListener('alerts-updated', refreshAlerts);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('alerts-updated', refreshAlerts);
+    };
+  }, []);
+
   const handleClick = (name) => {
     setClicked(name);
     setTimeout(() => setClicked(null), 200); // reset animation
@@ -120,7 +141,19 @@ function Navbar() {
         <span className="nav-label">Chats</span>
       </NavLink>
 
-      <NotificationBell />
+      {/* ALERTS */}
+      <NavLink
+        to="/alerts"
+        aria-label={alertCount ? `Alerts, ${alertCount} unread` : 'Alerts'}
+        onClick={() => handleClick('alerts')}
+        className={({ isActive }) => `nav-item ${isActive ? 'active' : ''} ${clicked === 'alerts' ? 'tap' : ''}`}
+      >
+        <div className="nav-icon-wrapper">
+          <FaBell className="nav-icon" />
+          {alertCount > 0 && <span className="badge">{alertCount > 99 ? '99+' : alertCount}</span>}
+        </div>
+        <span className="nav-label">Alerts</span>
+      </NavLink>
 
       {/* PROFILE */}
       <NavLink

@@ -33,4 +33,9 @@ test('notification list and read actions are scoped to the signed-in user', asyn
   assert.equal(list.notifications[0]._id, itemId);
   assert.equal((await fetch(`${url}/${itemId}/read`, { method: 'PUT', headers })).status, 200);
   assert.deepEqual(readFilter, { _id: itemId, userId });
+
+  let seenFilter;
+  t.mock.method(Notification, 'updateMany', async (filter) => { seenFilter = filter; return {}; });
+  assert.equal((await fetch(`${url}/seen`, { method: 'POST', headers })).ok, true);
+  assert.equal(seenFilter.userId, userId);
 });

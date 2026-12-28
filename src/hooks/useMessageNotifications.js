@@ -25,17 +25,10 @@ export function useMessageNotifications(token, userId) {
     window.addEventListener('pointerdown', sound.unlock);
     window.addEventListener('keydown', sound.unlock);
     socket.on('new-message-notification', handleNotification);
-    const heartbeat = () => {
-      if (socket.connected) socket.emit('presence-heartbeat');
-    };
-    const heartbeatTimer = window.setInterval(heartbeat, 60_000);
-    socket.on('connect', heartbeat);
     return () => {
       window.removeEventListener('pointerdown', sound.unlock);
       window.removeEventListener('keydown', sound.unlock);
       socket.off('new-message-notification', handleNotification);
-      socket.off('connect', heartbeat);
-      window.clearInterval(heartbeatTimer);
       sound.close();
       disconnectSocket();
     };

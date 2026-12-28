@@ -15,7 +15,6 @@ import './Settings.css';
 
 const REMOTE_SETTINGS = new Set([
   'whoCanMessage',
-  'showOnlineStatus',
   'readReceipts',
   'messageNotifications',
   'matchNotifications',
@@ -87,6 +86,7 @@ export default function Settings() {
   const [error, setError] = useState('');
   const [settingsError, setSettingsError] = useState('');
   const [settings, setSettings] = useState(() => loadAppSettings());
+  const [toast, setToast] = useState('');
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
   const [showDeactivateConfirmation, setShowDeactivateConfirmation] = useState(false);
@@ -148,6 +148,34 @@ export default function Settings() {
     if (token) fetchSettings();
     return () => { active = false; };
   }, [token, userId]);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = window.setTimeout(() => setToast(''), 3000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const updateOnlineStatus = async (value) => {
+    const apply = (showOnlineStatus) => setSettings((current) => {
+      const next = { ...current, showOnlineStatus };
+      saveAppSettings(next, userId);
+      return next;
+    });
+    apply(value);
+    setSettingsError('');
+    setToast('');
+    try {
+      await axios.patch(
+        `${API_URL}/users/me`,
+        { showOnlineStatus: value },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setToast(value ? 'Online status visible' : 'Online status hidden');
+    } catch (err) {
+      apply(!value);
+      setSettingsError(err.response?.data?.message || 'Could not save this account preference.');
+    }
+  };
 
   const updateSetting = async (key, value) => {
     const nextSettings = { ...settings, [key]: value };
@@ -345,11 +373,12 @@ export default function Settings() {
             </select>
           </div>
           <ToggleRow
-            title="Show online status"
-            description="Let matches see when you’re active."
+            title="Show my online status"
+            description="Let others see when you’re active."
             checked={settings.showOnlineStatus}
-            onChange={(value) => updateSetting('showOnlineStatus', value)}
+            onChange={updateOnlineStatus}
           />
+          {toast && <p className="settings-toast" role="status">{toast}</p>}
           <ToggleRow
             title="Read receipts"
             description="Let matches know when you’ve read their messages."

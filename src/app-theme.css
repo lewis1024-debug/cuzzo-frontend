@@ -60,10 +60,6 @@ html[data-theme='light'] .chat-input-area {
   color: #0f172a;
 }
 
-html[data-theme='light'] .chat-header-info .status {
-  color: #475569;
-}
-
 html[data-theme='light'] .chat-menu-trigger {
   border-color: #cbd5e1;
   background: #fff;

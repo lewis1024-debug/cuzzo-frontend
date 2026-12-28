@@ -12,6 +12,8 @@ import { connectSocket } from '../utils/socketClient';
 import ProfileSafetyActions from '../components/ProfileSafetyActions';
 import ChatGuidelines from '../components/ChatGuidelines';
 import FunLoading from '../components/FunLoading';
+import PresenceStatus from '../components/PresenceStatus';
+import { usePresenceStatuses } from '../hooks/usePresence';
 
 const MESSAGE_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥'];
 
@@ -85,7 +87,6 @@ function Chat({ showProfileOnLoad = false }) {
   const [showGuidelines, setShowGuidelines] = useState(false);
   const [socket, setSocket] = useState(null);
   const [isTyping, setIsTyping] = useState(false);
-  const [presence, setPresence] = useState('online');
   const [imageError, setImageError] = useState('');
   const [sendingImage, setSendingImage] = useState(false);
   const [sendingDocument, setSendingDocument] = useState(false);
@@ -100,6 +101,7 @@ function Chat({ showProfileOnLoad = false }) {
   const [documentPreviewLoading, setDocumentPreviewLoading] = useState(false);
   const [documentPreviewError, setDocumentPreviewError] = useState('');
   const { userId } = useParams();
+  const presenceStatus = usePresenceStatuses([userId])[userId];
   const navigate = useNavigate();
   const messagesEndRef = useRef(null);
   const messageNodesRef = useRef(new Map());
@@ -464,7 +466,6 @@ function Chat({ showProfileOnLoad = false }) {
     const handleTyping = ({ userId: typingUserId }) => {
       if (typingUserId !== myId) {
         setIsTyping(true);
-        setPresence('typing');
       }
     };
     newSocket.on('typing', handleTyping);
@@ -472,7 +473,6 @@ function Chat({ showProfileOnLoad = false }) {
     const handleStopTyping = ({ userId: typingUserId }) => {
       if (typingUserId !== myId) {
         setIsTyping(false);
-        setPresence('online');
       }
     };
     newSocket.on('stop-typing', handleStopTyping);
@@ -571,7 +571,6 @@ function Chat({ showProfileOnLoad = false }) {
       markConversationRead(userId);
       setNewMessage('');
       setReplyTarget(null);
-      setPresence('online');
       setPreviewImage(null);
       setViewOnceEnabled(false);
     } catch (err) {
@@ -840,7 +839,6 @@ function Chat({ showProfileOnLoad = false }) {
     setNewMessage('');
     setReplyTarget(null);
     setIsTyping(false);
-    setPresence('online');
   };
 
   const handleTyping = (e) => {
@@ -895,12 +893,7 @@ function Chat({ showProfileOnLoad = false }) {
         />
         <div className="chat-header-info">
           <h2>{otherUser.name || 'Chat'}</h2>
-          {otherUser.preferences?.showOnlineStatus !== false && (
-            <p className="status">
-              <span className={`status-dot ${presence === 'typing' ? 'typing' : 'online'}`} />
-              {presence === 'typing' ? 'typing…' : 'Online now'}
-            </p>
-          )}
+          <PresenceStatus status={presenceStatus} typing={isTyping} />
         </div>
         <button type="button" className="chat-guidelines-trigger" onClick={() => setShowGuidelines(true)} aria-label="Open chat guidelines">
           <ShieldCheck size={19} aria-hidden="true" />

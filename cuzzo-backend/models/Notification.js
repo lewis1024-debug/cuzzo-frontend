@@ -5,6 +5,10 @@ const schema = new mongoose.Schema({
   title: { type: String, required: true, maxlength: 120 },
   message: { type: String, required: true, maxlength: 2000 },
   isRead: { type: Boolean, default: false },
+  // Opening the Alerts page sets this (clears the badge); isRead is set by tapping one.
+  seenAt: { type: Date, default: null },
+  type: { type: String, enum: ['match', 'message', 'system'], default: 'system' },
+  relatedUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: undefined },
   eventKey: { type: String, default: undefined }
 }, { timestamps: { createdAt: true, updatedAt: false } });
 

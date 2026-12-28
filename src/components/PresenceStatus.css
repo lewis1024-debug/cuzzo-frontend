@@ -1,0 +1,28 @@
+.presence-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0 0;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.presence-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.presence-dot.is-online {
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18);
+}
+
+.presence-dot.is-offline {
+  background: #9ca3af;
+}
+
+.presence-dot.is-typing {
+  background: #fbbf24;
+}
