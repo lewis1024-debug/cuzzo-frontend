@@ -8,7 +8,7 @@ import multer from 'multer';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const documentsDir = path.join(__dirname, '..', 'uploads', 'chat-documents');
+export const documentsDir = path.join(__dirname, '..', 'uploads', 'chat-documents');
 const allowedExtensions = new Set([
   '.pdf', '.doc', '.docx', '.odt', '.rtf', '.txt', '.csv',
   '.xls', '.xlsx', '.ods', '.ppt', '.pptx', '.odp'
@@ -23,7 +23,7 @@ cloudinary.v2.config({
   api_secret: process.env.CLOUDINARY_API_SECRET
 });
 
-const useCloudinary = Boolean(
+export const useCloudinary = Boolean(
   process.env.CLOUDINARY_CLOUD_NAME &&
   process.env.CLOUDINARY_API_KEY &&
   process.env.CLOUDINARY_API_SECRET
