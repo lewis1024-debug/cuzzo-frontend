@@ -340,7 +340,7 @@ export default function CompleteProfile() {
                     <div className={`profile-photo-slot ${preview ? 'has-photo' : ''}`} key={index}>
                       <div className="profile-photo-image">
                         {preview ? (
-                          <img className={uploading || saving ? 'fun-busy-image' : undefined} src={preview} alt={`Profile photo ${index + 1} preview`} />
+                          <img src={preview} alt={`Profile photo ${index + 1} preview`} />
                         ) : (
                           <span><ImagePlus size={21} /> Photo {index + 1}</span>
                         )}

@@ -498,7 +498,6 @@ function Swipe() {
         {renderFilterButton()}
       </header>
       <div className="swipe-state-panel">
-        <div className="loader" />
         <FunLoading active={loading} kind="match" />
       </div>
       {filterDialog}

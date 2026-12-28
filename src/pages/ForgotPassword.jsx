@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { apiOrigin as API_URL } from '../apiConfig';
-import FunLoading from '../components/FunLoading';
-import { funCopy } from '../utils/funMessages';
+import FunLoading, { LoadingSpinner } from '../components/FunLoading';
 import './Auth.css';
 
 function ForgotPassword() {
@@ -33,7 +32,6 @@ function ForgotPassword() {
 
   return (
     <div className="auth-container">
-      <FunLoading active={loading} kind="wake" />
       <div className="auth-box">
         <h1 className="logo">CUZZO'S 🔥</h1>
         <h2>Reset Password</h2>
@@ -48,12 +46,14 @@ function ForgotPassword() {
             placeholder="Enter your email" 
             value={email}
             onChange={(e) => setEmail(e.target.value)} 
+            disabled={loading}
             required 
           />
 
           <button type="submit" className="btn-primary" disabled={loading}>
-            {loading ? funCopy.button : 'Send Reset Link'}
+            {loading ? <><LoadingSpinner />Sending link...</> : 'Send Reset Link'}
           </button>
+          <FunLoading active={loading} kind="wake" spinner={false} />
         </form>
 
         <p className="auth-switch">

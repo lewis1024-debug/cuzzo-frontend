@@ -105,7 +105,6 @@ function Matches() {
   if (loading) return (
     <div className="matches-page">
       <h1 className="logo">CUZZO</h1>
-      <div className="loader"></div>
       <FunLoading active={loading} kind="match" />
     </div>
   );

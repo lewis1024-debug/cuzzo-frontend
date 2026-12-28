@@ -8,8 +8,7 @@ import { getAuthErrorMessage } from '../utils/authError';
 import BrandMark from '../components/BrandMark';
 import Turnstile from '../components/Turnstile';
 import { getNotificationDestination } from '../utils/notificationDestination';
-import FunLoading from '../components/FunLoading';
-import { funCopy } from '../utils/funMessages';
+import FunLoading, { LoadingSpinner } from '../components/FunLoading';
 import './Auth.css';
 
 function Login() {
@@ -90,7 +89,6 @@ function Login() {
 
   return (
     <div className="auth-container">
-      <FunLoading active={loading || resendLoading} kind="wake" />
       <div className="auth-box">
         <Link to="/" className="auth-logo-link" aria-label="Cuzzo home">
           <h1 className="auth-brand-heading" aria-label="Cuzzo"><BrandMark variant="auth" /></h1>
@@ -106,6 +104,7 @@ function Login() {
             placeholder="Email" 
             onChange={handleChange} 
             value={formData.email} 
+            disabled={loading || resendLoading}
             required 
             autoComplete="email"
           />
@@ -118,6 +117,7 @@ function Login() {
               placeholder="Password"
               onChange={handleChange}
               value={formData.password}
+              disabled={loading || resendLoading}
               required
               autoComplete="current-password"
             />
@@ -134,10 +134,11 @@ function Login() {
           <button 
             type="submit" 
             className="btn-primary"
-            disabled={loading || !turnstileToken}
+            disabled={loading || resendLoading || !turnstileToken}
           >
-            {loading ? funCopy.button : 'Login'}
+            {loading ? <><LoadingSpinner />Logging you in...</> : 'Login'}
           </button>
+          <FunLoading active={loading} kind="wake" spinner={false} />
         </form>
 
         {canResendVerification && (
@@ -145,11 +146,12 @@ function Login() {
             type="button"
             className="btn-primary"
             onClick={handleResendVerification}
-            disabled={resendLoading || !formData.email.trim()}
+            disabled={loading || resendLoading || !formData.email.trim()}
           >
-            {resendLoading ? funCopy.button : 'Resend verification email'}
+            {resendLoading ? <><LoadingSpinner />Sending email...</> : 'Resend verification email'}
           </button>
         )}
+        <FunLoading active={resendLoading} kind="wake" spinner={false} />
         {resendMessage && <p className="auth-success" role="status">{resendMessage}</p>}
 
         {/* FORGOT PASSWORD LINK */}

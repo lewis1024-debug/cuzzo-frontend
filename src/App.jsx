@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect } from 'react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { PrivacyProvider } from './context/PrivacyContext'
 import PrivacyChoices from './components/PrivacyChoices'
@@ -8,7 +8,6 @@ import Navbar from './components/Navbar' // <- your navbar
 import { applyAppSettings, loadAppSettings, saveAppSettings } from './utils/appSettings'
 import api from './api'
 import { apiBaseUrl } from './apiConfig'
-import FunLoading from './components/FunLoading'
 import { useMessageNotifications } from './hooks/useMessageNotifications'
 import './app-theme.css'
 
@@ -132,8 +131,6 @@ function AppRoutes() {
 }
 
 function App() {
-  const [warmingUp, setWarmingUp] = useState(true);
-
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
@@ -147,10 +144,7 @@ function App() {
       .catch((error) => {
         if (active) console.warn('Backend warm-up failed:', error);
       })
-      .finally(() => {
-        window.clearTimeout(timeout);
-        if (active) setWarmingUp(false);
-      });
+      .finally(() => window.clearTimeout(timeout));
     return () => {
       active = false;
       window.clearTimeout(timeout);
@@ -162,7 +156,6 @@ function App() {
     <AuthProvider>
       <PrivacyProvider>
         <Router>
-          <FunLoading active={warmingUp} kind="wake" background />
           <AppPreferences />
           <AppRoutes />
           <PrivacyChoices />

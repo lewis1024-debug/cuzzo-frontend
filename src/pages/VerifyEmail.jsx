@@ -3,7 +3,6 @@ import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { apiOrigin as API_URL } from '../apiConfig';
 import FunLoading from '../components/FunLoading';
-import { funCopy } from '../utils/funMessages';
 import './Auth.css';
 
 function VerifyEmail() {
@@ -34,11 +33,10 @@ function VerifyEmail() {
 
   return (
     <div className="auth-container">
-      <FunLoading active={status === 'loading' && Boolean(token)} kind="wake" />
       <div className="auth-box">
         <h1 className="logo">CUZZO</h1>
         <h2>Email verification</h2>
-        {status === 'loading' && <p role="status">{funCopy.button}</p>}
+        <FunLoading active={status === 'loading' && Boolean(token)} kind="wake" />
         {status === 'success' && (
           <>
             <p className="auth-success" role="status">Your email has been verified. You can now log in.</p>

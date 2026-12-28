@@ -42,12 +42,6 @@ export function getMatchMessages() { return shuffle(matchMessages); }
 export function getChatMessages() { return shuffle(chatMessages); }
 
 export const funCopy = {
-  button: 'Got you...',
-  wakeSubtext: "First load can take up to 30 seconds - we're waking up for you",
-  patience: 'Still cooking... thanks for your patience 🙏',
-  back: 'Back',
-  requestContinues: 'Your request is still in progress.',
-  uploading: (progress) => `Uploading... ${progress}%`,
   uploadError: 'Omo, network do us strong thing. Try again 🙏',
   matchEmpty: 'No new spec yet... but we dey find. Check back in small time 🙏',
   matchError: 'Omo network don do us... Try again',

@@ -485,7 +485,7 @@ export default function Profile() {
             onTouchEnd={handleCarouselTouchEnd}
           >
             {currentPhoto ? (
-              <img className={uploading || saving ? 'fun-busy-image' : undefined} src={currentPhoto} alt={`${form.name || 'Your'} profile photo ${activePhoto + 1}`} />
+              <img src={currentPhoto} alt={`${form.name || 'Your'} profile photo ${activePhoto + 1}`} />
             ) : (
               <div className="profile-empty-cover"><ImagePlus size={38} /><span>Your main photo goes here</span></div>
             )}

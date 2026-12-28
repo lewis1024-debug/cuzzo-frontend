@@ -8,8 +8,7 @@ import { countryOptions, getStateOptions } from '../utils/locationData';
 import useUsernameAvailability, { normalizeUsername, USERNAME_HINT } from '../hooks/useUsernameAvailability';
 import BrandMark from '../components/BrandMark';
 import Turnstile from '../components/Turnstile';
-import FunLoading from '../components/FunLoading';
-import { funCopy } from '../utils/funMessages';
+import FunLoading, { LoadingSpinner } from '../components/FunLoading';
 import './Auth.css';
 
 function Register() {
@@ -132,7 +131,6 @@ function Register() {
 
   return (
     <div className="auth-container">
-      <FunLoading active={loading} kind="wake" />
       <div className="auth-box">
         <Link to="/" className="auth-logo-link" aria-label="Cuzzo home">
           <BrandMark variant="auth" />
@@ -158,8 +156,8 @@ function Register() {
           <>
             {error && <p className="auth-error">{error}</p>}
             <form onSubmit={handleRegister}>
-              <input name="name" placeholder="Name" onChange={handleChange} value={formData.name} required />
-              <input name="username" placeholder="Username" aria-label="Username" aria-describedby="register-username-status" autoComplete="username" maxLength={20} onChange={handleChange} value={formData.username} required />
+              <input name="name" placeholder="Name" onChange={handleChange} value={formData.name} disabled={loading} required />
+              <input disabled={loading} name="username"  placeholder="Username" aria-label="Username" aria-describedby="register-username-status" autoComplete="username" maxLength={20} onChange={handleChange} value={formData.username} required />
               <p id="register-username-status" className={`username-status username-status-${usernameAvailability.status}`} aria-live="polite">
                 {usernameAvailability.status === 'available' ? '✓ Username available' :
                   usernameAvailability.status === 'taken' ? 'Username already taken.' :
@@ -167,7 +165,7 @@ function Register() {
                   usernameAvailability.status === 'error' ? usernameAvailability.message : USERNAME_HINT}
               </p>
               {usernameAvailability.status === 'error' && <button type="button" onClick={usernameAvailability.retry}>Retry username check</button>}
-              <input name="email" type="email" placeholder="Email" onChange={handleChange} value={formData.email} required />
+              <input name="email" type="email" placeholder="Email" onChange={handleChange} value={formData.email} disabled={loading} required />
 
               <div className="password-wrapper">
                 <input
@@ -176,6 +174,7 @@ function Register() {
                   placeholder="Password"
                   onChange={handleChange}
                   value={formData.password}
+                  disabled={loading}
                   required
                 />
                 <button type="button" onClick={() => setShowPassword(!showPassword)} className="eye-btn">
@@ -205,30 +204,30 @@ function Register() {
                 </div>
               )}
 
-              <input name="age" type="number" placeholder="Age 18+" onChange={handleChange} value={formData.age} min="18" required />
+              <input name="age" type="number" placeholder="Age 18+" onChange={handleChange} value={formData.age} min="18" disabled={loading} required />
 
-              <select name="gender" value={formData.gender} onChange={handleChange} required>
+              <select name="gender" value={formData.gender} onChange={handleChange} disabled={loading} required>
                 <option value="">I am...</option>
                 <option value="male">Male</option>
                 <option value="female">Female</option>
                 <option value="other">Other</option>
               </select>
 
-              <select name="lookingFor" value={formData.lookingFor} onChange={handleChange} required>
+              <select name="lookingFor" value={formData.lookingFor} onChange={handleChange} disabled={loading} required>
                 <option value="">Looking for...</option>
                 <option value="male">Men</option>
                 <option value="female">Women</option>
                 <option value="both">Both</option>
               </select>
 
-              <select name="country" value={formData.country} onChange={handleChange} required>
+              <select name="country" value={formData.country} onChange={handleChange} disabled={loading} required>
                 <option value="">Select country</option>
                 {countryOptions.map((country) => (
                   <option key={country} value={country}>{country}</option>
                 ))}
               </select>
 
-              <select name="state" value={formData.state} onChange={handleChange} required disabled={!formData.country}>
+              <select name="state" value={formData.state} onChange={handleChange} required disabled={loading || !formData.country}>
                 <option value="">Select state or region</option>
                 {getStateOptions(formData.country).map((stateName) => (
                   <option key={stateName} value={stateName}>{stateName}</option>
@@ -241,8 +240,9 @@ function Register() {
                 className="btn-primary"
                 disabled={loading || !turnstileToken || !isPasswordStrong || usernameAvailability.status !== 'available'}
               >
-                {loading ? funCopy.button : isPasswordStrong ? 'Create Account' : 'Complete Password Requirements'}
+                {loading ? <><LoadingSpinner />Creating your account...</> : isPasswordStrong ? 'Create Account' : 'Complete Password Requirements'}
               </button>
+              <FunLoading active={loading} kind="wake" spinner={false} />
             </form>
 
             <p className="auth-switch">

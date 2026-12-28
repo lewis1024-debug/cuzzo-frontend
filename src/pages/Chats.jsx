@@ -65,7 +65,7 @@ const Chats = () => {
     };
   }, [token]);
 
-  if (loading) return <div className="chat-container"><p>Loading chats...</p><FunLoading active={loading} kind="chat" /></div>;
+  if (loading) return <div className="chat-container"><FunLoading active={loading} kind="chat" /></div>;
 
   return (
     <div className="chats-page">

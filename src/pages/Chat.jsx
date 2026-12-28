@@ -853,7 +853,6 @@ function Chat({ showProfileOnLoad = false }) {
 
   return (
     <div className="chat-page">
-      <FunLoading active={loadingMessages} kind="chat" />
       <div className="chat-header">
         <button className="back-btn" onClick={() => navigate('/matches')}>
           ←
@@ -992,6 +991,7 @@ function Chat({ showProfileOnLoad = false }) {
       )}
 
       <div className="chat-messages">
+        <FunLoading active={loadingMessages} kind="chat" />
         {messages.length === 0 ? (
           <div className="empty-state">
             <p>No messages yet.</p>
