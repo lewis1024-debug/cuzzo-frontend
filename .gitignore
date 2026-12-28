@@ -12,6 +12,7 @@ dist
 dist-ssr
 *.local
 /cuzzo-backend/private-uploads/
+/cuzzo-backend/private/
 /cuzzo-backend/scripts/backup-before-cleanup-*.json
 
 # Editor directories and files

@@ -50,7 +50,8 @@ import { startEmailWorker } from './jobs/emailWorker.js';
 import { calculateVibeScore } from './utils/vibeScore.js';
 import { flagBlockedContent } from './services/contentSafety.js';
 import upload from './middleware/upload.js';
-import documentUpload from './middleware/documentUpload.js';
+import chatDocumentRoutes from './routes/chatDocuments.js';
+import ChatDocument from './models/ChatDocument.js';
 import viewOnceUpload from './middleware/viewOnceUpload.js';
 import {
   cleanupOldViewOnceUploads,
@@ -215,7 +216,16 @@ const getBlockedUserIds = async (userId) => {
 
 // 1. MIDDLEWARE
 app.use(express.json());
-app.use('/uploads', express.static(uploadsPath));
+// Documents uploaded before they became private must not be served statically.
+app.use('/uploads', (req, res, next) => {
+  try {
+    const segments = decodeURIComponent(req.path).split(/[\\/]+/);
+    if (segments.some((segment) => segment.toLowerCase() === 'chat-documents')) return res.sendStatus(404);
+    next();
+  } catch {
+    res.sendStatus(400);
+  }
+}, express.static(uploadsPath));
 
 // 2. AUTH MIDDLEWARE
 const verifyToken = authMiddleware;
@@ -232,6 +242,7 @@ app.use('/api/users', deactivationRoutes);
 app.use('/api/matches', matchNotificationRoutes);
 app.use('/api/phone-verification', phoneVerificationRoutes);
 app.use('/api/usernames', usernameRoutes);
+app.use('/api/chats', chatDocumentRoutes({ hasConversationAccess, isChatDeletedForUser }));
 app.use('/api/profile-views', profileViewRoutes);
 app.use('/api/profile', profileViewRoutes);
 app.use('/api/email-preferences', emailPreferencesRoutes);
@@ -696,26 +707,6 @@ app.post('/api/chats/upload-view-once', verifyToken, viewOnceUpload.single('imag
   });
 });
 
-app.post('/api/chats/upload-document', verifyToken, documentUpload.single('document'), (req, res) => {
-  if (!req.file) return res.status(400).json({ message: 'No document uploaded' });
-
-  const documentUrl = req.file.path && /^https?:\/\//i.test(req.file.path)
-    ? req.file.path
-    : req.file.secure_url || req.file.url || (
-      req.file.filename
-        ? `${process.env.PUBLIC_API_URL?.replace(/\/$/, '') || `${req.protocol}://${req.get('host')}`}/uploads/chat-documents/${encodeURIComponent(req.file.filename)}`
-        : ''
-    );
-
-  if (!documentUrl) return res.status(500).json({ message: 'Could not create a document URL' });
-  res.json({
-    url: documentUrl,
-    name: req.file.originalname,
-    size: req.file.size,
-    mimeType: req.file.mimetype || ''
-  });
-});
-
 // GET ALL CHATS FOR NAVBAR
 app.get('/api/chats', verifyToken, async (req, res) => {
   try {
@@ -801,7 +792,7 @@ app.get('/api/messages/:userId', verifyToken, async (req, res) => {
     if (reader?.preferences?.readReceipts !== false) {
       io.to(roomId).emit('message-read', { readerId: myId });
     }
-    const messages = await Message.find({ room: roomId }).sort({ createdAt: 1 });
+    const messages = await Message.find({ room: roomId }).select('-document.url').sort({ createdAt: 1 });
     const otherUser = await User.findById(otherId).select('preferences.readReceipts').lean();
     if (otherUser?.preferences?.readReceipts === false) {
       messages.forEach((message) => {
@@ -1225,19 +1216,19 @@ io.on('connection', (socket) => {
           }
         : null;
       const documentData = data.document;
-      const document = documentData &&
-        typeof documentData.url === 'string' &&
-        /^https?:\/\//i.test(documentData.url) &&
-        typeof documentData.name === 'string' &&
-        Number.isFinite(documentData.size) &&
-        documentData.size >= 0
-        ? {
-            url: documentData.url,
-            name: documentData.name.slice(0, 255),
-            size: documentData.size,
-            mimeType: typeof documentData.mimeType === 'string' ? documentData.mimeType.slice(0, 120) : ''
-          }
-        : null;
+      let document = null;
+      if (documentData !== undefined && documentData !== null) {
+        if (typeof documentData.assetId !== 'string' || !mongoose.isValidObjectId(documentData.assetId)) {
+          rejectMessage('Invalid document upload.');
+          return;
+        }
+        const uploaded = await ChatDocument.findOne({ _id: documentData.assetId, owner: senderId }).lean();
+        if (!uploaded) {
+          rejectMessage('This document upload is unavailable.');
+          return;
+        }
+        document = { assetId: uploaded._id, name: uploaded.name, size: uploaded.size, mimeType: uploaded.mimeType };
+      }
       const replyData = data.replyTo;
       const replyTo = replyData && typeof replyData === 'object'
         ? {

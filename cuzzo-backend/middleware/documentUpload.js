@@ -5,10 +5,11 @@ import dotenv from 'dotenv';
 import cloudinary from 'cloudinary';
 import { CloudinaryStorage } from 'multer-storage-cloudinary';
 import multer from 'multer';
+import { randomBytes } from 'node:crypto';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-export const documentsDir = path.join(__dirname, '..', 'uploads', 'chat-documents');
+export const documentsDir = path.join(__dirname, '..', 'private', 'chat-documents');
 const allowedExtensions = new Set([
   '.pdf', '.doc', '.docx', '.odt', '.rtf', '.txt', '.csv',
   '.xls', '.xlsx', '.ods', '.ppt', '.pptx', '.odp'
@@ -35,6 +36,7 @@ const storage = useCloudinary
       params: {
         folder: 'cuzzo_chat_documents',
         resource_type: 'raw',
+        type: 'authenticated',
         allowed_formats: [...allowedExtensions].map((extension) => extension.slice(1))
       }
     })
@@ -42,7 +44,7 @@ const storage = useCloudinary
       destination: documentsDir,
       filename: (_req, file, callback) => {
         const extension = path.extname(file.originalname).toLowerCase();
-        callback(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${extension}`);
+        callback(null, `${randomBytes(24).toString('hex')}${extension}`);
       }
     });
 

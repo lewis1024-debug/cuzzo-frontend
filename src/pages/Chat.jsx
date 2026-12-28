@@ -121,7 +121,7 @@ function Chat({ showProfileOnLoad = false }) {
       candidate.receiverId === existing.receiverId &&
       candidate.text === existing.text &&
       candidate.imageUrl === existing.imageUrl &&
-      candidate.document?.url === existing.document?.url &&
+      candidate.document?.assetId === existing.document?.assetId &&
       candidate.location?.latitude === existing.location?.latitude &&
       candidate.location?.longitude === existing.location?.longitude &&
       (candidate.createdAt || '') === (existing.createdAt || '')
@@ -664,12 +664,18 @@ function Chat({ showProfileOnLoad = false }) {
       }
 
       const document = response.data;
-      if (!document?.url) throw new Error('The document upload did not return a URL.');
-      socket.emit('send-message', {
-        receiver: userId,
-        text: '',
-        document,
-        ...(replyTarget ? { replyTo: replyTarget } : {})
+      if (!document?.assetId) throw new Error('The document upload did not return an ID.');
+      await new Promise((resolve, reject) => {
+        socket.timeout(10000).emit('send-message', {
+          receiver: userId,
+          text: '',
+          document,
+          ...(replyTarget ? { replyTo: replyTarget } : {})
+        }, (error, result) => {
+          if (error) reject(new Error('The document message could not be confirmed.'));
+          else if (result?.error) reject(new Error(result.error));
+          else resolve(result);
+        });
       });
       setSendingDocument(false);
       setConversationPreview({
@@ -766,8 +772,33 @@ function Chat({ showProfileOnLoad = false }) {
     }
   };
 
-  const handlePreviewDocument = async (document) => {
-    setPreviewDocument(document);
+  const documentError = (error) => error.response?.status === 410
+    ? 'This older document is unavailable. Please ask the sender to resend it.'
+    : 'This document could not be accessed. Please try again.';
+
+  const fetchDocument = (messageId, responseType) => axios.get(
+    `${API_URL}/api/chats/messages/${encodeURIComponent(messageId)}/document`,
+    { headers: { Authorization: `Bearer ${token}` }, responseType }
+  );
+
+  const handleDownloadDocument = async (file, messageId) => {
+    try {
+      const response = await fetchDocument(messageId, 'blob');
+      const url = URL.createObjectURL(response.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = file.name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setImageError(documentError(error));
+    }
+  };
+
+  const handlePreviewDocument = async (document, messageId) => {
+    setPreviewDocument({ ...document, messageId });
     setDocumentPreviewText('');
     setDocumentPreviewError('');
 
@@ -779,10 +810,10 @@ function Chat({ showProfileOnLoad = false }) {
 
     setDocumentPreviewLoading(true);
     try {
-      const response = await axios.get(document.url, { responseType: 'text' });
+      const response = await fetchDocument(messageId, 'text');
       setDocumentPreviewText(String(response.data).slice(0, 100000));
     } catch (err) {
-      setDocumentPreviewError(err.message || 'This document could not be previewed.');
+      setDocumentPreviewError(documentError(err));
     } finally {
       setDocumentPreviewLoading(false);
     }
@@ -1118,7 +1149,7 @@ function Chat({ showProfileOnLoad = false }) {
                   </div>
                 </>
               )}
-              {msg.document?.url && (
+              {msg.document && (
                 <div className="chat-document-card">
                   <div className="chat-document-info">
                     <FileText size={22} aria-hidden="true" />
@@ -1128,13 +1159,13 @@ function Chat({ showProfileOnLoad = false }) {
                     </div>
                   </div>
                   <div className="chat-document-actions">
-                    <button type="button" onClick={() => handlePreviewDocument(msg.document)}>
+                    <button type="button" onClick={() => handlePreviewDocument(msg.document, msg._id)}>
                       <Eye size={14} aria-hidden="true" />
                       Preview
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDownloadFile(msg.document.url, msg.document.name)}
+                      onClick={() => handleDownloadDocument(msg.document, msg._id)}
                     >
                       <Download size={14} aria-hidden="true" />
                       Download
@@ -1431,7 +1462,7 @@ function Chat({ showProfileOnLoad = false }) {
             )}
             <footer className="document-preview-footer">
               <button type="button" onClick={() => setPreviewDocument(null)}>Close</button>
-              <button type="button" onClick={() => handleDownloadFile(previewDocument.url, previewDocument.name)}>
+              <button type="button" onClick={() => handleDownloadDocument(previewDocument, previewDocument.messageId)}>
                 <Download size={14} aria-hidden="true" />
                 Download
               </button>

@@ -7,7 +7,8 @@ const locationSchema = new mongoose.Schema({
 }, { _id: false });
 
 const documentSchema = new mongoose.Schema({
-  url: { type: String, required: true },
+  url: { type: String, default: '' },
+  assetId: { type: mongoose.Schema.Types.ObjectId, ref: 'ChatDocument' },
   name: { type: String, required: true },
   size: { type: Number, min: 0, required: true },
   mimeType: { type: String, default: '' }
