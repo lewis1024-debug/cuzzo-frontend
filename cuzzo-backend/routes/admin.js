@@ -287,12 +287,15 @@ router.post('/email-logs/:id/resend', wrap(async (req, res) => {
 
 router.get('/settings', wrap(async (_req, res) => res.json(await getAppSettings())));
 router.put('/settings', wrap(async (req, res) => {
-  const { signupsEnabled, notificationsEnabled, allowLoginAlerts, maintenanceMode, maintenanceMessage } = req.body || {};
-  const allowedKeys = ['signupsEnabled', 'notificationsEnabled', 'allowLoginAlerts', 'maintenanceMode', 'maintenanceMessage'];
+  const { signupsEnabled, notificationsEnabled, allowLoginAlerts, maintenanceMode, maintenanceMessage, announcementText, announcementEnabled, announcementType } = req.body || {};
+  const allowedKeys = ['signupsEnabled', 'notificationsEnabled', 'allowLoginAlerts', 'maintenanceMode', 'maintenanceMessage', 'announcementText', 'announcementEnabled', 'announcementType'];
   if (typeof signupsEnabled !== 'boolean' || typeof notificationsEnabled !== 'boolean' ||
       (allowLoginAlerts !== undefined && typeof allowLoginAlerts !== 'boolean') ||
       (maintenanceMode !== undefined && typeof maintenanceMode !== 'boolean') ||
       (maintenanceMessage !== undefined && (typeof maintenanceMessage !== 'string' || maintenanceMessage.length > 500)) ||
+      (announcementText !== undefined && (typeof announcementText !== 'string' || announcementText.length > 500)) ||
+      (announcementEnabled !== undefined && typeof announcementEnabled !== 'boolean') ||
+      (announcementType !== undefined && !['info', 'warning', 'success'].includes(announcementType)) ||
       Object.keys(req.body || {}).some((key) => !allowedKeys.includes(key))) {
     return res.status(400).json({ message: 'Invalid settings' });
   }
@@ -301,7 +304,10 @@ router.put('/settings', wrap(async (req, res) => {
       notificationsEnabled,
       ...(allowLoginAlerts !== undefined ? { allowLoginAlerts } : {}),
       ...(maintenanceMode !== undefined ? { maintenanceMode } : {}),
-      ...(maintenanceMessage !== undefined ? { maintenanceMessage } : {})
+      ...(maintenanceMessage !== undefined ? { maintenanceMessage } : {}),
+      ...(announcementText !== undefined ? { announcementText } : {}),
+      ...(announcementEnabled !== undefined ? { announcementEnabled } : {}),
+      ...(announcementType !== undefined ? { announcementType } : {})
     }
   }, { upsert: true, runValidators: true });
   if (maintenanceMode === true) req.app.get('io')?.disconnectSockets?.(true);

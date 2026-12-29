@@ -47,7 +47,7 @@ import { createMatchAlerts, readMessageAlert } from './services/alerts.js';
 import authMiddleware from './middleware/auth.js';
 import { authenticateSession } from './utils/authSession.js';
 import { seedAdmin } from './scripts/seedAdmin.js';
-import { seedSignupSetting } from './services/appSettings.js';
+import { getPublicAnnouncement, seedSignupSetting } from './services/appSettings.js';
 import { maintenanceGuard, publicMaintenanceSettings, socketAllowedDuringMaintenance } from './middleware/maintenance.js';
 import { processPendingEmails, queueNotification } from './services/notificationQueue.js';
 import { startEmailWorker } from './jobs/emailWorker.js';
@@ -226,6 +226,9 @@ const getBlockedUserIds = async (userId) => {
 app.use(express.json());
 app.get('/api/settings/public', publicMaintenanceSettings);
 app.use('/api', maintenanceGuard);
+app.get('/api/settings/announcement', async (_req, res) => {
+  res.set('Cache-Control', 'no-store').json(await getPublicAnnouncement());
+});
 // Documents uploaded before they became private must not be served statically.
 app.use('/uploads', (req, res, next) => {
   try {

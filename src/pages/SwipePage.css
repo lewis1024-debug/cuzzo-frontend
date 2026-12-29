@@ -747,8 +747,8 @@
 @media (max-width: 767px) {
   .swipe-container {
     box-sizing: border-box;
-    height: 100dvh;
-    min-height: 100dvh;
+    height: calc(100dvh - var(--announcement-height, 0px));
+    min-height: calc(100dvh - var(--announcement-height, 0px));
     padding-right: 16px;
     padding-left: 16px;
     padding-top: max(14px, env(safe-area-inset-top));
@@ -792,7 +792,7 @@
 
   .swipe-card-stack {
     width: min(100%, 430px, 42dvh);
-    height: min(56dvh, calc(100dvh - 272px - env(safe-area-inset-bottom)));
+    height: min(56dvh, calc(100dvh - 272px - env(safe-area-inset-bottom) - var(--announcement-height, 0px)));
     max-height: 100%;
     aspect-ratio: 3 / 4;
   }

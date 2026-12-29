@@ -39,9 +39,24 @@ export async function seedSignupSetting() {
   await Setting.updateOne({ key: 'signupsEnabled' }, { $setOnInsert: { value } }, { upsert: true });
 }
 
+export async function getAnnouncementSettings() {
+  const settings = await AppSettings.findById('global').lean();
+  return {
+    announcementText: settings?.announcementText ?? '',
+    announcementEnabled: settings?.announcementEnabled === true,
+    announcementType: settings?.announcementType ?? 'info'
+  };
+}
+
+// Draft text stays private until an admin switches the banner on.
+export async function getPublicAnnouncement() {
+  const announcement = await getAnnouncementSettings();
+  return announcement.announcementEnabled ? announcement : { ...announcement, announcementText: '' };
+}
+
 export async function getAppSettings() {
-  const [signupsEnabled, notifications, allowLoginAlerts, maintenance] = await Promise.all([
-    getSignupsEnabled(), getNotificationSettings(), getLoginAlertsEnabled(), getMaintenanceSettings()
+  const [signupsEnabled, notifications, allowLoginAlerts, maintenance, announcement] = await Promise.all([
+    getSignupsEnabled(), getNotificationSettings(), getLoginAlertsEnabled(), getMaintenanceSettings(), getAnnouncementSettings()
   ]);
-  return { signupsEnabled, ...notifications, allowLoginAlerts, ...maintenance };
+  return { signupsEnabled, ...notifications, allowLoginAlerts, ...maintenance, ...announcement };
 }

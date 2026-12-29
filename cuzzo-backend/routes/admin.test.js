@@ -114,9 +114,9 @@ test('admin access, session revocation, signup settings, bans and targeted repor
   const signup = await request('/auth/register', 'POST', { email: user.email, password: 'Strong1!' });
   assert.equal(signup.status, 403);
   assert.equal((await signup.json()).message, 'Signups are paused. Please check back soon.');
-  assert.deepEqual(await (await request('/admin/settings', 'GET', null, token)).json(), { signupsEnabled: false, notificationsEnabled: false, allowLoginAlerts: true, maintenanceMode: false, maintenanceMessage: '' });
+  assert.deepEqual(await (await request('/admin/settings', 'GET', null, token)).json(), { signupsEnabled: false, notificationsEnabled: false, allowLoginAlerts: true, maintenanceMode: false, maintenanceMessage: '', announcementText: '', announcementEnabled: false, announcementType: 'info' });
   assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true }, token)).status, 200);
-  assert.deepEqual(await (await request('/admin/settings', 'GET', null, token)).json(), { signupsEnabled: true, notificationsEnabled: true, allowLoginAlerts: true, maintenanceMode: false, maintenanceMessage: '' });
+  assert.deepEqual(await (await request('/admin/settings', 'GET', null, token)).json(), { signupsEnabled: true, notificationsEnabled: true, allowLoginAlerts: true, maintenanceMode: false, maintenanceMessage: '', announcementText: '', announcementEnabled: false, announcementType: 'info' });
   assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true, allowLoginAlerts: false }, token)).status, 200);
   assert.equal((await (await request('/admin/settings', 'GET', null, token)).json()).allowLoginAlerts, false);
   assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true, allowLoginAlerts: 'false' }, token)).status, 400);
@@ -127,6 +127,13 @@ test('admin access, session revocation, signup settings, bans and targeted repor
   assert.equal(maintenanceSettings.maintenanceMessage, 'Back soon');
   assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true, maintenanceMode: 'true' }, token)).status, 400);
   assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true, maintenanceMessage: 'x'.repeat(501) }, token)).status, 400);
+  const announcement = { announcementText: 'New feature', announcementEnabled: true, announcementType: 'success' };
+  const saveAnnouncement = (changes) => request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true, ...announcement, ...changes }, token);
+  const saved = await (await saveAnnouncement()).json();
+  assert.deepEqual({ announcementText: saved.announcementText, announcementEnabled: saved.announcementEnabled, announcementType: saved.announcementType }, announcement);
+  for (const invalid of [{ announcementType: 'danger' }, { announcementEnabled: 'true' }, { announcementText: 'x'.repeat(501) }]) {
+    assert.equal((await saveAnnouncement(invalid)).status, 400);
+  }
   failSignupUpdate = true;
   const failedSettings = await request('/admin/settings', 'PUT', { signupsEnabled: false, notificationsEnabled: false }, token);
   assert.equal(failedSettings.status, 500);

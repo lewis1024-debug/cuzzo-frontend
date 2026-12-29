@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import Setting from '../models/Setting.js';
 import AppSettings from '../models/AppSettings.js';
-import { getSignupsEnabled, seedSignupSetting } from './appSettings.js';
+import { getPublicAnnouncement, getSignupsEnabled, seedSignupSetting } from './appSettings.js';
 
 test('signup setting seeds from legacy state without overwriting an existing setting', async (t) => {
   let setting = null;
@@ -24,4 +24,12 @@ test('signup setting seeds from legacy state without overwriting an existing set
   assert.equal(await getSignupsEnabled(), true);
   setting = { value: 'false' };
   await assert.rejects(getSignupsEnabled(), /Invalid signupsEnabled/);
+});
+
+test('public announcement withholds the text until the banner is enabled', async (t) => {
+  let stored = { announcementText: 'Draft', announcementType: 'warning' };
+  t.mock.method(AppSettings, 'findById', () => ({ lean: async () => stored }));
+  assert.deepEqual(await getPublicAnnouncement(), { announcementText: '', announcementEnabled: false, announcementType: 'warning' });
+  stored = { ...stored, announcementEnabled: true };
+  assert.deepEqual(await getPublicAnnouncement(), stored);
 });

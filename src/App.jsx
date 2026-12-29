@@ -3,6 +3,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { PrivacyProvider } from './context/PrivacyContext'
 import PrivacyChoices from './components/PrivacyChoices'
+import AnnouncementBanner from './components/AnnouncementBanner'
 import ProtectedRoute from './components/ProtectedRoute'
 import Navbar from './components/Navbar' // <- your navbar
 import { applyAppSettings, loadAppSettings, saveAppSettings } from './utils/appSettings'
@@ -89,6 +90,8 @@ function AppRoutes({ location }) {
 
   return (
     <Suspense fallback={<div style={{textAlign: 'center', marginTop: '50px'}}>Loading Cuzzo...</div>}>
+      {/* The landing page has its own fixed top bar, and the Admin Panel is not the user app. */}
+      <AnnouncementBanner hidden={/^\/(?:$|landing\/?$|admin(?:\/|$))/i.test(pathname)} />
       <Routes location={location}>
         {/* ========== PUBLIC ROUTES - NO NAVBAR ========== */}
         <Route path="/" element={<LandingPage appInstall={appInstall} />} />

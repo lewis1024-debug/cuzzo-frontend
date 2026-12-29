@@ -379,6 +379,16 @@ export function AdminSettings() {
     {values && <form className="admin-section admin-settings" onSubmit={save}>
       <label><span><strong>Maintenance mode</strong><small>Pause access for non-admins.</small></span><input type="checkbox" checked={values.maintenanceMode} onChange={(e) => setValues({ ...values, maintenanceMode: e.target.checked })} /></label>
       <label className="admin-maintenance-message"><span><strong>Maintenance message</strong><small>Shown to visitors while maintenance mode is on.</small></span><input type="text" maxLength={500} value={values.maintenanceMessage} onChange={(e) => setValues({ ...values, maintenanceMessage: e.target.value })} /></label>
+      <fieldset>
+        <legend>Announcement Banner</legend>
+        <label className="admin-maintenance-message"><span><strong>Announcement text</strong><small>Shown at the top of the app to signed-in users.</small></span><input type="text" maxLength={500} value={values.announcementText} onChange={(e) => setValues({ ...values, announcementText: e.target.value })} /></label>
+        <label><span><strong>Show announcement</strong><small>Nothing is shown while the text is empty.</small></span><input type="checkbox" checked={values.announcementEnabled} onChange={(e) => setValues({ ...values, announcementEnabled: e.target.checked })} /></label>
+        <label><span><strong>Banner type</strong></span><select value={values.announcementType} onChange={(e) => setValues({ ...values, announcementType: e.target.value })}>
+          <option value="info">Info (blue)</option>
+          <option value="warning">Warning (yellow)</option>
+          <option value="success">Success (green)</option>
+        </select></label>
+      </fieldset>
       <label><span><strong>Allow new signups</strong><small>When OFF, new users cannot register. Existing users can still login and use the app.</small></span><input type="checkbox" checked={values.signupsEnabled} onChange={(e) => {
         if (!e.target.checked && !window.confirm("Pause signups? New users will see 'Signups are paused'. Existing users will not be affected.")) return;
         setValues({ ...values, signupsEnabled: e.target.checked });

@@ -1,6 +1,6 @@
 .chat-page {
   /* Sits on the bottom nav (about 58px), cancelling the rest of the layout's 80px padding. */
-  height: calc(100dvh - 58px - env(safe-area-inset-bottom, 0px));
+  height: calc(100dvh - 58px - env(safe-area-inset-bottom, 0px) - var(--announcement-height, 0px));
   margin-bottom: calc(58px + env(safe-area-inset-bottom, 0px) - 80px);
   overflow: hidden;
   display: flex;
