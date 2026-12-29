@@ -22,7 +22,9 @@ test('login and registration reject missing or failed Turnstile verification bef
   let mode = 'invalid';
   let expectedIp;
   let ipSuffix = 0;
+  const verificationErrors = [];
   const realFetch = globalThis.fetch;
+  t.mock.method(console, 'error', (...args) => verificationErrors.push(args));
   t.mock.method(User.collection, 'createIndex', async () => 'unique_username');
   t.mock.method(User, 'findOne', async () => { authCalls += 1; return { password: 'stored-hash' }; });
   t.mock.method(User.prototype, 'save', async () => { authCalls += 1; });
@@ -38,7 +40,7 @@ test('login and registration reject missing or failed Turnstile verification bef
     if (mode === 'network') return Promise.reject(new Error('offline'));
     if (mode === 'http') return Promise.resolve(new Response('{}', { status: 503 }));
     if (mode === 'valid') return Promise.resolve(new Response('{"success":true}', { status: 200 }));
-    return Promise.resolve(new Response('{"success":false}', { status: 200 }));
+    return Promise.resolve(new Response('{"success":false,"error-codes":["invalid-input-secret"]}', { status: 200 }));
   });
 
   const app = express();
@@ -82,6 +84,12 @@ test('login and registration reject missing or failed Turnstile verification bef
   assert.equal(checks, 6);
   assert.equal(authCalls, 0);
   assert.equal(passwordChecks, 0);
+  assert.ok(verificationErrors.some(([message, details]) =>
+    message === 'Cloudflare Turnstile verification rejected:' &&
+    details?.status === 200 &&
+    details?.errorCodes?.includes('invalid-input-secret') &&
+    !JSON.stringify(details).includes('test-turnstile-secret')
+  ));
 
   mode = 'valid';
   for (const path of ['/login', '/register']) {

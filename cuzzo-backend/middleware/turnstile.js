@@ -21,7 +21,17 @@ export default async function verifyTurnstile(req, res, next) {
       body,
       signal: AbortSignal.timeout(10000)
     });
-    if (!response.ok || (await response.json()).success !== true) return reject();
+    const result = await response.json();
+    if (!response.ok || result.success !== true) {
+      const errorCodes = Array.isArray(result['error-codes'])
+        ? result['error-codes'].filter((code) => typeof code === 'string').slice(0, 10)
+        : [];
+      console.error('Cloudflare Turnstile verification rejected:', {
+        status: response.status,
+        errorCodes
+      });
+      return reject();
+    }
     return next();
   } catch {
     console.error('Turnstile verification service could not be reached.');
