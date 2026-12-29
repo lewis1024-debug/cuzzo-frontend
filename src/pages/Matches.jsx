@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '../api';
+import api from '../api/userApi';
 import { CalendarDays, Eye, Heart, MapPin, MessageCircle, Sparkles, X } from 'lucide-react';
 import './Matches.css';
 import { getProfileImage } from '../utils/avatar';

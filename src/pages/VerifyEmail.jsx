@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import axios from 'axios';
+import userApi from '../api/userApi';
 import { apiOrigin as API_URL } from '../apiConfig';
 import FunLoading from '../components/FunLoading';
 import './Auth.css';
@@ -20,7 +20,7 @@ function VerifyEmail() {
     if (verificationRequest.current?.token !== token) {
       verificationRequest.current = {
         token,
-        promise: axios.get(`${API_URL}/api/auth/verify-email`, { params: { token } })
+        promise: userApi.get(`${API_URL}/api/auth/verify-email`, { params: { token } })
       };
     }
 

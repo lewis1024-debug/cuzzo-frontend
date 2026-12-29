@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import api from '../api';
+import api from '../api/userApi';
 import { useAuth } from '../context/AuthContext';
 import useUsernameAvailability, { normalizeUsername, USERNAME_HINT } from '../hooks/useUsernameAvailability';
 

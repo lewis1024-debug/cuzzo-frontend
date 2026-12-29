@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import axios from 'axios';
+import userApi from '../api/userApi';
 import { apiOrigin as API_URL } from '../apiConfig';
 import { Eye, EyeOff, Check, X } from 'lucide-react';
 import { getAuthErrorMessage } from '../utils/authError';
@@ -106,7 +106,7 @@ function Register() {
 
     setLoading(true);
     try {
-      const res = await axios.post(`${API_URL}/api/auth/register`, dataToSend);
+      const res = await userApi.post(`${API_URL}/api/auth/register`, dataToSend);
       setSuccess(res.data.message || 'Check your email for a verification link.');
     } catch (err) {
       if (err.response?.status === 403 && err.response?.data?.message === 'Signups are paused. Please check back soon.') {

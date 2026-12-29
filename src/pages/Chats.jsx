@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import axios from 'axios';
+import userApi from '../api/userApi';
 import { apiBaseUrl as API_URL } from '../apiConfig';
 import './Chat.css';
 import { getProfileImage } from '../utils/avatar';
@@ -40,7 +40,7 @@ const Chats = () => {
       }
 
       try {
-        const res = await axios.get(`${API_URL}/chats`, {
+        const res = await userApi.get(`${API_URL}/chats`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         const nextChats = res.data || [];

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import api from '../api';
+import api from '../api/userApi';
 
 const REFRESH_MS = 30_000;
 

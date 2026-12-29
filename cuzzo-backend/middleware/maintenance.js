@@ -1,9 +1,24 @@
 import { getMaintenanceSettings } from '../services/appSettings.js';
-import { authenticateAdminToken } from './requireAdmin.js';
+import { authenticateSession } from '../utils/authSession.js';
+import User from '../models/User.js';
+
+async function findUserByToken(token) {
+  if (typeof token !== 'string' || !token) return null;
+  const auth = await authenticateSession(token);
+  if (!auth) return null;
+  return User.findOne({ _id: auth.user.id, isBanned: { $ne: true } }).select('role').lean();
+}
+
+// Signing in and reading your own role must work, or an admin could never get past the gate.
+function isAlwaysAllowed({ method, path }) {
+  if (/^\/(?:health\/?$|settings\/public\/?$|admin(?:\/|$))/i.test(path)) return true;
+  if (method === 'POST') return /^\/auth\/(?:login|session\/logout)\/?$/i.test(path);
+  return method === 'GET' && /^\/auth\/me\/?$/i.test(path);
+}
 
 export async function socketAllowedDuringMaintenance(socket) {
   const settings = await getMaintenanceSettings();
-  return !settings.maintenanceMode || Boolean((await authenticateAdminToken(socket.handshake.auth?.adminToken)).admin);
+  return !settings.maintenanceMode || (await findUserByToken(socket.handshake.auth?.token))?.role === 'admin';
 }
 
 export async function publicMaintenanceSettings(_req, res) {
@@ -16,13 +31,13 @@ export async function publicMaintenanceSettings(_req, res) {
 }
 
 export async function maintenanceGuard(req, res, next) {
-  if (/^\/(?:health\/?$|settings\/public\/?$|admin(?:\/|$))/i.test(req.path)) return next();
+  if (isAlwaysAllowed(req)) return next();
   try {
     const settings = await getMaintenanceSettings();
     if (!settings.maintenanceMode) return next();
     const authorization = req.header('Authorization') || '';
-    const token = req.header('X-Admin-Token') || (authorization.startsWith('Bearer ') ? authorization.slice(7) : '');
-    if ((await authenticateAdminToken(token)).admin) return next();
+    req.user = await findUserByToken(authorization.startsWith('Bearer ') ? authorization.slice(7) : '');
+    if (req.user && req.user.role === 'admin') return next();
     return res.set('Cache-Control', 'no-store').status(503).json({
       message: settings.maintenanceMessage || 'Cuzzo is taking a quick break',
       maintenanceMode: true

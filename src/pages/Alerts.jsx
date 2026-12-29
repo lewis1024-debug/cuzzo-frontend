@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Bell } from 'lucide-react';
-import api from '../api';
+import api from '../api/userApi';
 import './Alerts.css';
 
 const destinationFor = (item) => {

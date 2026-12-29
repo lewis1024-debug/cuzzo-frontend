@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Bot, CheckCircle2, MessageCircle, Send, Sparkles, X } from 'lucide-react';
-import api from '../api';
+import api from '../api/userApi';
 import { useAuth } from '../context/AuthContext';
 import { getGuideAnswer } from '../utils/helpGuide';
 import './HelpChatbot.css';

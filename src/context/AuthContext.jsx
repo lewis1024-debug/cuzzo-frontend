@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useState } from 'react';
-import api from '../api';
+import { apiBaseUrl } from '../apiConfig';
 
 const AuthContext = createContext();
 
@@ -45,12 +45,9 @@ export const AuthProvider = ({ children }) => {
   const logout = useCallback(() => {
     const activeToken = localStorage.getItem('token');
     if (activeToken) {
-      fetch(`${api.defaults.baseURL}/auth/session/logout`, {
+      fetch(`${apiBaseUrl}/auth/session/logout`, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${activeToken}`,
-          ...(sessionStorage.getItem('adminToken') ? { 'X-Admin-Token': sessionStorage.getItem('adminToken') } : {})
-        },
+        headers: { Authorization: `Bearer ${activeToken}` },
         keepalive: true
       }).then((response) => {
         if (!response.ok && response.status !== 401) console.error('Could not revoke the server session:', response.status);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
-import axios from 'axios';
+import userApi from '../api/userApi';
 import { apiOrigin as API_URL } from '../apiConfig';
 import { Eye, EyeOff, Check, X } from 'lucide-react';
 import FunLoading, { LoadingSpinner } from '../components/FunLoading';
@@ -26,7 +26,7 @@ function ResetPassword() {
     }
     setLoading(true);
     try {
-      await axios.post(`${API_URL}/api/auth/reset-password/${token}`, { password });
+      await userApi.post(`${API_URL}/api/auth/reset-password/${token}`, { password });
       setSuccess(true);
       setTimeout(() => navigate('/login'), 2000);
     } catch (err) {

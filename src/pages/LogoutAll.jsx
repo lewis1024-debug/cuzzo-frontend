@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import api from '../api';
+import api from '../api/userApi';
 import { LoadingSpinner } from '../components/FunLoading';
 import './Auth.css';
 

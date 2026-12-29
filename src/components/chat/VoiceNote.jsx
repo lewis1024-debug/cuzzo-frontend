@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
-import api from '../../api';
+import api from '../../api/userApi';
 import { formatDuration } from '../../utils/chatMessages';
 
 const flatWaveform = Array.from({ length: 30 }, () => 30);

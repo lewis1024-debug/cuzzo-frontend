@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import api from '../api';
+import api from '../api/userApi';
 import { ChevronDown, ChevronUp, Download, Eye, Search, ShieldCheck, Trash2, X } from 'lucide-react';
 import './Chat.css';
 import '../components/chat/chat.css';

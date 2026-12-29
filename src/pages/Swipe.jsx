@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import axios from 'axios';
+import userApi from '../api/userApi';
 import { apiOrigin as API_URL } from '../apiConfig';
 import './SwipePage.css';
 import { useNavigate } from 'react-router-dom';
@@ -87,9 +87,9 @@ function Swipe() {
         distanceKm: selectedFilters.distanceKm ?? undefined
       }
     };
-    const requestUrl = axios.getUri(requestConfig);
+    const requestUrl = userApi.getUri(requestConfig);
     try {
-      const res = await axios.get(requestConfig.url, {
+      const res = await userApi.get(requestConfig.url, {
         headers: { Authorization: `Bearer ${token}` },
         params: requestConfig.params
       });
@@ -140,7 +140,7 @@ function Swipe() {
 
     const token = localStorage.getItem('token');
     try {
-      const res = await axios.post(`${API_URL}/api/swipe`,
+      const res = await userApi.post(`${API_URL}/api/swipe`,
         { likedUserId: currentUser._id, type: action },
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -175,7 +175,7 @@ function Swipe() {
     const token = localStorage.getItem('token');
     setIsResetting(true);
     try {
-      await axios.post(`${API_URL}/api/users/reset-swipes`, {}, {
+      await userApi.post(`${API_URL}/api/users/reset-swipes`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });
       await fetchUsers(token, filters);
@@ -202,7 +202,7 @@ function Swipe() {
     setLocationMessage('');
     try {
       const token = localStorage.getItem('token');
-      const response = await axios.get(`${API_URL}/api/profile/location`, {
+      const response = await userApi.get(`${API_URL}/api/profile/location`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setHasLocation(response.data.enabled === true);
@@ -223,7 +223,7 @@ function Swipe() {
     navigator.geolocation.getCurrentPosition(async ({ coords }) => {
       try {
         const token = localStorage.getItem('token');
-        const response = await axios.patch(`${API_URL}/api/profile/location`, {
+        const response = await userApi.patch(`${API_URL}/api/profile/location`, {
           latitude: coords.latitude,
           longitude: coords.longitude
         }, {
@@ -253,7 +253,7 @@ function Swipe() {
     setLocationMessage('');
     try {
       const token = localStorage.getItem('token');
-      await axios.patch(`${API_URL}/api/profile/location`, { clear: true }, {
+      await userApi.patch(`${API_URL}/api/profile/location`, { clear: true }, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const nextFilters = { ...filters, distanceKm: null };
@@ -669,7 +669,7 @@ function Swipe() {
               <button
                 onClick={async () => {
                   const token = localStorage.getItem('token');
-                  await axios.post(`${API_URL}/api/chats/start`,
+                  await userApi.post(`${API_URL}/api/chats/start`,
                     { otherUserId: match._id },
                     { headers: { Authorization: `Bearer ${token}` } }
                   );

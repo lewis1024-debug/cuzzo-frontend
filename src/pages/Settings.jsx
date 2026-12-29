@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import axios from 'axios';
-import api from '../api';
+import userApi from '../api/userApi';
 import { apiBaseUrl as API_URL } from '../apiConfig';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, LogOut, Trash2 } from 'lucide-react';
@@ -111,7 +110,7 @@ export default function Settings() {
 
   const fetchBlockedUsers = useCallback(async () => {
     try {
-      const response = await axios.get(`${API_URL}/blocked`, {
+      const response = await userApi.get(`${API_URL}/blocked`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
       setBlockedUsers(Array.isArray(response.data) ? response.data : []);
@@ -131,7 +130,7 @@ export default function Settings() {
     let active = true;
     const fetchSettings = async () => {
       try {
-        const response = await axios.get(`${API_URL}/profile/settings`, {
+        const response = await userApi.get(`${API_URL}/profile/settings`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (!active) return;
@@ -165,7 +164,7 @@ export default function Settings() {
     setSettingsError('');
     setToast('');
     try {
-      await axios.patch(
+      await userApi.patch(
         `${API_URL}/users/me`,
         { showOnlineStatus: value },
         { headers: { Authorization: `Bearer ${token}` } }
@@ -185,7 +184,7 @@ export default function Settings() {
 
     if (!REMOTE_SETTINGS.has(key)) return;
     try {
-      await axios.patch(
+      await userApi.patch(
         `${API_URL}/profile/settings`,
         { [key]: value },
         { headers: { Authorization: `Bearer ${token}` } }
@@ -197,7 +196,7 @@ export default function Settings() {
 
   const unblockUser = async (userId) => {
     try {
-      await axios.post(`${API_URL}/unblock/${userId}`, {}, {
+      await userApi.post(`${API_URL}/unblock/${userId}`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setBlockedUsers((users) => users.filter((userItem) => userItem._id !== userId));
@@ -212,7 +211,7 @@ export default function Settings() {
     setDeletingAccount(true);
     setDeleteError('');
     try {
-      await axios.delete(`${API_URL}/users/me`, {
+      await userApi.delete(`${API_URL}/users/me`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       logout();
@@ -228,7 +227,7 @@ export default function Settings() {
     setDeleteError('');
     setDeactivationReasons([]);
     try {
-      const response = await axios.get(`${API_URL}/users/me/deactivation-reasons`, {
+      const response = await userApi.get(`${API_URL}/users/me/deactivation-reasons`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setDeactivationReasons(response.data);
@@ -244,7 +243,7 @@ export default function Settings() {
     setDeletingAccount(true);
     setDeleteError('');
     try {
-      await axios.post(`${API_URL}/users/me/deactivate`, { reason: deactivationReason }, {
+      await userApi.post(`${API_URL}/users/me/deactivate`, { reason: deactivationReason }, {
         headers: { Authorization: `Bearer ${token}` }
       });
       logout();

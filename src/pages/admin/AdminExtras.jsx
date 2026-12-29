@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { toast } from 'react-toastify';
-import { adminApi, Feedback, SectionTitle, useResource } from './AdminPanel';
+import adminApi from '../../api/adminApi';
+import { Feedback, SectionTitle, useResource } from './AdminPanel';
 
 const errorText = (error) => error?.response?.data?.message || 'Something went wrong. Please try again.';
 const date = (value) => value ? new Date(value).toLocaleString() : '—';

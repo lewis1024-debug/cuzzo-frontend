@@ -1,7 +1,6 @@
 import { useLayoutEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
-import api from '../api';
+import userApi from '../api/userApi';
 import { useAuth } from '../context/AuthContext';
 import { isInvalidSessionResponse } from '../utils/session';
 
@@ -18,11 +17,7 @@ export function useSessionExpiry() {
       return Promise.reject(error);
     };
 
-    const defaultInterceptor = axios.interceptors.response.use(undefined, handleError);
-    const apiInterceptor = api.interceptors.response.use(undefined, handleError);
-    return () => {
-      axios.interceptors.response.eject(defaultInterceptor);
-      api.interceptors.response.eject(apiInterceptor);
-    };
+    const interceptor = userApi.interceptors.response.use(undefined, handleError);
+    return () => userApi.interceptors.response.eject(interceptor);
   }, [logout, navigate]);
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import axios from 'axios';
+import userApi from '../api/userApi';
 import { apiOrigin as API_URL } from '../apiConfig';
 import { ArrowRight, Eye, Heart, ImagePlus, Moon, Sparkles, Sun, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -81,7 +81,7 @@ export default function CompleteProfile() {
 
     const fetchProfile = async () => {
       try {
-        const res = await axios.get(`${API_URL}/api/profile/me`, {
+        const res = await userApi.get(`${API_URL}/api/profile/me`, {
           headers: { Authorization: `Bearer ${token}` }
         });
 
@@ -201,7 +201,7 @@ export default function CompleteProfile() {
         }
       });
 
-      const res = await axios.post(`${API_URL}/api/profile/upload`, formDataUpload, {
+      const res = await userApi.post(`${API_URL}/api/profile/upload`, formDataUpload, {
         onUploadProgress: (event) => {
           if (event.total) setUploadProgress(Math.round(event.loaded * 100 / event.total));
         },
@@ -269,7 +269,7 @@ export default function CompleteProfile() {
       payload.profilePic = uploadedPhotos[profilePhotoIndex] || '';
       payload.photos = uploadedPhotos.filter((_, index) => index !== profilePhotoIndex && uploadedPhotos[index]);
 
-      const res = await axios.put(`${API_URL}/api/profile/update`, payload, {
+      const res = await userApi.put(`${API_URL}/api/profile/update`, payload, {
         headers: { Authorization: `Bearer ${token}` }
       });
 

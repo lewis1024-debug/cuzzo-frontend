@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import api from '../api';
+import api from '../api/userApi';
 import './PhoneVerification.css';
 
 export default function PhoneVerification({ phone, phoneVerified, onVerified, disabled = false }) {

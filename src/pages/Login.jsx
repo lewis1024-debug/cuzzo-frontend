@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import userApi from '../api/userApi';
 import { apiOrigin as API_URL } from '../apiConfig';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -50,7 +50,7 @@ function Login() {
 
     try {
       console.log('Login API URL:', `${API_URL}/api/auth/login`);
-      const res = await axios.post(`${API_URL}/api/auth/login`, dataToSend);
+      const res = await userApi.post(`${API_URL}/api/auth/login`, dataToSend);
       login(res.data.user, res.data.token);
       const loggedInUser = res.data.user;
       const isComplete =
@@ -75,7 +75,7 @@ function Login() {
     setResendMessage('');
 
     try {
-      const res = await axios.post(`${API_URL}/api/auth/resend-verification`, {
+      const res = await userApi.post(`${API_URL}/api/auth/resend-verification`, {
         email: formData.email.trim().toLowerCase()
       });
       setResendMessage(res.data.message);

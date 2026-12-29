@@ -1,18 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import axios from 'axios';
 import { Bell } from 'lucide-react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
-import api from '../../api';
+import adminApi from '../../api/adminApi';
 import './admin.css';
-
-export const adminApi = axios.create({ baseURL: api.defaults.baseURL });
-adminApi.interceptors.request.use((config) => {
-  const token = sessionStorage.getItem('adminToken');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
 
 const errorMessage = (error) => error?.response?.data?.message || 'Something went wrong. Please try again.';
 const invalidAdminSession = (error) => [401, 403].includes(error.response?.status) ||

@@ -1,6 +1,6 @@
 import ImageCropper from '../components/ImageCropper';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import axios from 'axios';
+import userApi from '../api/userApi';
 import { apiBaseUrl as API_URL } from '../apiConfig';
 import {
   ArrowLeft, BadgeCheck, BriefcaseBusiness, Check, ChevronLeft, ChevronRight, CircleHelp,
@@ -196,7 +196,7 @@ export default function Profile() {
     }
     try {
       setError('');
-      const profileResponse = await axios.get(`${API_URL}/profile/me`, { headers: AUTH_HEADER() });
+      const profileResponse = await userApi.get(`${API_URL}/profile/me`, { headers: AUTH_HEADER() });
       const nextForm = toProfileForm(profileResponse.data);
       setUser(profileResponse.data);
       setForm(nextForm);
@@ -204,7 +204,7 @@ export default function Profile() {
       localStorage.setItem('user', JSON.stringify(profileResponse.data));
       updateUser?.(profileResponse.data);
       try {
-        const blockedResponse = await axios.get(`${API_URL}/blocked`, { headers: AUTH_HEADER() });
+        const blockedResponse = await userApi.get(`${API_URL}/blocked`, { headers: AUTH_HEADER() });
         setBlockedUsers(Array.isArray(blockedResponse.data) ? blockedResponse.data : []);
         setBlockedError('');
       } catch (blockedRequestError) {
@@ -268,7 +268,7 @@ export default function Profile() {
     };
 
     try {
-      const response = await axios.put(`${API_URL}/profile/update`, payload, { headers: AUTH_HEADER() });
+      const response = await userApi.put(`${API_URL}/profile/update`, payload, { headers: AUTH_HEADER() });
       const updatedProfile = response.data;
       const nextForm = toProfileForm(updatedProfile);
       setUser(updatedProfile);
@@ -304,7 +304,7 @@ export default function Profile() {
     const uploadData = new FormData();
     uploadData.append('photo', file);
     try {
-      const response = await axios.post(`${API_URL}/profile/photo`, uploadData, {
+      const response = await userApi.post(`${API_URL}/profile/photo`, uploadData, {
         headers: AUTH_HEADER(),
         onUploadProgress: (event) => {
           if (event.total) setUploadProgress(Math.round(event.loaded * 100 / event.total));
@@ -381,7 +381,7 @@ export default function Profile() {
 
   const unblockUser = async (userId) => {
     try {
-      await axios.post(`${API_URL}/unblock/${userId}`, {}, { headers: AUTH_HEADER() });
+      await userApi.post(`${API_URL}/unblock/${userId}`, {}, { headers: AUTH_HEADER() });
       setBlockedUsers((current) => current.filter((item) => item._id !== userId));
       setBlockedError('');
     } catch (unblockError) {
@@ -400,7 +400,7 @@ export default function Profile() {
     setDeletingAccount(true);
     setDeleteError('');
     try {
-      await axios.delete(`${API_URL}/users/me`, { headers: AUTH_HEADER() });
+      await userApi.delete(`${API_URL}/users/me`, { headers: AUTH_HEADER() });
       logout();
       navigate('/register', { replace: true, state: { accountDeleted: true } });
     } catch (deleteRequestError) {

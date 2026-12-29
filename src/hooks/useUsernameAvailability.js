@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import api from '../api';
+import api from '../api/userApi';
 
 export const USERNAME_HINT = 'Use 3–20 letters and numbers, including at least one of each.';
 export const normalizeUsername = (value) => value.trim().toLowerCase();

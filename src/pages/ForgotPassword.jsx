@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import axios from 'axios';
+import userApi from '../api/userApi';
 import { apiOrigin as API_URL } from '../apiConfig';
 import FunLoading, { LoadingSpinner } from '../components/FunLoading';
 import './Auth.css';
@@ -19,7 +19,7 @@ function ForgotPassword() {
     setLoading(true);
 
     try {
-      const res = await axios.post(`${API_URL}/api/auth/forgot-password`, { 
+      const res = await userApi.post(`${API_URL}/api/auth/forgot-password`, { 
         email: email.trim().toLowerCase() 
       });
       setMessage(res.data.message);

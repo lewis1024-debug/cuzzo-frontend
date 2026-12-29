@@ -84,6 +84,7 @@ const userSchema = new mongoose.Schema({
   passwordResetExpiresAt: { type: Date, default: undefined, select: false },
   // Tokens carrying an older version are rejected.
   tokenVersion: { type: Number, default: 0 },
+  role: { type: String, enum: ['user', 'admin'], default: 'user' },
   loginAlert: {
     type: new mongoose.Schema({
       devices: [String],

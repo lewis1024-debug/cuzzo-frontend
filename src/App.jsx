@@ -6,8 +6,8 @@ import PrivacyChoices from './components/PrivacyChoices'
 import ProtectedRoute from './components/ProtectedRoute'
 import Navbar from './components/Navbar' // <- your navbar
 import { applyAppSettings, loadAppSettings, saveAppSettings } from './utils/appSettings'
-import api from './api'
-import { apiBaseUrl, apiOrigin } from './apiConfig'
+import userApi from './api/userApi'
+import { apiOrigin } from './apiConfig'
 import { useMessageNotifications } from './hooks/useMessageNotifications'
 import { useHeartbeat } from './hooks/usePresence'
 import Alerts from './pages/Alerts'
@@ -34,7 +34,7 @@ import LegalPage from './pages/LegalPage'
 import Settings from './pages/Settings'
 import Unsubscribe from './pages/Unsubscribe'
 import LogoutAll from './pages/LogoutAll'
-import { adminApi, AdminLogin, AdminLayout, AdminOverview, AdminUsers, AdminUserDetail, AdminReports, AdminEmailLogs, AdminSettings } from './pages/admin/AdminPanel'
+import { AdminLogin, AdminLayout, AdminOverview, AdminUsers, AdminUserDetail, AdminReports, AdminEmailLogs, AdminSettings } from './pages/admin/AdminPanel'
 import { AdminSupport, AdminAnalytics, AdminSafety, AdminBroadcast } from './pages/admin/AdminExtras'
 
 function AppPreferences() {
@@ -46,7 +46,7 @@ function AppPreferences() {
     applyAppSettings(initial);
     if (!token || !userId) return undefined;
     let active = true;
-    api.get('/profile/settings').then(({ data }) => {
+    userApi.get('/profile/settings').then(({ data }) => {
       if (!active) return;
       const current = loadAppSettings(userId);
       const next = { ...current };
@@ -71,9 +71,9 @@ function AppLayout({ children }) {
   )
 }
 
-function AppRoutes() {
+function AppRoutes({ location }) {
   const { finishLogout, isLoggingOut, token, user } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname } = location;
   const appInstall = useAppInstall();
 
   useInactivityLogout();
@@ -89,7 +89,7 @@ function AppRoutes() {
 
   return (
     <Suspense fallback={<div style={{textAlign: 'center', marginTop: '50px'}}>Loading Cuzzo...</div>}>
-      <Routes>
+      <Routes location={location}>
         {/* ========== PUBLIC ROUTES - NO NAVBAR ========== */}
         <Route path="/" element={<LandingPage appInstall={appInstall} />} />
         <Route path="/landing" element={<LandingPage appInstall={appInstall} />} />
@@ -137,46 +137,42 @@ function AppRoutes() {
   );
 }
 
+// Nothing renders until the server has cleared the current route for the signed-in user.
 function MaintenanceGate() {
   const location = useLocation();
-  const [settings, setSettings] = useState(null);
-  const [admin, setAdmin] = useState(false);
-  const [checking, setChecking] = useState(true);
+  const { token } = useAuth();
+  const [check, setCheck] = useState(null);
   const [error, setError] = useState('');
   const requestId = useRef(0);
-  const isAdminRoute = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
+  const { pathname } = location;
+  // The Admin Panel has its own sign-in, and app admins need the login page during maintenance.
+  const isExempt = /^\/(?:admin(?:\/.*)?|login\/?)$/i.test(pathname);
 
   const refresh = useCallback(async () => {
     const id = ++requestId.current;
-    const token = sessionStorage.getItem('adminToken');
-    const settingsRequest = fetch(`${apiBaseUrl}/settings/public`, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Settings request failed (${response.status})`);
-        const data = await response.json();
-        if (typeof data.maintenanceMode !== 'boolean' || typeof data.maintenanceMessage !== 'string') {
-          throw new Error('Invalid maintenance settings');
+    try {
+      const { data: settings } = await userApi.get('/settings/public', { timeout: 15000 });
+      if (typeof settings.maintenanceMode !== 'boolean' || typeof settings.maintenanceMessage !== 'string') {
+        throw new Error('Invalid maintenance settings');
+      }
+      let isAdmin = false;
+      if (settings.maintenanceMode && token) {
+        try {
+          isAdmin = (await userApi.get('/auth/me', { timeout: 15000 })).data?.role === 'admin';
+        } catch (err) {
+          if (![401, 403].includes(err.response?.status)) console.error('Could not check your account role:', err);
         }
-        return data;
-      });
-    const adminRequest = token
-      ? adminApi.get('/admin/me', { timeout: 15000 }).then(() => true).catch((err) => {
-        if (![401, 403, 503].includes(err.response?.status)) console.error('Could not validate admin session:', err);
-        return false;
-      })
-      : Promise.resolve(false);
-    const [settingsResult, adminResult] = await Promise.allSettled([settingsRequest, adminRequest]);
-    if (id !== requestId.current) return;
-    setAdmin(adminResult.status === 'fulfilled' && adminResult.value && token === sessionStorage.getItem('adminToken'));
-    if (settingsResult.status === 'fulfilled') {
-      setSettings(settingsResult.value);
+      }
+      if (id !== requestId.current) return;
+      setCheck({ ...settings, isAdmin, token, location });
       setError('');
-    } else {
-      console.error('Could not load maintenance settings:', settingsResult.reason);
-      setSettings(null);
+    } catch (err) {
+      if (id !== requestId.current) return;
+      console.error('Could not load maintenance settings:', err);
+      setCheck(null);
       setError('Could not check app availability. Please try again.');
     }
-    setChecking(false);
-  }, []);
+  }, [token, location]);
 
   useEffect(() => {
     refresh();
@@ -189,26 +185,33 @@ function MaintenanceGate() {
       window.removeEventListener('focus', refresh);
       window.removeEventListener('cuzzo-maintenance-changed', refresh);
     };
-  }, [refresh, location.pathname]);
+  }, [refresh]);
 
-  if (!isAdminRoute && (!settings || checking)) {
-    return <main className="maintenance-page"><div className="maintenance-card">
-      {error ? <><p role="alert">{error}</p><button type="button" onClick={refresh}>Try Again</button></> : <p role="status">Checking app availability...</p>}
-    </div></main>;
-  }
-  if (!isAdminRoute && settings?.maintenanceMode && !admin) {
-    if (location.pathname !== '/maintenance') {
-      return <Navigate to="/maintenance" replace state={{ from: location.pathname + location.search + location.hash }} />;
+  // The role only matters during maintenance; otherwise signing in or out must not reset the page.
+  const current = check && (!check.maintenanceMode || check.token === token) ? check : null;
+
+  if (!isExempt) {
+    if (current?.maintenanceMode && !current.isAdmin) {
+      if (pathname !== '/maintenance') {
+        return <Navigate to="/maintenance" replace state={{ from: pathname + location.search + location.hash }} />;
+      }
+      return <Maintenance message={current.maintenanceMessage} onRetry={refresh} error={error} />;
     }
-    return <Maintenance message={settings.maintenanceMessage} onRetry={refresh} error={error} />;
+    if (!current || (current.location.pathname === '/maintenance' && pathname !== '/maintenance')) {
+      return <main className="maintenance-page"><div className="maintenance-card">
+        {error ? <><p role="alert">{error}</p><button type="button" onClick={refresh}>Try Again</button></> : <p role="status">Checking app availability...</p>}
+      </div></main>;
+    }
+    if (pathname === '/maintenance') {
+      return <Navigate to={location.state?.from || '/'} replace />;
+    }
   }
-  if (location.pathname === '/maintenance' && settings && (!settings.maintenanceMode || admin)) {
-    return <Navigate to={location.state?.from || '/'} replace />;
-  }
+  // While a newly visited route is being checked, the previously cleared one stays on screen.
+  const shownLocation = isExempt || current.location.pathname === pathname ? location : current.location;
   return <>
-    {settings?.maintenanceMode && admin && <div className="maintenance-banner" role="status">Maintenance mode is on. Only admins can access the app.</div>}
+    {current?.maintenanceMode && current.isAdmin && <div className="maintenance-banner" role="status">Maintenance mode is on. Only admins can access the app.</div>}
     <AppPreferences />
-    <AppRoutes />
+    <AppRoutes location={shownLocation} />
     <PrivacyChoices />
   </>;
 }

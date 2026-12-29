@@ -1,8 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import { FaBell, FaComments, FaCog, FaFire, FaHeart, FaUser } from 'react-icons/fa';
 import { useEffect, useState } from 'react';
-import axios from 'axios';
-import api from '../api';
+import api from '../api/userApi';
 import { apiBaseUrl as API_URL } from '../apiConfig';
 import './Navbar.css';
 import { getUnreadMessagesCount, syncUnreadStateFromChats } from '../utils/chatState';
@@ -26,7 +25,7 @@ function Navbar() {
       if (!token) return;
 
       try {
-        const res = await axios.get(`${API_URL}/chats`, {
+        const res = await api.get(`${API_URL}/chats`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         const data = res.data;

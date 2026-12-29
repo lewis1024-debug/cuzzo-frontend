@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast, ToastContainer } from 'react-toastify';
-import api from '../api';
+import api from '../api/userApi';
 import 'react-toastify/dist/ReactToastify.css';
 
 const controls = [

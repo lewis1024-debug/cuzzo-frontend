@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import axios from 'axios';
+import userApi from '../api/userApi';
 import { apiOrigin as API_URL } from '../apiConfig';
 import { Ban, Flag, X } from 'lucide-react';
 import './ProfileSafetyActions.css';
@@ -17,7 +17,7 @@ export default function ProfileSafetyActions({ userId, onBlocked, onAction, menu
 
   const blockUser = async () => {
     try {
-      await axios.post(`${API_URL}/api/block/${userId}`, {}, { headers });
+      await userApi.post(`${API_URL}/api/block/${userId}`, {}, { headers });
       window.alert('User blocked');
       onAction?.();
       onBlocked?.(userId);
@@ -31,7 +31,7 @@ export default function ProfileSafetyActions({ userId, onBlocked, onAction, menu
     setSubmitting(true);
     setError('');
     try {
-      await axios.post(`${API_URL}/api/report/${userId}`, { reason, details }, { headers });
+      await userApi.post(`${API_URL}/api/report/${userId}`, { reason, details }, { headers });
       setShowReport(false);
       setDetails('');
       onAction?.();
