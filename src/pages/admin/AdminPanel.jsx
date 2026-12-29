@@ -367,11 +367,27 @@ export function AdminSettings() {
   const { data, error } = useResource('/admin/settings');
   const [values, setValues] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [turnstileBusy, setTurnstileBusy] = useState(false);
   useEffect(() => { if (data) setValues(data); }, [data]);
+  const toggleTurnstile = async (enabled) => {
+    const change = enabled ? 'ON' : 'OFF';
+    const description = enabled
+      ? 'Users will need to complete Cloudflare verification again.'
+      : 'Login, signup, and password reset will proceed without Cloudflare verification.';
+    if (!window.confirm(`Turn Cloudflare Turnstile ${change}? ${description}`)) return;
+    setTurnstileBusy(true);
+    try {
+      const { data: result } = await adminApi.put('/admin/settings/turnstile', { enabled });
+      setValues((current) => ({ ...current, turnstileEnabled: result.turnstileEnabled }));
+      toast.success(`Cloudflare Turnstile is ${result.turnstileEnabled ? 'ON' : 'OFF'}`);
+    } catch (err) { toast.error(errorMessage(err)); }
+    finally { setTurnstileBusy(false); }
+  };
   const save = async (event) => {
     event.preventDefault();
     setBusy(true);
-    try { const result = await adminApi.put('/admin/settings', values); setValues(result.data); window.dispatchEvent(new Event('cuzzo-maintenance-changed')); toast.success('Settings saved'); }
+    const { turnstileEnabled: _turnstileEnabled, ...settingsToSave } = values;
+    try { const result = await adminApi.put('/admin/settings', settingsToSave); setValues((current) => ({ ...current, ...result.data })); window.dispatchEvent(new Event('cuzzo-maintenance-changed')); toast.success('Settings saved'); }
     catch (err) { window.dispatchEvent(new Event('cuzzo-maintenance-changed')); toast.error(errorMessage(err)); }
     finally { setBusy(false); }
   };
@@ -393,9 +409,10 @@ export function AdminSettings() {
         if (!e.target.checked && !window.confirm("Pause signups? New users will see 'Signups are paused'. Existing users will not be affected.")) return;
         setValues({ ...values, signupsEnabled: e.target.checked });
       }} /></label>
+      <label><span><strong>Cloudflare Turnstile: {values.turnstileEnabled ? 'ON' : 'OFF'}</strong><small>Turn verification off immediately for login, signup, and password reset.</small></span><input type="checkbox" checked={values.turnstileEnabled} disabled={busy || turnstileBusy} onChange={(e) => toggleTurnstile(e.target.checked)} /></label>
       <label><span><strong>Allow email notifications</strong><small>Pause notification emails without affecting verification or password resets.</small></span><input type="checkbox" checked={values.notificationsEnabled} onChange={(e) => setValues({ ...values, notificationsEnabled: e.target.checked })} /></label>
       <label><span><strong>Allow login alerts</strong><small>Send security alerts for new logins.</small></span><input type="checkbox" checked={values.allowLoginAlerts} onChange={(e) => setValues({ ...values, allowLoginAlerts: e.target.checked })} /></label>
-      <button className="admin-primary" type="submit" disabled={busy}>Save settings</button>
+      <button className="admin-primary" type="submit" disabled={busy || turnstileBusy}>Save settings</button>
     </form>}
   </>;
 }

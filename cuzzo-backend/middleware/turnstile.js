@@ -1,3 +1,5 @@
+import { getTurnstileEnabled } from '../services/appSettings.js';
+
 export default async function verifyTurnstile(req, res, next) {
   const token = req.body?.turnstileToken ?? req.body?.['cf-turnstile-response'];
   const secret = process.env.TURNSTILE_SECRET_KEY;
@@ -37,4 +39,16 @@ export default async function verifyTurnstile(req, res, next) {
     console.error('Turnstile verification service could not be reached.');
     return reject();
   }
+}
+
+export async function verifyTurnstileWhenEnabled(req, res, next) {
+  let enabled;
+  try {
+    enabled = await getTurnstileEnabled();
+  } catch (error) {
+    console.error('Could not load Cloudflare Turnstile setting:', error);
+    return res.status(503).json({ message: 'Could not check verification settings' });
+  }
+  if (!enabled) return next();
+  return verifyTurnstile(req, res, next);
 }

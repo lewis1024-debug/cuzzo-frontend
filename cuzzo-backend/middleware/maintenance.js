@@ -1,4 +1,4 @@
-import { getMaintenanceSettings } from '../services/appSettings.js';
+import { getMaintenanceSettings, getTurnstileEnabled } from '../services/appSettings.js';
 import { authenticateSession } from '../utils/authSession.js';
 import User from '../models/User.js';
 
@@ -23,7 +23,11 @@ export async function socketAllowedDuringMaintenance(socket) {
 
 export async function publicMaintenanceSettings(_req, res) {
   try {
-    res.set('Cache-Control', 'no-store').json(await getMaintenanceSettings());
+    const [maintenance, turnstileEnabled] = await Promise.all([
+      getMaintenanceSettings(),
+      getTurnstileEnabled()
+    ]);
+    res.set('Cache-Control', 'no-store').json({ ...maintenance, turnstileEnabled });
   } catch (error) {
     console.error('Could not load maintenance settings:', error);
     res.set('Cache-Control', 'no-store').status(503).json({ message: 'Could not load app settings' });

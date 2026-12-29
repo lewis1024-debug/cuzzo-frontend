@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import userApi from '../api/userApi';
 import { apiOrigin as API_URL } from '../apiConfig';
@@ -8,6 +8,7 @@ import { countryOptions, getStateOptions } from '../utils/locationData';
 import useUsernameAvailability, { normalizeUsername, USERNAME_HINT } from '../hooks/useUsernameAvailability';
 import BrandMark from '../components/BrandMark';
 import Turnstile from '../components/Turnstile';
+import useTurnstileEnabled from '../hooks/useTurnstileEnabled';
 import FunLoading, { LoadingSpinner } from '../components/FunLoading';
 import './Auth.css';
 
@@ -24,6 +25,7 @@ function Register() {
   const [loading, setLoading] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [challengeVersion, setChallengeVersion] = useState(0);
+  const turnstileEnabled = useTurnstileEnabled();
   const [passwordRules, setPasswordRules] = useState({
     length: false,
     lower: false,
@@ -69,10 +71,12 @@ function Register() {
 
   const isPasswordStrong = passwordStrength === 5;
 
+  useEffect(() => setTurnstileToken(''), [turnstileEnabled]);
+
   const handleRegister = async (e) => {
     e.preventDefault();
     setError('');
-    if (!turnstileToken || loading) return;
+    if ((turnstileEnabled !== false && !turnstileToken) || loading) return;
 
     if (usernameAvailability.status !== 'available') {
       setError('Choose an available username before registering.');
@@ -101,7 +105,7 @@ function Register() {
       lookingFor: formData.lookingFor? formData.lookingFor.toLowerCase() : '',
       country: formData.country.trim(),
       state: formData.state.trim(),
-      turnstileToken,
+      ...(turnstileEnabled ? { turnstileToken } : {}),
     };
 
     setLoading(true);
@@ -234,11 +238,12 @@ function Register() {
                 ))}
               </select>
 
-              <Turnstile key={challengeVersion} onVerify={setTurnstileToken} />
+              {turnstileEnabled === true && <Turnstile key={challengeVersion} onVerify={setTurnstileToken} />}
+              {turnstileEnabled === null && <p role="status">Checking verification settings…</p>}
               <button
                 type="submit"
                 className="btn-primary"
-                disabled={loading || !turnstileToken || !isPasswordStrong || usernameAvailability.status !== 'available'}
+                disabled={loading || turnstileEnabled === null || (turnstileEnabled && !turnstileToken) || !isPasswordStrong || usernameAvailability.status !== 'available'}
               >
                 {loading ? <><LoadingSpinner />Creating your account...</> : isPasswordStrong ? 'Create Account' : 'Complete Password Requirements'}
               </button>

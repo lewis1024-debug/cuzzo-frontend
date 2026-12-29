@@ -110,7 +110,7 @@ test('verification and password reset emails support complete, single-use flows'
   const base = `http://127.0.0.1:${server.address().port}/api/auth`;
   const post = (path, body) => fetch(`${base}${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(path === '/login' || path === '/register' ? { ...body, turnstileToken: 'test-token' } : body)
+    body: JSON.stringify(['/login', '/register', '/forgot-password'].includes(path) ? { ...body, turnstileToken: 'test-token' } : body)
   });
   const registration = {
     name: '<Test & Friend>', email: 'Test@example.com', username: 'test123', password: 'Strong1!',

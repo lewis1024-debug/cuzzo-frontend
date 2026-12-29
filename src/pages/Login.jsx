@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { getAuthErrorMessage } from '../utils/authError';
 import BrandMark from '../components/BrandMark';
 import Turnstile from '../components/Turnstile';
+import useTurnstileEnabled from '../hooks/useTurnstileEnabled';
 import { getNotificationDestination } from '../utils/notificationDestination';
 import FunLoading, { LoadingSpinner } from '../components/FunLoading';
 import './Auth.css';
@@ -21,6 +22,7 @@ function Login() {
   const [loading, setLoading] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [challengeVersion, setChallengeVersion] = useState(0);
+  const turnstileEnabled = useTurnstileEnabled();
   const { login, isAuthenticated, isLoggingOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -30,6 +32,8 @@ function Login() {
     if (isAuthenticated && !isLoggingOut && destination) navigate(destination, { replace: true });
   }, [destination, isAuthenticated, isLoggingOut, navigate]);
 
+  useEffect(() => setTurnstileToken(''), [turnstileEnabled]);
+
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
     setCanResendVerification(false);
@@ -38,14 +42,14 @@ function Login() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    if (!turnstileToken || loading) return;
+    if ((turnstileEnabled !== false && !turnstileToken) || loading) return;
     setError('');
     setLoading(true);
 
     const dataToSend = {
       email: formData.email.trim().toLowerCase(),
       password: formData.password,
-      turnstileToken
+      ...(turnstileEnabled ? { turnstileToken } : {})
     };
 
     try {
@@ -130,11 +134,12 @@ function Login() {
             </button>
           </div>
 
-          <Turnstile key={challengeVersion} onVerify={setTurnstileToken} />
+          {turnstileEnabled === true && <Turnstile key={challengeVersion} onVerify={setTurnstileToken} />}
+          {turnstileEnabled === null && <p role="status">Checking verification settings…</p>}
           <button 
             type="submit" 
             className="btn-primary"
-            disabled={loading || resendLoading || !turnstileToken}
+            disabled={loading || resendLoading || turnstileEnabled === null || (turnstileEnabled && !turnstileToken)}
           >
             {loading ? <><LoadingSpinner />Logging you in...</> : 'Login'}
           </button>

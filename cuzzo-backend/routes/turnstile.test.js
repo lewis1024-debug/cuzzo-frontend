@@ -4,6 +4,7 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 import AuthSession from '../models/AuthSession.js';
+import AppSettings from '../models/AppSettings.js';
 import authRoutes from './auth.js';
 import Setting from '../models/Setting.js';
 
@@ -16,7 +17,9 @@ test('login and registration reject missing or failed Turnstile verification bef
   });
 
   let authCalls = 0;
+  let turnstileEnabled = true;
   t.mock.method(Setting, 'findOne', () => ({ lean: async () => ({ value: true }) }));
+  t.mock.method(AppSettings, 'findById', () => ({ lean: async () => ({ turnstileEnabled }) }));
   let passwordChecks = 0;
   let checks = 0;
   let mode = 'invalid';
@@ -26,7 +29,10 @@ test('login and registration reject missing or failed Turnstile verification bef
   const realFetch = globalThis.fetch;
   t.mock.method(console, 'error', (...args) => verificationErrors.push(args));
   t.mock.method(User.collection, 'createIndex', async () => 'unique_username');
-  t.mock.method(User, 'findOne', async () => { authCalls += 1; return { password: 'stored-hash' }; });
+  t.mock.method(User, 'findOne', async ({ email }) => {
+    authCalls += 1;
+    return email === 'unknown@example.com' ? null : { password: 'stored-hash' };
+  });
   t.mock.method(User.prototype, 'save', async () => { authCalls += 1; });
   t.mock.method(AuthSession, 'create', async () => { authCalls += 1; });
   t.mock.method(bcrypt, 'compare', async () => { passwordChecks += 1; return false; });
@@ -101,4 +107,26 @@ test('login and registration reject missing or failed Turnstile verification bef
   assert.equal(checks, 10);
   assert.equal(authCalls, 4);
   assert.equal(passwordChecks, 2);
+
+  await expectResponse(
+    await post('/forgot-password', { email: 'unknown@example.com' }),
+    400,
+    'Turnstile token required'
+  );
+  await expectResponse(
+    await post('/forgot-password', { email: 'unknown@example.com', turnstileToken: 'test-token' }),
+    200,
+    'If an account exists with that email, a reset link has been sent'
+  );
+
+  turnstileEnabled = false;
+  const checksWithTurnstileOn = checks;
+  await expectResponse(await post('/login'), 400, 'Invalid credentials');
+  await expectResponse(await post('/register'), 400, 'User already exists');
+  await expectResponse(
+    await post('/forgot-password', { email: 'unknown@example.com' }),
+    200,
+    'If an account exists with that email, a reset link has been sent'
+  );
+  assert.equal(checks, checksWithTurnstileOn);
 });

@@ -88,7 +88,13 @@ router.get('/notifications/counts', wrap(async (_req, res) => {
 router.use(async (req, res, next) => {
   try {
     const userMatch = req.path.match(/^\/users\/([a-f\d]{24})(?:\/|$)/i);
-    const note = noteValue(req.body?.note ?? req.body?.reason ?? '') ?? '';
+    const turnstileEnabled = req.method === 'PUT' && req.path === '/settings/turnstile' &&
+      typeof req.body?.enabled === 'boolean' ? req.body.enabled
+      : req.method === 'PUT' && req.path === '/settings' && typeof req.body?.turnstileEnabled === 'boolean'
+        ? req.body.turnstileEnabled
+        : null;
+    const turnstileNote = turnstileEnabled === null ? '' : `Cloudflare Turnstile ${turnstileEnabled ? 'ON' : 'OFF'}`;
+    const note = noteValue(req.body?.note ?? req.body?.reason ?? turnstileNote) ?? '';
     await AdminLog.create({ adminId: req.admin._id, adminEmail: req.admin.email, action: `${req.method} ${req.path}`, targetUserId: userMatch?.[1] || null, note, reason: note });
     next();
   } catch (error) {
@@ -286,10 +292,21 @@ router.post('/email-logs/:id/resend', wrap(async (req, res) => {
 }));
 
 router.get('/settings', wrap(async (_req, res) => res.json(await getAppSettings())));
+router.put('/settings/turnstile', wrap(async (req, res) => {
+  if (typeof req.body?.enabled !== 'boolean' ||
+      Object.keys(req.body || {}).some((key) => key !== 'enabled')) {
+    return res.status(400).json({ message: 'Invalid Turnstile setting' });
+  }
+  await AppSettings.findByIdAndUpdate('global', {
+    $set: { turnstileEnabled: req.body.enabled }
+  }, { upsert: true, runValidators: true });
+  res.json({ turnstileEnabled: req.body.enabled });
+}));
 router.put('/settings', wrap(async (req, res) => {
-  const { signupsEnabled, notificationsEnabled, allowLoginAlerts, maintenanceMode, maintenanceMessage, announcementText, announcementEnabled, announcementType } = req.body || {};
-  const allowedKeys = ['signupsEnabled', 'notificationsEnabled', 'allowLoginAlerts', 'maintenanceMode', 'maintenanceMessage', 'announcementText', 'announcementEnabled', 'announcementType'];
+  const { signupsEnabled, turnstileEnabled, notificationsEnabled, allowLoginAlerts, maintenanceMode, maintenanceMessage, announcementText, announcementEnabled, announcementType } = req.body || {};
+  const allowedKeys = ['signupsEnabled', 'turnstileEnabled', 'notificationsEnabled', 'allowLoginAlerts', 'maintenanceMode', 'maintenanceMessage', 'announcementText', 'announcementEnabled', 'announcementType'];
   if (typeof signupsEnabled !== 'boolean' || typeof notificationsEnabled !== 'boolean' ||
+      (turnstileEnabled !== undefined && typeof turnstileEnabled !== 'boolean') ||
       (allowLoginAlerts !== undefined && typeof allowLoginAlerts !== 'boolean') ||
       (maintenanceMode !== undefined && typeof maintenanceMode !== 'boolean') ||
       (maintenanceMessage !== undefined && (typeof maintenanceMessage !== 'string' || maintenanceMessage.length > 500)) ||
@@ -302,6 +319,7 @@ router.put('/settings', wrap(async (req, res) => {
   await AppSettings.findByIdAndUpdate('global', {
     $set: {
       notificationsEnabled,
+      ...(turnstileEnabled !== undefined ? { turnstileEnabled } : {}),
       ...(allowLoginAlerts !== undefined ? { allowLoginAlerts } : {}),
       ...(maintenanceMode !== undefined ? { maintenanceMode } : {}),
       ...(maintenanceMessage !== undefined ? { maintenanceMessage } : {}),

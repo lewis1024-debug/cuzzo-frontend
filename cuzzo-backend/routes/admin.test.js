@@ -32,7 +32,7 @@ test('admin access, session revocation, signup settings, bans and targeted repor
   const hash = await bcrypt.hash('correct-password', 4);
   const admin = { _id: adminId, email: 'admin@example.test', name: 'Admin', role: 'admin', password: hash };
   let sessionActive = true;
-  let settings = { signupsEnabled: true, notificationsEnabled: true };
+  let settings = { signupsEnabled: true, turnstileEnabled: true, notificationsEnabled: true };
   let failSignupUpdate = false;
   let banned = false;
   let disconnected = false;
@@ -98,6 +98,7 @@ test('admin access, session revocation, signup settings, bans and targeted repor
     ...(body ? { body: JSON.stringify(body) } : {})
   });
   assert.equal((await request('/admin/settings')).status, 401);
+  assert.equal((await request('/admin/settings/turnstile', 'PUT', { enabled: false })).status, 401);
   const normalToken = jwt.sign({ user: { id: String(userId) } }, process.env.JWT_SECRET);
   assert.equal((await request('/admin/settings', 'GET', null, normalToken)).status, 403);
   assert.equal((await request('/admin/login', 'POST', { email: admin.email, password: 'bad' })).status, 401);
@@ -107,6 +108,17 @@ test('admin access, session revocation, signup settings, bans and targeted repor
   const decoded = jwt.verify(token, process.env.JWT_SECRET);
   assert.equal(decoded.role, 'admin');
   assert.equal(decoded.exp - decoded.iat, 12 * 60 * 60);
+  assert.equal(AdminLog.schema.options.timestamps?.createdAt, true);
+  const turnstileOff = await request('/admin/settings/turnstile', 'PUT', { enabled: false }, token);
+  assert.deepEqual(await turnstileOff.json(), { turnstileEnabled: false });
+  const offAudit = audits.find((entry) => entry.action === 'PUT /settings/turnstile');
+  assert.equal(String(offAudit.adminId), String(adminId));
+  assert.equal(offAudit.adminEmail, admin.email);
+  assert.equal(offAudit.note, 'Cloudflare Turnstile OFF');
+  assert.equal(offAudit.reason, 'Cloudflare Turnstile OFF');
+  const turnstileOn = await request('/admin/settings/turnstile', 'PUT', { enabled: true }, token);
+  assert.deepEqual(await turnstileOn.json(), { turnstileEnabled: true });
+  assert.equal((await request('/admin/settings/turnstile', 'PUT', { enabled: 'false' }, token)).status, 400);
   const users = await (await request('/admin/users', 'GET', null, token)).json();
   assert.deepEqual(Object.keys(users.users[0]).sort(), ['city', 'createdAt', 'email', 'id', 'isBanned', 'isShadowBanned', 'lastSeenAt', 'name', 'photo', 'verified'].sort());
   assert.equal(users.users[0].id, String(userId));
@@ -114,9 +126,9 @@ test('admin access, session revocation, signup settings, bans and targeted repor
   const signup = await request('/auth/register', 'POST', { email: user.email, password: 'Strong1!' });
   assert.equal(signup.status, 403);
   assert.equal((await signup.json()).message, 'Signups are paused. Please check back soon.');
-  assert.deepEqual(await (await request('/admin/settings', 'GET', null, token)).json(), { signupsEnabled: false, notificationsEnabled: false, allowLoginAlerts: true, maintenanceMode: false, maintenanceMessage: '', announcementText: '', announcementEnabled: false, announcementType: 'info' });
+  assert.deepEqual(await (await request('/admin/settings', 'GET', null, token)).json(), { signupsEnabled: false, turnstileEnabled: true, notificationsEnabled: false, allowLoginAlerts: true, maintenanceMode: false, maintenanceMessage: '', announcementText: '', announcementEnabled: false, announcementType: 'info' });
   assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true }, token)).status, 200);
-  assert.deepEqual(await (await request('/admin/settings', 'GET', null, token)).json(), { signupsEnabled: true, notificationsEnabled: true, allowLoginAlerts: true, maintenanceMode: false, maintenanceMessage: '', announcementText: '', announcementEnabled: false, announcementType: 'info' });
+  assert.deepEqual(await (await request('/admin/settings', 'GET', null, token)).json(), { signupsEnabled: true, turnstileEnabled: true, notificationsEnabled: true, allowLoginAlerts: true, maintenanceMode: false, maintenanceMessage: '', announcementText: '', announcementEnabled: false, announcementType: 'info' });
   assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true, allowLoginAlerts: false }, token)).status, 200);
   assert.equal((await (await request('/admin/settings', 'GET', null, token)).json()).allowLoginAlerts, false);
   assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true, allowLoginAlerts: 'false' }, token)).status, 400);

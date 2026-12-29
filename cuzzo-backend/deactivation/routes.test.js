@@ -4,6 +4,7 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
+import AppSettings from '../models/AppSettings.js';
 import authRoutes from '../routes/auth.js';
 import deactivationRoutes from './routes.js';
 
@@ -13,6 +14,7 @@ test('requires a valid reason, records it once, and reactivates on login', async
   const previousTurnstileSecret = process.env.TURNSTILE_SECRET_KEY;
   process.env.JWT_SECRET = 'test-secret';
   process.env.TURNSTILE_SECRET_KEY = 'test-secret';
+  t.mock.method(AppSettings, 'findById', () => ({ lean: async () => null }));
   t.after(() => {
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;

@@ -11,6 +11,14 @@ export async function getLoginAlertsEnabled() {
   return settings?.allowLoginAlerts !== false;
 }
 
+export async function getTurnstileEnabled() {
+  const settings = await AppSettings.findById('global').lean();
+  if (settings?.turnstileEnabled !== undefined && typeof settings.turnstileEnabled !== 'boolean') {
+    throw new Error('Invalid turnstileEnabled setting');
+  }
+  return settings?.turnstileEnabled !== false;
+}
+
 export async function getMaintenanceSettings() {
   const settings = await AppSettings.findById('global').lean();
   if ((settings?.maintenanceMode !== undefined && typeof settings.maintenanceMode !== 'boolean') ||
@@ -55,8 +63,8 @@ export async function getPublicAnnouncement() {
 }
 
 export async function getAppSettings() {
-  const [signupsEnabled, notifications, allowLoginAlerts, maintenance, announcement] = await Promise.all([
-    getSignupsEnabled(), getNotificationSettings(), getLoginAlertsEnabled(), getMaintenanceSettings(), getAnnouncementSettings()
+  const [signupsEnabled, turnstileEnabled, notifications, allowLoginAlerts, maintenance, announcement] = await Promise.all([
+    getSignupsEnabled(), getTurnstileEnabled(), getNotificationSettings(), getLoginAlertsEnabled(), getMaintenanceSettings(), getAnnouncementSettings()
   ]);
-  return { signupsEnabled, ...notifications, allowLoginAlerts, ...maintenance, ...announcement };
+  return { signupsEnabled, turnstileEnabled, ...notifications, allowLoginAlerts, ...maintenance, ...announcement };
 }

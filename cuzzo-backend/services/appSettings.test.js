@@ -2,7 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import Setting from '../models/Setting.js';
 import AppSettings from '../models/AppSettings.js';
-import { getPublicAnnouncement, getSignupsEnabled, seedSignupSetting } from './appSettings.js';
+import { getPublicAnnouncement, getSignupsEnabled, getTurnstileEnabled, seedSignupSetting } from './appSettings.js';
+
+test('Turnstile defaults to enabled and validates the stored kill-switch value', async (t) => {
+  let settings = null;
+  t.mock.method(AppSettings, 'findById', () => ({ lean: async () => settings }));
+  assert.equal(await getTurnstileEnabled(), true);
+  settings = { turnstileEnabled: false };
+  assert.equal(await getTurnstileEnabled(), false);
+  settings = { turnstileEnabled: true };
+  assert.equal(await getTurnstileEnabled(), true);
+  settings = { turnstileEnabled: 'false' };
+  await assert.rejects(getTurnstileEnabled(), /Invalid turnstileEnabled/);
+});
 
 test('signup setting seeds from legacy state without overwriting an existing setting', async (t) => {
   let setting = null;

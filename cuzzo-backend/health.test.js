@@ -88,7 +88,7 @@ test('health endpoint responds without authentication or a database', { timeout:
       child.send('maintenance');
       assert.equal((await ready)[0], 'maintenance-enabled');
       const publicSettings = await fetch(`http://127.0.0.1:${port}/api/settings/public`);
-      assert.deepEqual(await publicSettings.json(), { maintenanceMode: true, maintenanceMessage: 'Back soon' });
+      assert.deepEqual(await publicSettings.json(), { maintenanceMode: true, maintenanceMessage: 'Back soon', turnstileEnabled: true });
       for (const method of ['GET', 'HEAD']) {
         assert.equal((await fetch(`http://127.0.0.1:${port}/api/health`, { method })).status, 200);
       }

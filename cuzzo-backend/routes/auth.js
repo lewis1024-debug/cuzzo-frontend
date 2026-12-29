@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import User from '../models/User.js';
 import AuthSession from '../models/AuthSession.js';
 import authMiddleware from '../middleware/auth.js';
-import verifyTurnstile from '../middleware/turnstile.js';
+import { verifyTurnstileWhenEnabled } from '../middleware/turnstile.js';
 import { recordSessionActivity, refreshSession, SESSION_LIFETIME_MS } from '../utils/authSession.js';
 import { rateLimit } from 'express-rate-limit';
 import { ensureUsernameIndex, isValidUsername, normalizeUsername, USERNAME_MESSAGE } from '../usernames/username.js';
@@ -138,7 +138,7 @@ export const sendVerificationEmail = async (user, token) => {
 
 // @route   POST /api/auth/register
 // @desc    Register user
-router.post('/register', registerRateLimit, checkSignupsEnabled, verifyTurnstile, validatePassword, async (req, res) => {
+router.post('/register', registerRateLimit, checkSignupsEnabled, verifyTurnstileWhenEnabled, validatePassword, async (req, res) => {
   const { name, email, password, age, gender, lookingFor, country, state } = req.body;
   const username = normalizeUsername(req.body.username);
   if (!isValidUsername(username)) return res.status(400).json({ message: USERNAME_MESSAGE });
@@ -200,7 +200,7 @@ router.post('/register', registerRateLimit, checkSignupsEnabled, verifyTurnstile
   }
 });
 
-router.post('/login', loginRateLimit, verifyTurnstile, async (req, res) => {
+router.post('/login', loginRateLimit, verifyTurnstileWhenEnabled, async (req, res) => {
   const { email, password } = req.body;
 
   try {
@@ -404,7 +404,7 @@ router.post('/resend-verification', resendVerificationRateLimit, async (req, res
 
 // @route   POST /api/auth/forgot-password
 // @desc    Send password reset email
-router.post('/forgot-password', forgotPasswordRateLimit, async (req, res) => {
+router.post('/forgot-password', forgotPasswordRateLimit, verifyTurnstileWhenEnabled, async (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   if (!email) return res.status(400).json({ message: 'Email is required' });
   try {

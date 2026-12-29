@@ -8,6 +8,7 @@ import usernameRoutes from './routes.js';
 import { nextUsernameChangeAt } from './username.js';
 import Setting from '../models/Setting.js';
 import EmailLog from '../models/EmailLog.js';
+import AppSettings from '../models/AppSettings.js';
 
 const query = (value) => ({ select: async () => value });
 
@@ -47,6 +48,7 @@ test('username checks, registration, legacy claims, conflicts and cooldowns', as
   ]);
   let indexCalls = 0;
   t.mock.method(Setting, 'findOne', () => ({ lean: async () => ({ value: true }) }));
+  t.mock.method(AppSettings, 'findById', () => ({ lean: async () => null }));
   t.mock.method(EmailLog, 'create', async () => ({}));
   let forceRace = false;
   t.mock.method(User.collection, 'createIndex', async (keys, options) => {

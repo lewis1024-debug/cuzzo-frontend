@@ -60,13 +60,16 @@ test('maintenance lets only users with role admin through; public settings and t
   const base = `http://127.0.0.1:${server.address().port}/api`;
   const request = (path, options) => fetch(`${base}${path}`, options);
 
-  assert.deepEqual(await (await request('/settings/public')).json(), { maintenanceMode: false, maintenanceMessage: '' });
+  assert.deepEqual(await (await request('/settings/public')).json(), { maintenanceMode: false, maintenanceMessage: '', turnstileEnabled: true });
   assert.equal((await request('/resource')).status, 204);
   assert.equal((await request('/health')).status, 200);
   settings = { maintenanceMode: true, maintenanceMessage: 'Back soon' };
   const publicResponse = await request('/settings/public');
   assert.equal(publicResponse.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(await publicResponse.json(), settings);
+  assert.deepEqual(await publicResponse.json(), { ...settings, turnstileEnabled: true });
+  settings = { maintenanceMode: false, maintenanceMessage: '', turnstileEnabled: false };
+  assert.deepEqual(await (await request('/settings/public')).json(), settings);
+  settings = { maintenanceMode: true, maintenanceMessage: 'Back soon' };
   const blocked = await request('/resource');
   assert.equal(blocked.status, 503);
   assert.deepEqual(await blocked.json(), { message: 'Back soon', maintenanceMode: true });

@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import userApi from '../api/userApi';
 import { apiOrigin as API_URL } from '../apiConfig';
+import Turnstile from '../components/Turnstile';
 import FunLoading, { LoadingSpinner } from '../components/FunLoading';
+import useTurnstileEnabled from '../hooks/useTurnstileEnabled';
 import './Auth.css';
 
 function ForgotPassword() {
@@ -11,21 +13,30 @@ function ForgotPassword() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [challengeVersion, setChallengeVersion] = useState(0);
+  const turnstileEnabled = useTurnstileEnabled();
+
+  useEffect(() => setTurnstileToken(''), [turnstileEnabled]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if ((turnstileEnabled !== false && !turnstileToken) || loading) return;
     setError('');
     setMessage('');
     setLoading(true);
 
     try {
       const res = await userApi.post(`${API_URL}/api/auth/forgot-password`, { 
-        email: email.trim().toLowerCase() 
+        email: email.trim().toLowerCase(),
+        ...(turnstileEnabled ? { turnstileToken } : {})
       });
       setMessage(res.data.message);
     } catch (err) {
       setError(err.response?.data?.message || 'Something went wrong');
     } finally {
+      setTurnstileToken('');
+      setChallengeVersion((version) => version + 1);
       setLoading(false);
     }
   };
@@ -50,7 +61,10 @@ function ForgotPassword() {
             required 
           />
 
-          <button type="submit" className="btn-primary" disabled={loading}>
+          {turnstileEnabled === true && <Turnstile key={challengeVersion} onVerify={setTurnstileToken} />}
+          {turnstileEnabled === null && <p role="status">Checking verification settings…</p>}
+
+          <button type="submit" className="btn-primary" disabled={loading || turnstileEnabled === null || (turnstileEnabled && !turnstileToken)}>
             {loading ? <><LoadingSpinner />Sending link...</> : 'Send Reset Link'}
           </button>
           <FunLoading active={loading} kind="wake" spinner={false} />
