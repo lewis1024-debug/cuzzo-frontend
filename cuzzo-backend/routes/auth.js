@@ -6,7 +6,7 @@ import User from '../models/User.js';
 import AuthSession from '../models/AuthSession.js';
 import authMiddleware from '../middleware/auth.js';
 import verifyTurnstile from '../middleware/turnstile.js';
-import { recordSessionActivity, SESSION_LIFETIME_MS } from '../utils/authSession.js';
+import { recordSessionActivity, refreshSession, SESSION_LIFETIME_MS } from '../utils/authSession.js';
 import { rateLimit } from 'express-rate-limit';
 import { ensureUsernameIndex, isValidUsername, normalizeUsername, USERNAME_MESSAGE } from '../usernames/username.js';
 import { sendEmailViaResend } from '../utils/email.js';
@@ -252,7 +252,10 @@ if (user.isDeactivated) {
     } catch (sessionError) {
       console.error('Could not persist login session:', sessionError.message);
     }
-    const token = jwt.sign({ ...payload, tv: user.tokenVersion || 0 }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    // Without a session record a token cannot be revoked, so it stays short-lived.
+    const token = jwt.sign({ ...payload, tv: user.tokenVersion || 0 }, process.env.JWT_SECRET, {
+      expiresIn: payload.sid ? SESSION_LIFETIME_MS / 1000 : '1h'
+    });
     try {
       const current = new Date();
       const day = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), current.getUTCDate()));
@@ -297,6 +300,21 @@ router.post('/session/activity', authMiddleware, async (req, res) => {
   } catch (error) {
     console.error('Failed to record session activity:', error);
     res.status(503).json({ message: 'Could not update session' });
+  }
+});
+
+// The token may have expired, so this checks the session itself instead of using authMiddleware.
+router.post('/session/refresh', async (req, res) => {
+  const authorization = req.header('Authorization') || '';
+  try {
+    const refreshed = authorization.startsWith('Bearer ') && await refreshSession(authorization.slice(7));
+    if (!refreshed || !await User.exists({ _id: refreshed.userId, isBanned: { $ne: true } })) {
+      return res.status(401).json({ message: 'Token is not valid' });
+    }
+    res.json({ token: refreshed.token });
+  } catch (error) {
+    console.error('Failed to refresh session:', error);
+    res.status(503).json({ message: 'Could not refresh session' });
   }
 });
 

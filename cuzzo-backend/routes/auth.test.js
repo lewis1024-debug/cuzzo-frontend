@@ -11,6 +11,7 @@ import EmailLog from '../models/EmailLog.js';
 import Setting from '../models/Setting.js';
 import AppSettings from '../models/AppSettings.js';
 import LoginActivity from '../models/LoginActivity.js';
+import { SESSION_LIFETIME_MS } from '../utils/authSession.js';
 
 test('verification and password reset emails support complete, single-use flows', async (t) => {
   const previous = {
@@ -141,6 +142,8 @@ test('verification and password reset emails support complete, single-use flows'
   const oldLogin = await post('/login', { email: user.email, password: registration.password });
   assert.equal(oldLogin.status, 200);
   const oldToken = (await oldLogin.json()).token;
+  const { iat, exp } = jwt.decode(oldToken);
+  assert.equal(exp - iat, SESSION_LIFETIME_MS / 1000);
   // A token without a session record can only be rejected by its version.
   const oldSessionlessToken = jwt.sign({ user: { id: user.id } }, process.env.JWT_SECRET);
   const useToken = async (token) => (await fetch(`${base}/session/activity`, {

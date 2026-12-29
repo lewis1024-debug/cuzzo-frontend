@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import jwt from 'jsonwebtoken';
 import { fakeSessions } from '../testUtils/fakeSessions.js';
-import { SESSION_IDLE_MS, authenticateSession, recordSessionActivity } from './authSession.js';
+import { SESSION_IDLE_MS, SESSION_LIFETIME_MS, authenticateSession, recordSessionActivity, refreshSession } from './authSession.js';
 
 const userId = '507f1f77bcf86cd799439011';
 const sid = '507f1f77bcf86cd799439012';
@@ -36,8 +36,22 @@ test('accepts only live, correctly signed, current-version sessions', async (t) 
   assert.equal(await recordSessionActivity(sid, userId), null);
   reset();
   assert.ok(await recordSessionActivity(sid, userId));
+  assert.ok(sessions.get(sid).expiresAt.getTime() > Date.now() + SESSION_LIFETIME_MS - 1000);
+
+  // An expired token can be swapped for a new one only while its session is live.
+  const expired = sign({ user: { id: userId }, sid, tv: 0 }, { expiresIn: -1 });
+  const refreshed = await refreshSession(expired);
+  assert.equal((await authenticateSession(refreshed.token)).session._id, sid);
+  assert.equal(await refreshSession(sign({ user: { id: userId }, sid }, { expiresIn: -1 }, 'wrong')), null);
+  assert.equal(await refreshSession(sign({ user: { id: userId } }, { expiresIn: -1 })), null);
+  sessions.get(sid).lastActivity = new Date(Date.now() - SESSION_IDLE_MS - 1);
+  assert.equal(await refreshSession(expired), null);
+  sessions.delete(sid);
+  assert.equal(await refreshSession(expired), null);
+  reset();
 
   versions.set(userId, 1);
+  assert.equal(await refreshSession(expired), null);
   assert.equal(await authenticateSession(token), null);
   assert.equal(await authenticateSession(sign({ user: { id: userId } })), null);
   assert.ok(await authenticateSession(sign({ user: { id: userId }, sid, tv: 1 })));

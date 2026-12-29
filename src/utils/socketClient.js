@@ -18,7 +18,11 @@ export const connectSocket = (token) => {
     socket.disconnect();
   }
 
-  socket = io(API_URL, { transports: ['websocket'], auth: { token } });
+  socket = io(API_URL, {
+    transports: ['websocket'],
+    // Read on every (re)connect, so a refreshed token is picked up.
+    auth: (send) => send({ token: localStorage.getItem('token') || token })
+  });
   const connection = socket;
   connection.on('disconnect', (reason) => {
     if (reason === 'io server disconnect' && socket === connection) {
