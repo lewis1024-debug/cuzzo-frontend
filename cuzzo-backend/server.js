@@ -48,6 +48,7 @@ import authMiddleware from './middleware/auth.js';
 import { authenticateSession } from './utils/authSession.js';
 import { seedAdmin } from './scripts/seedAdmin.js';
 import { seedSignupSetting } from './services/appSettings.js';
+import { maintenanceGuard, publicMaintenanceSettings, socketAllowedDuringMaintenance } from './middleware/maintenance.js';
 import { processPendingEmails, queueNotification } from './services/notificationQueue.js';
 import { startEmailWorker } from './jobs/emailWorker.js';
 import { calculateVibeScore } from './utils/vibeScore.js';
@@ -223,6 +224,8 @@ const getBlockedUserIds = async (userId) => {
 
 // 1. MIDDLEWARE
 app.use(express.json());
+app.get('/api/settings/public', publicMaintenanceSettings);
+app.use('/api', maintenanceGuard);
 // Documents uploaded before they became private must not be served statically.
 app.use('/uploads', (req, res, next) => {
   try {
@@ -1143,6 +1146,9 @@ io.use(async (socket, next) => {
   }
 
   try {
+    if (!await socketAllowedDuringMaintenance(socket)) {
+      return next(new Error('Cuzzo is taking a quick break'));
+    }
     const auth = await authenticateSession(token);
     const userId = auth?.user?.id;
     if (typeof userId !== 'string' || !mongoose.Types.ObjectId.isValid(userId)) {
@@ -1166,6 +1172,10 @@ io.on('connection', (socket) => {
   if (socket.data.sessionId) socket.join(`session:${socket.data.sessionId}`);
   socket.use(async (_packet, next) => {
     try {
+      if (!await socketAllowedDuringMaintenance(socket)) {
+        socket.disconnect(true);
+        return next(new Error('Cuzzo is taking a quick break'));
+      }
       if (!await User.exists({ _id: socket.data.userId, isBanned: { $ne: true } })) {
         socket.disconnect(true);
         return next(new Error('Account unavailable'));

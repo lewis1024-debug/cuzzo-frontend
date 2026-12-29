@@ -62,6 +62,7 @@ This project contains both the frontend and backend for Cuzzo:
 - Logout confirmation modal
 - Responsive profile and chat screens
 - Install Cuzzo from the landing page on supported phones, tablets, and computers
+- Administrators can enable maintenance mode and set a public message in Admin Settings. Visitors see a maintenance page that checks availability every 30 seconds; signed-in admins retain access.
 
 ### 8. Account deactivation
 - Settings asks for a reason before deactivating the account.
@@ -116,9 +117,9 @@ cuzzo-backend/
 
 ### Backend wake-up
 
-`GET` and `HEAD` requests to `/api/health` (or its `/health` alias) are unauthenticated, database-independent process health checks. The frontend calls `/api/health` in the background on startup. A successful response does not guarantee that MongoDB is available.
+`GET` and `HEAD` requests to `/health` and `/api/health` are unauthenticated, database-independent process health checks, including during maintenance. The frontend calls `/health` in the background on startup. A successful response does not guarantee that MongoDB is available.
 
-To keep a deployed service warm, configure an UptimeRobot HTTP(s) monitor for `https://cuzzo-backend.onrender.com/api/health` at a 5-minute interval. This can reduce cold starts, but does not guarantee uptime or a response under 200 ms; a stopped Render instance must still start before it can respond.
+To keep a deployed service warm, configure an UptimeRobot HTTP(s) monitor for `https://cuzzo-backend.onrender.com/health` at a 5-minute interval. This can reduce cold starts, but does not guarantee uptime or a response under 200 ms; a stopped Render instance must still start before it can respond.
 
 ### 1. Install dependencies
 

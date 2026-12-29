@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import User from '../models/User.js';
+import AppSettings from '../models/AppSettings.js';
 import EmailLog from '../models/EmailLog.js';
 import AuthSession from '../models/AuthSession.js';
 import authRoutes from '../routes/auth.js';
@@ -28,7 +29,9 @@ test('alerts only for a new device, a new network, or after 30 days', async (t) 
   let failMail = false;
   const emails = [];
   const logs = [];
+  let allowLoginAlerts = true;
   t.mock.method(console, 'log', () => {});
+  t.mock.method(AppSettings, 'findById', () => ({ lean: async () => ({ allowLoginAlerts }) }));
   t.mock.method(User, 'findById', () => ({ select: () => ({ lean: async () => ({ loginAlert: state }) }) }));
   t.mock.method(User, 'updateOne', async (_filter, update) => {
     state ||= { devices: [], ips: [] };
@@ -47,6 +50,12 @@ test('alerts only for a new device, a new network, or after 30 days', async (t) 
   const user = { _id: userId, name: '<b>Ada</b>', email: 'ada@example.com' };
   const at = new Date('2026-03-01T23:30:00Z');
   const login = (options = {}) => sendLoginAlert(user, { ip: '102.89.1.1', userAgent: windows, at, ...options });
+
+  allowLoginAlerts = false;
+  assert.equal(await login(), false);
+  assert.equal(emails.length, 0);
+  assert.equal(state, undefined);
+  allowLoginAlerts = true;
 
   failMail = true;
   await assert.rejects(login(), /down/);

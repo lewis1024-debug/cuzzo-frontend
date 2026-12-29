@@ -36,6 +36,7 @@ test('admin access, session revocation, signup settings, bans and targeted repor
   let failSignupUpdate = false;
   let banned = false;
   let disconnected = false;
+  let maintenanceDisconnects = 0;
   let revoked = false;
   let user = { _id: userId, email: 'person@example.test', name: 'Person', bio: 'Keep', aboutMe: 'Keep this', photos: ['https://example.test/a.jpg', 'https://example.test/b.jpg'], profilePic: 'https://example.test/a.jpg', save: async () => user };
   let report = { _id: reportId, reportedUser: userId, status: 'pending' };
@@ -80,7 +81,10 @@ test('admin access, session revocation, signup settings, bans and targeted repor
   t.mock.method(EmailLog, 'create', async (entry) => { emailLogs.push(entry); });
   const app = express();
   app.use(express.json());
-  app.set('io', { in: () => ({ disconnectSockets: () => { disconnected = true; } }) });
+  app.set('io', {
+    in: () => ({ disconnectSockets: () => { disconnected = true; } }),
+    disconnectSockets: () => { maintenanceDisconnects++; }
+  });
   app.use('/api/admin', adminRoutes);
   app.use('/api/auth', authRoutes);
   app.get('/api/protected', authMiddleware, (_req, res) => res.status(204).end());
@@ -110,13 +114,23 @@ test('admin access, session revocation, signup settings, bans and targeted repor
   const signup = await request('/auth/register', 'POST', { email: user.email, password: 'Strong1!' });
   assert.equal(signup.status, 403);
   assert.equal((await signup.json()).message, 'Signups are paused. Please check back soon.');
-  assert.deepEqual(await (await request('/admin/settings', 'GET', null, token)).json(), { signupsEnabled: false, notificationsEnabled: false });
+  assert.deepEqual(await (await request('/admin/settings', 'GET', null, token)).json(), { signupsEnabled: false, notificationsEnabled: false, allowLoginAlerts: true, maintenanceMode: false, maintenanceMessage: '' });
   assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true }, token)).status, 200);
-  assert.deepEqual(await (await request('/admin/settings', 'GET', null, token)).json(), { signupsEnabled: true, notificationsEnabled: true });
+  assert.deepEqual(await (await request('/admin/settings', 'GET', null, token)).json(), { signupsEnabled: true, notificationsEnabled: true, allowLoginAlerts: true, maintenanceMode: false, maintenanceMessage: '' });
+  assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true, allowLoginAlerts: false }, token)).status, 200);
+  assert.equal((await (await request('/admin/settings', 'GET', null, token)).json()).allowLoginAlerts, false);
+  assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true, allowLoginAlerts: 'false' }, token)).status, 400);
+  assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true, maintenanceMode: true, maintenanceMessage: 'Back soon' }, token)).status, 200);
+  assert.equal(maintenanceDisconnects, 1);
+  const maintenanceSettings = await (await request('/admin/settings', 'GET', null, token)).json();
+  assert.equal(maintenanceSettings.maintenanceMode, true);
+  assert.equal(maintenanceSettings.maintenanceMessage, 'Back soon');
+  assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true, maintenanceMode: 'true' }, token)).status, 400);
+  assert.equal((await request('/admin/settings', 'PUT', { signupsEnabled: true, notificationsEnabled: true, maintenanceMessage: 'x'.repeat(501) }, token)).status, 400);
   failSignupUpdate = true;
   const failedSettings = await request('/admin/settings', 'PUT', { signupsEnabled: false, notificationsEnabled: false }, token);
   assert.equal(failedSettings.status, 500);
-  assert.match((await failedSettings.json()).message, /notification settings may have changed/i);
+  assert.match((await failedSettings.json()).message, /other settings may have changed/i);
   failSignupUpdate = false;
   assert.equal((await request(`/admin/users/${userId}/ban`, 'PUT', { reason: 'Safety' }, token)).status, 400);
   assert.equal((await request(`/admin/users/${userId}/ban`, 'PUT', { reason: 'Safety', confirm: true }, token)).status, 200);

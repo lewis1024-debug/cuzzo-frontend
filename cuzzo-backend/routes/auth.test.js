@@ -9,6 +9,7 @@ import AuthSession from '../models/AuthSession.js';
 import authRoutes from './auth.js';
 import EmailLog from '../models/EmailLog.js';
 import Setting from '../models/Setting.js';
+import AppSettings from '../models/AppSettings.js';
 import LoginActivity from '../models/LoginActivity.js';
 
 test('verification and password reset emails support complete, single-use flows', async (t) => {
@@ -33,6 +34,7 @@ test('verification and password reset emails support complete, single-use flows'
 
   const emails = [];
   const alerts = [];
+  t.mock.method(AppSettings, 'findById', () => ({ lean: async () => null }));
   t.mock.method(User, 'findById', () => ({ select: () => ({ lean: async () => ({}) }) }));
   let signupsEnabled = true;
   t.mock.method(Setting, 'findOne', () => ({ lean: async () => ({ value: signupsEnabled }) }));

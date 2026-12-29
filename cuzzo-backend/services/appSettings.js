@@ -6,6 +6,23 @@ export async function getNotificationSettings() {
   return { notificationsEnabled: settings?.notificationsEnabled !== false };
 }
 
+export async function getLoginAlertsEnabled() {
+  const settings = await AppSettings.findById('global').lean();
+  return settings?.allowLoginAlerts !== false;
+}
+
+export async function getMaintenanceSettings() {
+  const settings = await AppSettings.findById('global').lean();
+  if ((settings?.maintenanceMode !== undefined && typeof settings.maintenanceMode !== 'boolean') ||
+      (settings?.maintenanceMessage !== undefined && typeof settings.maintenanceMessage !== 'string')) {
+    throw new Error('Invalid maintenance settings');
+  }
+  return {
+    maintenanceMode: settings?.maintenanceMode === true,
+    maintenanceMessage: settings?.maintenanceMessage ?? ''
+  };
+}
+
 export async function getSignupsEnabled() {
   const setting = await Setting.findOne({ key: 'signupsEnabled' }).lean();
   if (setting) {
@@ -23,6 +40,8 @@ export async function seedSignupSetting() {
 }
 
 export async function getAppSettings() {
-  const [signupsEnabled, notifications] = await Promise.all([getSignupsEnabled(), getNotificationSettings()]);
-  return { signupsEnabled, ...notifications };
+  const [signupsEnabled, notifications, allowLoginAlerts, maintenance] = await Promise.all([
+    getSignupsEnabled(), getNotificationSettings(), getLoginAlertsEnabled(), getMaintenanceSettings()
+  ]);
+  return { signupsEnabled, ...notifications, allowLoginAlerts, ...maintenance };
 }

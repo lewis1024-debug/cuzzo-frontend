@@ -287,18 +287,31 @@ router.post('/email-logs/:id/resend', wrap(async (req, res) => {
 
 router.get('/settings', wrap(async (_req, res) => res.json(await getAppSettings())));
 router.put('/settings', wrap(async (req, res) => {
-  const { signupsEnabled, notificationsEnabled } = req.body || {};
-  if (typeof signupsEnabled !== 'boolean' || typeof notificationsEnabled !== 'boolean' || Object.keys(req.body).length !== 2) {
-    return res.status(400).json({ message: 'Both settings must be boolean' });
+  const { signupsEnabled, notificationsEnabled, allowLoginAlerts, maintenanceMode, maintenanceMessage } = req.body || {};
+  const allowedKeys = ['signupsEnabled', 'notificationsEnabled', 'allowLoginAlerts', 'maintenanceMode', 'maintenanceMessage'];
+  if (typeof signupsEnabled !== 'boolean' || typeof notificationsEnabled !== 'boolean' ||
+      (allowLoginAlerts !== undefined && typeof allowLoginAlerts !== 'boolean') ||
+      (maintenanceMode !== undefined && typeof maintenanceMode !== 'boolean') ||
+      (maintenanceMessage !== undefined && (typeof maintenanceMessage !== 'string' || maintenanceMessage.length > 500)) ||
+      Object.keys(req.body || {}).some((key) => !allowedKeys.includes(key))) {
+    return res.status(400).json({ message: 'Invalid settings' });
   }
-  await AppSettings.findByIdAndUpdate('global', { $set: { notificationsEnabled } }, { upsert: true, runValidators: true });
+  await AppSettings.findByIdAndUpdate('global', {
+    $set: {
+      notificationsEnabled,
+      ...(allowLoginAlerts !== undefined ? { allowLoginAlerts } : {}),
+      ...(maintenanceMode !== undefined ? { maintenanceMode } : {}),
+      ...(maintenanceMessage !== undefined ? { maintenanceMessage } : {})
+    }
+  }, { upsert: true, runValidators: true });
+  if (maintenanceMode === true) req.app.get('io')?.disconnectSockets?.(true);
   try {
     await Setting.findOneAndUpdate({ key: 'signupsEnabled' }, { $set: { value: signupsEnabled } }, { upsert: true, runValidators: true });
   } catch (error) {
     console.error('Could not update signup setting:', error);
-    return res.status(500).json({ message: 'Signup setting could not be saved; email notification settings may have changed. Reload settings before retrying.' });
+    return res.status(500).json({ message: 'Signup setting could not be saved; other settings may have changed. Reload settings before retrying.' });
   }
-  res.json({ signupsEnabled, notificationsEnabled });
+  res.json(await getAppSettings());
 }));
 
 export default router;

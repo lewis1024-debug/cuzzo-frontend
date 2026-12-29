@@ -15,7 +15,13 @@ test('health endpoint responds without authentication or a database', { timeout:
   const child = spawn(process.execPath, [
     '--input-type=module',
     '-e',
-    "process.on('message', () => process.exit(0)); await import('./server.js');"
+    `process.on('message', async (message) => {
+      if (message !== 'maintenance') return process.exit(0);
+      const { default: AppSettings } = await import('./models/AppSettings.js');
+      AppSettings.findById = () => ({ lean: async () => ({ maintenanceMode: true, maintenanceMessage: 'Back soon' }) });
+      process.send('maintenance-enabled');
+    });
+    await import('./server.js');`
   ], {
     cwd: fileURLToPath(new URL('.', import.meta.url)),
     env: {
@@ -39,7 +45,7 @@ test('health endpoint responds without authentication or a database', { timeout:
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error('Backend exited before health check was available');
     try {
-      response = await fetch(`http://127.0.0.1:${port}/api/health`, {
+      response = await fetch(`http://127.0.0.1:${port}/health`, {
         headers: { Origin: 'http://localhost:5173' },
         signal: AbortSignal.timeout(2000)
       });
@@ -58,7 +64,7 @@ test('health endpoint responds without authentication or a database', { timeout:
   assert.equal(data.status, 'awake');
   assert.equal(new Date(data.time).toISOString(), data.time);
 
-  for (const path of ['/api/health', '/health']) {
+  for (const path of ['/health', '/api/health']) {
     for (const method of ['GET', 'HEAD']) {
       const result = await fetch(`http://127.0.0.1:${port}${path}`, {
         method,
@@ -77,6 +83,17 @@ test('health endpoint responds without authentication or a database', { timeout:
         assert.equal(body.status, 'awake');
         assert.equal(new Date(body.time).toISOString(), body.time);
       }
+
+      const ready = once(child, 'message');
+      child.send('maintenance');
+      assert.equal((await ready)[0], 'maintenance-enabled');
+      const publicSettings = await fetch(`http://127.0.0.1:${port}/api/settings/public`);
+      assert.deepEqual(await publicSettings.json(), { maintenanceMode: true, maintenanceMessage: 'Back soon' });
+      for (const method of ['GET', 'HEAD']) {
+        assert.equal((await fetch(`http://127.0.0.1:${port}/api/health`, { method })).status, 200);
+      }
+      assert.equal((await fetch(`http://127.0.0.1:${port}/api/admin/settings`)).status, 401);
+      assert.equal((await fetch(`http://127.0.0.1:${port}/api/users`)).status, 503);
     }
   }
 });

@@ -15,6 +15,8 @@ adminApi.interceptors.request.use((config) => {
 });
 
 const errorMessage = (error) => error?.response?.data?.message || 'Something went wrong. Please try again.';
+const invalidAdminSession = (error) => [401, 403].includes(error.response?.status) ||
+  (error.response?.status === 503 && error.response?.data?.maintenanceMode === true);
 const date = (value) => value ? new Date(value).toLocaleDateString() : '—';
 const status = (report) => report.status === 'resolved'
   ? (report.resolution === 'dismiss' ? 'dismissed' : 'actioned')
@@ -94,14 +96,14 @@ export function AdminLayout() {
     let active = true;
     adminApi.get('/admin/me').then(({ data }) => { if (active) setAdmin(data.admin); }).catch((err) => {
       if (!active) return;
-      if ([401, 403].includes(err.response?.status)) clearSession();
+      if (invalidAdminSession(err)) clearSession();
       else setError(errorMessage(err));
     });
     return () => { active = false; };
   }, [clearSession]);
   useEffect(() => {
     const interceptor = adminApi.interceptors.response.use(undefined, (err) => {
-      if ([401, 403].includes(err.response?.status)) clearSession();
+      if (invalidAdminSession(err)) clearSession();
       return Promise.reject(err);
     });
     return () => adminApi.interceptors.response.eject(interceptor);
@@ -377,17 +379,20 @@ export function AdminSettings() {
   const save = async (event) => {
     event.preventDefault();
     setBusy(true);
-    try { const result = await adminApi.put('/admin/settings', values); setValues(result.data); toast.success('Settings saved'); }
-    catch (err) { toast.error(errorMessage(err)); }
+    try { const result = await adminApi.put('/admin/settings', values); setValues(result.data); window.dispatchEvent(new Event('cuzzo-maintenance-changed')); toast.success('Settings saved'); }
+    catch (err) { window.dispatchEvent(new Event('cuzzo-maintenance-changed')); toast.error(errorMessage(err)); }
     finally { setBusy(false); }
   };
   return <><SectionTitle title="Settings" description="Control app-wide availability." /><Feedback data={data} error={error} />
     {values && <form className="admin-section admin-settings" onSubmit={save}>
+      <label><span><strong>Maintenance mode</strong><small>Pause access for non-admins.</small></span><input type="checkbox" checked={values.maintenanceMode} onChange={(e) => setValues({ ...values, maintenanceMode: e.target.checked })} /></label>
+      <label className="admin-maintenance-message"><span><strong>Maintenance message</strong><small>Shown to visitors while maintenance mode is on.</small></span><input type="text" maxLength={500} value={values.maintenanceMessage} onChange={(e) => setValues({ ...values, maintenanceMessage: e.target.value })} /></label>
       <label><span><strong>Allow new signups</strong><small>When OFF, new users cannot register. Existing users can still login and use the app.</small></span><input type="checkbox" checked={values.signupsEnabled} onChange={(e) => {
         if (!e.target.checked && !window.confirm("Pause signups? New users will see 'Signups are paused'. Existing users will not be affected.")) return;
         setValues({ ...values, signupsEnabled: e.target.checked });
       }} /></label>
       <label><span><strong>Allow email notifications</strong><small>Pause notification emails without affecting verification or password resets.</small></span><input type="checkbox" checked={values.notificationsEnabled} onChange={(e) => setValues({ ...values, notificationsEnabled: e.target.checked })} /></label>
+      <label><span><strong>Allow login alerts</strong><small>Send security alerts for new logins.</small></span><input type="checkbox" checked={values.allowLoginAlerts} onChange={(e) => setValues({ ...values, allowLoginAlerts: e.target.checked })} /></label>
       <button className="admin-primary" type="submit" disabled={busy}>Save settings</button>
     </form>}
   </>;

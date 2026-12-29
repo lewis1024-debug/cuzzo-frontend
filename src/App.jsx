@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { Suspense, useEffect, useLayoutEffect } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { PrivacyProvider } from './context/PrivacyContext'
 import PrivacyChoices from './components/PrivacyChoices'
@@ -7,10 +7,11 @@ import ProtectedRoute from './components/ProtectedRoute'
 import Navbar from './components/Navbar' // <- your navbar
 import { applyAppSettings, loadAppSettings, saveAppSettings } from './utils/appSettings'
 import api from './api'
-import { apiBaseUrl } from './apiConfig'
+import { apiBaseUrl, apiOrigin } from './apiConfig'
 import { useMessageNotifications } from './hooks/useMessageNotifications'
 import { useHeartbeat } from './hooks/usePresence'
 import Alerts from './pages/Alerts'
+import Maintenance from './pages/Maintenance'
 import './app-theme.css'
 
 // Import pages
@@ -33,7 +34,7 @@ import LegalPage from './pages/LegalPage'
 import Settings from './pages/Settings'
 import Unsubscribe from './pages/Unsubscribe'
 import LogoutAll from './pages/LogoutAll'
-import { AdminLogin, AdminLayout, AdminOverview, AdminUsers, AdminUserDetail, AdminReports, AdminEmailLogs, AdminSettings } from './pages/admin/AdminPanel'
+import { adminApi, AdminLogin, AdminLayout, AdminOverview, AdminUsers, AdminUserDetail, AdminReports, AdminEmailLogs, AdminSettings } from './pages/admin/AdminPanel'
 import { AdminSupport, AdminAnalytics, AdminSafety, AdminBroadcast } from './pages/admin/AdminExtras'
 
 function AppPreferences() {
@@ -136,12 +137,88 @@ function AppRoutes() {
   );
 }
 
+function MaintenanceGate() {
+  const location = useLocation();
+  const [settings, setSettings] = useState(null);
+  const [admin, setAdmin] = useState(false);
+  const [checking, setChecking] = useState(true);
+  const [error, setError] = useState('');
+  const requestId = useRef(0);
+  const isAdminRoute = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
+
+  const refresh = useCallback(async () => {
+    const id = ++requestId.current;
+    const token = sessionStorage.getItem('adminToken');
+    const settingsRequest = fetch(`${apiBaseUrl}/settings/public`, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Settings request failed (${response.status})`);
+        const data = await response.json();
+        if (typeof data.maintenanceMode !== 'boolean' || typeof data.maintenanceMessage !== 'string') {
+          throw new Error('Invalid maintenance settings');
+        }
+        return data;
+      });
+    const adminRequest = token
+      ? adminApi.get('/admin/me', { timeout: 15000 }).then(() => true).catch((err) => {
+        if (![401, 403, 503].includes(err.response?.status)) console.error('Could not validate admin session:', err);
+        return false;
+      })
+      : Promise.resolve(false);
+    const [settingsResult, adminResult] = await Promise.allSettled([settingsRequest, adminRequest]);
+    if (id !== requestId.current) return;
+    setAdmin(adminResult.status === 'fulfilled' && adminResult.value && token === sessionStorage.getItem('adminToken'));
+    if (settingsResult.status === 'fulfilled') {
+      setSettings(settingsResult.value);
+      setError('');
+    } else {
+      console.error('Could not load maintenance settings:', settingsResult.reason);
+      setSettings(null);
+      setError('Could not check app availability. Please try again.');
+    }
+    setChecking(false);
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    const interval = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('cuzzo-maintenance-changed', refresh);
+    return () => {
+      requestId.current++;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('cuzzo-maintenance-changed', refresh);
+    };
+  }, [refresh, location.pathname]);
+
+  if (!isAdminRoute && (!settings || checking)) {
+    return <main className="maintenance-page"><div className="maintenance-card">
+      {error ? <><p role="alert">{error}</p><button type="button" onClick={refresh}>Try Again</button></> : <p role="status">Checking app availability...</p>}
+    </div></main>;
+  }
+  if (!isAdminRoute && settings?.maintenanceMode && !admin) {
+    if (location.pathname !== '/maintenance') {
+      return <Navigate to="/maintenance" replace state={{ from: location.pathname + location.search + location.hash }} />;
+    }
+    return <Maintenance message={settings.maintenanceMessage} onRetry={refresh} error={error} />;
+  }
+  if (location.pathname === '/maintenance' && settings && (!settings.maintenanceMode || admin)) {
+    return <Navigate to={location.state?.from || '/'} replace />;
+  }
+  return <>
+    {settings?.maintenanceMode && admin && <div className="maintenance-banner" role="status">Maintenance mode is on. Only admins can access the app.</div>}
+    <AppPreferences />
+    <AppRoutes />
+    <PrivacyChoices />
+  </>;
+}
+
 function App() {
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
     const timeout = window.setTimeout(() => controller.abort(), 45000);
-    fetch(`${apiBaseUrl}/health`, { signal: controller.signal, cache: 'no-store' })
+    fetch(`${apiOrigin}/health`, { signal: controller.signal, cache: 'no-store' })
       .then(async (response) => {
         if (!response.ok) throw new Error(`Health check returned ${response.status}`);
         const data = await response.json();
@@ -162,9 +239,7 @@ function App() {
     <AuthProvider>
       <PrivacyProvider>
         <Router>
-          <AppPreferences />
-          <AppRoutes />
-          <PrivacyChoices />
+          <MaintenanceGate />
         </Router>
       </PrivacyProvider>
     </AuthProvider>

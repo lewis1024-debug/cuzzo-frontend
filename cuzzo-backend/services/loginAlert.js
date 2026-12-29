@@ -7,6 +7,7 @@ import EmailLog from '../models/EmailLog.js';
 import { sendEmailViaResend } from '../utils/email.js';
 import { emailHeader, emailSpamNote } from '../utils/emailBranding.js';
 import { getFrontendUrl } from '../config.js';
+import { getLoginAlertsEnabled } from './appSettings.js';
 
 export const LOGIN_ALERT_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000;
 const SUBJECT = 'New login to your Cuzzo account';
@@ -94,6 +95,7 @@ export function readLogoutAllToken(token) {
 }
 
 export async function sendLoginAlert(user, { ip, userAgent, at = new Date() }) {
+  if (!(await getLoginAlertsEnabled())) return false;
   const hash = (value) => createHmac('sha256', process.env.JWT_SECRET).update(`login-alert:${value}`).digest('hex');
   const device = describeDevice(userAgent);
   const deviceHash = hash(device);
