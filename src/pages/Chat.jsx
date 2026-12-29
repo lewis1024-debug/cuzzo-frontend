@@ -1,40 +1,31 @@
-import { useState, useEffect, useRef } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import axios from 'axios';
 import api from '../api';
-import { apiOrigin as API_URL } from '../apiConfig';
-import { Download, Eye, FileText, Image, MapPin, Plus, Reply, ShieldCheck, Smile, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Eye, Search, ShieldCheck, Trash2, X } from 'lucide-react';
 import './Chat.css';
+import '../components/chat/chat.css';
 import { getProfileImage } from '../utils/avatar';
 import { clearConversation, setConversationPreview, markConversationRead } from '../utils/chatState';
-import { parseChatText } from '../utils/parseChatText';
 import { connectSocket } from '../utils/socketClient';
+import {
+  applyDeletion, applyEdit, dayLabel, messageSummary, normalizeMessage
+} from '../utils/chatMessages';
 import ProfileSafetyActions from '../components/ProfileSafetyActions';
 import ChatGuidelines from '../components/ChatGuidelines';
 import FunLoading from '../components/FunLoading';
 import PresenceStatus from '../components/PresenceStatus';
+import ChatComposer from '../components/chat/ChatComposer';
+import MessageBubble from '../components/chat/MessageBubble';
+import ImageViewer from '../components/chat/ImageViewer';
+import TypingIndicator from '../components/chat/TypingIndicator';
+import {
+  ForwardPicker, MessageInfo, MessageMenu, ReactionList, ReactionPicker
+} from '../components/chat/ChatSheets';
+import { formatFileSize } from '../components/chat/formatFileSize';
 import { usePresenceStatuses } from '../hooks/usePresence';
 
-const MESSAGE_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥'];
-
-const groupMessageReactions = (reactions, currentUserId) => {
-  const groups = new Map();
-  (reactions || []).forEach((reaction) => {
-    const userId = String(reaction.userId || reaction.user?._id || reaction.user || '');
-    const group = groups.get(reaction.emoji) || { emoji: reaction.emoji, count: 0, selected: false };
-    group.count += 1;
-    group.selected ||= userId === String(currentUserId);
-    groups.set(reaction.emoji, group);
-  });
-  return [...groups.values()];
-};
-
-const formatImageSize = (size) => {
-  if (!Number.isFinite(size) || size <= 0) return 'Size unavailable';
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-};
+const TYPING_IDLE_MS = 2000;
+const TYPING_REPEAT_MS = 1000;
 
 const createViewOncePreview = (imageUrl) => new Promise((resolve, reject) => {
   const image = new window.Image();
@@ -71,14 +62,52 @@ const createViewOncePreview = (imageUrl) => new Promise((resolve, reject) => {
   image.src = imageUrl;
 });
 
-function Chat({ showProfileOnLoad = false }) {
-  const [messages, setMessages] = useState([]);
-  const [loadingMessages, setLoadingMessages] = useState(false);
-  const [newMessage, setNewMessage] = useState('');
+const errorText = (error, fallback) => error.response?.data?.message || error.message || fallback;
+
+const documentError = (error) => (error.response?.status === 410
+  ? 'This older document is unavailable. Please ask the sender to resend it.'
+  : 'This document could not be accessed. Please try again.');
+
+const fetchDocument = (messageId, responseType) => api.get(
+  `/chats/messages/${encodeURIComponent(messageId)}/document`,
+  { responseType }
+);
+
+const readSession = () => {
+  const token = localStorage.getItem('token');
+  let storedUser = {};
+  let decoded = {};
+  try {
+    storedUser = JSON.parse(localStorage.getItem('user') || '{}');
+    decoded = token ? JSON.parse(atob(token.split('.')[1])) : {};
+  } catch {
+    decoded = {};
+  }
+  return { token, myId: storedUser?._id || storedUser?.id || decoded.user?.id || decoded.id || null };
+};
+
+const readCache = (key) => {
+  try {
+    return JSON.parse(localStorage.getItem(key) || '[]').map(normalizeMessage);
+  } catch {
+    localStorage.removeItem(key);
+    return [];
+  }
+};
+
+function ChatRoom({ userId, showProfileOnLoad }) {
+  const storageKey = `cuzzo-chat-${userId}`;
+  const [messages, setMessages] = useState(() => readCache(storageKey));
+  const [loadingMessages, setLoadingMessages] = useState(true);
+  const [unreadFromId, setUnreadFromId] = useState('');
   const [replyTarget, setReplyTarget] = useState(null);
-  const [selectedMessageId, setSelectedMessageId] = useState(null);
-  const [showReactionPickerId, setShowReactionPickerId] = useState(null);
-  const [highlightedMessageId, setHighlightedMessageId] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [sheet, setSheet] = useState(null);
+  const [forwardChats, setForwardChats] = useState(null);
+  const [highlightedId, setHighlightedId] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchIndex, setSearchIndex] = useState(0);
   const [otherUser, setOtherUser] = useState({});
   const [chatId, setChatId] = useState('');
   const [deletingChat, setDeletingChat] = useState(false);
@@ -86,655 +115,570 @@ function Chat({ showProfileOnLoad = false }) {
   const [showProfile, setShowProfile] = useState(showProfileOnLoad);
   const [showGuidelines, setShowGuidelines] = useState(false);
   const [socket, setSocket] = useState(null);
-  const [isTyping, setIsTyping] = useState(false);
-  const [imageError, setImageError] = useState('');
-  const [sendingImage, setSendingImage] = useState(false);
-  const [sendingDocument, setSendingDocument] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [otherTyping, setOtherTyping] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [sharingLocation, setSharingLocation] = useState(false);
-  const [showAttachmentMenu, setShowAttachmentMenu] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
   const [viewOnceEnabled, setViewOnceEnabled] = useState(false);
-  const [openingViewOnceId, setOpeningViewOnceId] = useState(null);
+  const [viewerMessage, setViewerMessage] = useState(null);
+  const [openingViewOnceId, setOpeningViewOnceId] = useState('');
   const [openedViewOnceImage, setOpenedViewOnceImage] = useState(null);
   const [previewDocument, setPreviewDocument] = useState(null);
   const [documentPreviewText, setDocumentPreviewText] = useState('');
   const [documentPreviewLoading, setDocumentPreviewLoading] = useState(false);
   const [documentPreviewError, setDocumentPreviewError] = useState('');
-  const { userId } = useParams();
+
   const presenceStatus = usePresenceStatuses([userId])[userId];
   const navigate = useNavigate();
-  const messagesEndRef = useRef(null);
-  const messageNodesRef = useRef(new Map());
+  const listRef = useRef(null);
+  const composerRef = useRef(null);
   const chatActionsRef = useRef(null);
-  const typingTimerRef = useRef(null);
-  const longPressTimerRef = useRef(null);
   const imageInputRef = useRef(null);
   const documentInputRef = useRef(null);
-  const swipeStartRef = useRef(null);
+  const typing = useRef({ timer: null, sentAt: 0 });
+  const lastScrolledId = useRef('');
+  const highlightTimer = useRef(null);
+  const actionsRef = useRef({});
 
-  const token = localStorage.getItem('token');
-  const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
+  const [{ token, myId }] = useState(readSession);
+  const otherName = otherUser.name || 'Match';
 
-  const isDuplicateMessage = (candidate, existing) => {
-    if (!candidate || !existing) return false;
-    if (candidate._id && existing._id && candidate._id === existing._id) return true;
-    return (
-      candidate.senderId === existing.senderId &&
-      candidate.receiverId === existing.receiverId &&
-      candidate.text === existing.text &&
-      candidate.imageUrl === existing.imageUrl &&
-      candidate.document?.assetId === existing.document?.assetId &&
-      candidate.location?.latitude === existing.location?.latitude &&
-      candidate.location?.longitude === existing.location?.longitude &&
-      (candidate.createdAt || '') === (existing.createdAt || '')
-    );
-  };
-  const getMessagePreview = (message) => (
-    message.text ||
-    (message.viewOnce ? '📷 View once photo' : '') ||
-    (message.imageUrl ? '📷 Photo' : '') ||
-    (message.document ? `📄 ${message.document.name}` : '') ||
-    (message.location ? '📍 Location shared' : '')
-  );
-  const getReplyTarget = (message) => ({
-    messageId: message._id || '',
-    senderId: message.senderId || '',
-    senderName: message.senderId === myId ? (storedUser.name || 'You') : (otherUser.name || 'Chat'),
-    text: getMessagePreview(message)
-  });
-  const startReply = (message) => {
-    setReplyTarget(getReplyTarget(message));
-    setSelectedMessageId(null);
-    setShowReactionPickerId(null);
-  };
+  const setError = (text) => setNotice({ text, isError: true });
 
-  const scrollToOriginalMessage = (messageId) => {
-    if (!messageId) return;
-    const messageNode = messageNodesRef.current.get(String(messageId));
-    if (!messageNode) return;
-    messageNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setHighlightedMessageId(String(messageId));
-    window.setTimeout(() => setHighlightedMessageId(null), 1200);
-  };
-
-  const handleReactToMessage = (message, emoji) => {
-    if (!socket?.connected || !message._id) return;
-    socket.emit('react-to-message', { messageId: message._id, emoji });
-    setShowReactionPickerId(null);
-  };
-  const decodedToken = token ? (() => {
-    try {
-      return JSON.parse(atob(token.split('.')[1]));
-    } catch {
-      return {};
-    }
-  })() : {};
-  const myId = storedUser?._id || storedUser?.id || decodedToken.user?.id || decodedToken.id || null;
-  const storageKey = `cuzzo-chat-${userId}`;
-
-  useEffect(() => {
-    if (!showProfileOnLoad || !userId) return;
-    setShowProfile(true);
+  const recordProfileView = () => {
     api.post(`/profile/${userId}/view`).catch((error) => console.error('Could not record profile view:', error));
-  }, [showProfileOnLoad, userId]);
+  };
+
+  const openProfile = () => {
+    setShowChatActions(false);
+    setShowProfile(true);
+    recordProfileView();
+  };
 
   useEffect(() => {
-    if (!previewDocument) return undefined;
-    const closeOnEscape = (event) => {
-      if (event.key === 'Escape') setPreviewDocument(null);
-    };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [previewDocument]);
-
-  useEffect(() => {
-    if (!previewImage) return undefined;
-    const closeOnEscape = (event) => {
-      if (event.key === 'Escape') {
-        setPreviewImage(null);
-        setViewOnceEnabled(false);
-      }
-    };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => {
-      window.removeEventListener('keydown', closeOnEscape);
-      URL.revokeObjectURL(previewImage.url);
-    };
-  }, [previewImage]);
-
-  useEffect(() => {
-    if (!openedViewOnceImage) return undefined;
-    const closeOnEscape = (event) => {
-      if (event.key === 'Escape') setOpenedViewOnceImage(null);
-    };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => {
-      window.removeEventListener('keydown', closeOnEscape);
-      URL.revokeObjectURL(openedViewOnceImage.url);
-    };
-  }, [openedViewOnceImage]);
-
-  useEffect(() => {
-    if (!showChatActions) return undefined;
-    const handlePointerDown = (event) => {
-      if (!chatActionsRef.current?.contains(event.target)) {
-        setShowChatActions(false);
-      }
-    };
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setShowChatActions(false);
-    };
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [showChatActions]);
-
-  useEffect(() => {
-    if (!showProfile) return undefined;
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setShowProfile(false);
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [showProfile]);
-
-  useEffect(() => () => {
-    window.clearTimeout(longPressTimerRef.current);
+    if (showProfileOnLoad) recordProfileView();
   }, []);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isTyping]);
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(null), notice.isError ? 6000 : 2000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!previewDocument && !openedViewOnceImage && !showProfile && !showChatActions && !previewImage) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key !== 'Escape') return;
+      setPreviewDocument(null);
+      setOpenedViewOnceImage(null);
+      setShowProfile(false);
+      setShowChatActions(false);
+      if (!busy) setPreviewImage(null);
+    };
+    const closeMenuOutside = (event) => {
+      if (!chatActionsRef.current?.contains(event.target)) setShowChatActions(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    document.addEventListener('pointerdown', closeMenuOutside);
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape);
+      document.removeEventListener('pointerdown', closeMenuOutside);
+    };
+  }, [previewDocument, openedViewOnceImage, showProfile, showChatActions, previewImage, busy]);
 
-    try {
-      const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
-      if (saved.length) {
-        setMessages(saved.map((message) => ({
-          ...message,
-          isDelivered: message.isDelivered ?? true
-        })));
-      }
-    } catch {
-      localStorage.removeItem(storageKey);
-    }
-  }, [storageKey, userId]);
+  useEffect(() => () => {
+    if (previewImage) URL.revokeObjectURL(previewImage.url);
+  }, [previewImage]);
+
+  useEffect(() => () => {
+    if (openedViewOnceImage) URL.revokeObjectURL(openedViewOnceImage.url);
+  }, [openedViewOnceImage]);
+
+  useEffect(() => () => window.clearTimeout(highlightTimer.current), []);
 
   useEffect(() => {
-    if (!userId) return;
     localStorage.setItem(storageKey, JSON.stringify(messages));
-  }, [messages, storageKey, userId]);
+  }, [messages, storageKey]);
 
   useEffect(() => {
-    if (userId) {
-      markConversationRead(userId);
-    }
+    markConversationRead(userId);
   }, [userId]);
 
-  useEffect(() => {
-    if (!token || !myId || !userId) return;
+  const forgetMessage = (messageId) => {
+    setReplyTarget((current) => (current?._id === messageId ? null : current));
+    setEditing((current) => (current?._id === messageId ? null : current));
+    setViewerMessage((current) => (current?._id === messageId ? null : current));
+    setSheet((current) => (current?.message?._id === messageId ? null : current));
+  };
 
+  const updateMessage = (messageId, changes) => {
+    setMessages((current) => current.map((message) => (
+      message._id === messageId ? { ...message, ...changes } : message
+    )));
+  };
+
+  useEffect(() => {
+    if (!token || !myId || !userId) return undefined;
     const newSocket = connectSocket(token);
-    if (!newSocket) return;
+    if (!newSocket) return undefined;
     let active = true;
-    setLoadingMessages(true);
+    let typingTimeout = null;
     setSocket(newSocket);
+
+    const markRead = () => {
+      markConversationRead(userId);
+      api.post(`/messages/${userId}/read`).catch((error) => console.error('Failed to mark message as read:', error));
+    };
 
     const fetchMessages = async () => {
       try {
-        const res = await axios.get(`${API_URL}/api/messages/${userId}`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-
-        const loadedMessages = (res.data || []).map((msg) => ({
-          ...msg,
-          senderId: msg.senderId || msg.sender || null,
-          receiverId: msg.receiverId || msg.receiver || null,
-          text: msg.text || msg.message || '',
-          imageUrl: msg.imageUrl || '',
-          imageSize: msg.imageSize || 0,
-          isDelivered: msg.isDelivered ?? true,
-          location: msg.location || null,
-          document: msg.document || null
-        }));
-
-        setMessages(loadedMessages);
-        loadedMessages.forEach((message) => {
-          if (
-            !message.isDelivered &&
-            message.senderId !== myId &&
-            message.receiverId === myId &&
-            message._id
-          ) {
-            newSocket.emit('message-delivered', { messageId: message._id });
-          }
-        });
-      } catch (err) {
-        if (err.response?.status === 403) {
+        const response = await api.get(`/messages/${userId}`);
+        if (!active) return;
+        const next = (response.data || []).map(normalizeMessage);
+        setMessages(next);
+        setUnreadFromId((current) => current || next.find((message) => message.wasUnread)?._id || '');
+        next
+          .filter((message) => !message.isDelivered && message.receiverId === myId)
+          .forEach((message) => newSocket.emit('message-delivered', { messageId: message._id }));
+      } catch (error) {
+        if (!active) return;
+        if (error.response?.status === 403) {
           setMessages([]);
           localStorage.removeItem(storageKey);
-          setImageError(err.response.data?.message || 'You do not have access to this conversation.');
+          setError(error.response.data?.message || 'You do not have access to this conversation.');
           return;
         }
-        console.error('Failed to load chat:', err);
+        console.error('Failed to load chat:', error);
       } finally {
         if (active) setLoadingMessages(false);
       }
     };
 
-    const fetchUser = async () => {
-      try {
-        const res = await axios.get(`${API_URL}/api/users/all/${userId}`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        setOtherUser(res.data || {});
-      } catch (err) {
-        console.log('Failed to load user', err);
-      }
+    const stopOtherTyping = () => {
+      window.clearTimeout(typingTimeout);
+      setOtherTyping(false);
     };
 
-    const fetchChatId = async () => {
-      try {
-        const res = await axios.get(`${API_URL}/api/chats`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        const currentChat = (res.data || []).find((chat) => chat._id === userId);
-        setChatId(currentChat?.chatId || '');
-      } catch (err) {
-        console.error('Failed to load chat details:', err);
-      }
-    };
-
-    fetchMessages();
-    fetchUser();
-    fetchChatId();
-    const joinRoom = () => newSocket.emit('join-room', { otherUserId: userId });
-    newSocket.on('connect', joinRoom);
-    if (newSocket.connected) joinRoom();
-
-    const handleIncomingMessage = (message) => {
-      const normalized = {
-        ...message,
-        senderId: message.senderId || message.sender || null,
-        receiverId: message.receiverId || message.receiver || null,
-        text: message.text || message.message || '',
-        imageUrl: message.imageUrl || '',
-        imageSize: message.imageSize || 0,
-        isDelivered: message.isDelivered ?? false,
-        location: message.location || null,
-        document: message.document || null
-      };
-
-      const senderIsMe = normalized.senderId === myId;
-      const conversationId = senderIsMe ? normalized.receiverId : normalized.senderId;
-      if (!senderIsMe && normalized.receiverId === myId && normalized._id) {
-        newSocket.emit('message-delivered', { messageId: normalized._id });
-      }
-      if (conversationId !== userId) return;
-
-      setMessages((prev) => {
-        if (prev.some((existing) => isDuplicateMessage(normalized, existing))) {
-          return prev;
-        }
-        return [...prev, normalized];
-      });
-
-      const messagePreview = normalized.text
-        || (normalized.imageUrl ? '📷 Photo' : '')
-        || (normalized.document ? `📄 ${normalized.document.name}` : '')
-        || (normalized.location ? '📍 Location shared' : '');
-      const messageTime = normalized.createdAt || new Date().toISOString();
-
-      if (!senderIsMe) {
-        markConversationRead(conversationId);
-        axios.post(`${API_URL}/api/messages/${conversationId}/read`, {}, {
-          headers: { Authorization: `Bearer ${token}` }
-        }).catch((err) => {
-          console.error('Failed to mark received message as read:', err);
-        });
-      } else {
+    const handlers = {
+      connect: () => {
+        setConnected(true);
+        newSocket.emit('join-room', { otherUserId: userId });
+        // Anything sent while offline is only available from the API.
+        fetchMessages();
+      },
+      disconnect: () => setConnected(false),
+      connect_error: () => setError('Unable to securely connect to chat. Please sign in again.'),
+      'receive-message': (payload) => {
+        const message = normalizeMessage({ isDelivered: false, ...payload });
+        const mine = message.senderId === myId;
+        if ((mine ? message.receiverId : message.senderId) !== userId) return;
+        setMessages((current) => (
+          current.some((existing) => existing._id === message._id) ? current : [...current, message]
+        ));
         setConversationPreview({
-          conversationId,
-          lastMessageText: messagePreview,
-          lastMessageTime: messageTime,
+          conversationId: userId,
+          lastMessageText: messageSummary(message),
+          lastMessageTime: message.createdAt,
           unreadCount: 0
         });
-      }
+        if (!mine) {
+          stopOtherTyping();
+          newSocket.emit('message-delivered', { messageId: message._id });
+          markRead();
+        }
+      },
+      'message-status': ({ messageId, isDelivered, deliveredAt }) => {
+        updateMessage(messageId, { isDelivered: Boolean(isDelivered), deliveredAt });
+      },
+      'message:read': ({ readerId, readAt }) => {
+        if (readerId !== userId) return;
+        setMessages((current) => current.map((message) => (
+          message.senderId === myId && !message.isRead
+            ? { ...message, isRead: true, isDelivered: true, readAt }
+            : message
+        )));
+      },
+      'message:edited': (edited) => setMessages((current) => applyEdit(current, edited)),
+      'message:deleted': ({ messageId, scope }) => {
+        forgetMessage(messageId);
+        setMessages((current) => applyDeletion(current, messageId, scope));
+      },
+      'message:reaction': ({ messageId, reactions }) => {
+        updateMessage(messageId, { reactions });
+        setSheet((current) => (
+          current?.message?._id === messageId ? { ...current, message: { ...current.message, reactions } } : current
+        ));
+      },
+      'user:typing': ({ userId: typingUserId }) => {
+        if (typingUserId !== userId) return;
+        window.clearTimeout(typingTimeout);
+        setOtherTyping(true);
+        typingTimeout = window.setTimeout(() => setOtherTyping(false), 5000);
+      },
+      'user:stoppedTyping': ({ userId: typingUserId }) => {
+        if (typingUserId === userId) stopOtherTyping();
+      },
+      'view-once-updated': ({ messageId, viewOnceStatus, viewOnceViewedAt }) => {
+        updateMessage(messageId, {
+          viewOnceStatus,
+          ...(viewOnceViewedAt ? { viewOnceViewedAt } : {}),
+          ...(viewOnceStatus !== 'available' ? { viewOncePreview: '' } : {})
+        });
+      },
+      'message-error': ({ message } = {}) => setError(message || 'Message could not be sent.'),
+      'chat-error': ({ message } = {}) => setError(message || 'You do not have access to this conversation.'),
+      'reaction-error': ({ message } = {}) => setError(message || 'Could not update this reaction.')
     };
 
-    newSocket.on('receive-message', handleIncomingMessage);
-    const handleMessageReactions = ({ messageId, reactions }) => {
-      setMessages((current) => current.map((message) => (
-        String(message._id) === String(messageId) ? { ...message, reactions } : message
-      )));
-    };
-    const handleReactionError = ({ message }) => {
-      setImageError(message || 'Could not update this reaction.');
-    };
-    newSocket.on('message-reactions-updated', handleMessageReactions);
-    newSocket.on('reaction-error', handleReactionError);
-    const handleMessageStatus = ({ messageId, isDelivered }) => {
-      if (!messageId) return;
-      setMessages((current) => current.map((message) => (
-        message._id === messageId ? { ...message, isDelivered: Boolean(isDelivered) } : message
-      )));
-    };
-    const handleMessageRead = ({ readerId }) => {
-      if (readerId !== userId) return;
-      setMessages((current) => current.map((message) => (
-        message.senderId === myId && message.receiverId === readerId
-          ? { ...message, isRead: true }
-          : message
-      )));
-    };
-    const handleViewOnceUpdated = ({ messageId, viewOnceStatus, viewOnceViewedAt }) => {
-      if (!messageId) return;
-      setMessages((current) => current.map((message) => (
-        String(message._id) === String(messageId)
-          ? {
-              ...message,
-              viewOnceStatus,
-              ...(viewOnceViewedAt ? { viewOnceViewedAt } : {}),
-              ...(viewOnceStatus !== 'available' ? { viewOncePreview: '' } : {})
-            }
-          : message
-      )));
-    };
-    newSocket.on('message-status', handleMessageStatus);
-    newSocket.on('message-read', handleMessageRead);
-    newSocket.on('view-once-updated', handleViewOnceUpdated);
-    const handleMessageError = ({ message }) => {
-      setImageError(message || 'Message could not be sent.');
-      setSendingImage(false);
-      setSendingDocument(false);
-    };
-    const handleChatError = ({ message } = {}) => {
-      setImageError(message || 'You do not have access to this conversation.');
-    };
-    const handleSocketConnectionError = () => {
-      setImageError('Unable to securely connect to chat. Please sign in again.');
-    };
-    newSocket.on('message-error', handleMessageError);
-    newSocket.on('chat-error', handleChatError);
-    newSocket.on('connect_error', handleSocketConnectionError);
+    Object.entries(handlers).forEach(([event, handler]) => newSocket.on(event, handler));
+    if (newSocket.connected) handlers.connect();
+    else fetchMessages();
 
-    const handleTyping = ({ userId: typingUserId }) => {
-      if (typingUserId !== myId) {
-        setIsTyping(true);
-      }
-    };
-    newSocket.on('typing', handleTyping);
-
-    const handleStopTyping = ({ userId: typingUserId }) => {
-      if (typingUserId !== myId) {
-        setIsTyping(false);
-      }
-    };
-    newSocket.on('stop-typing', handleStopTyping);
+    api.get(`/users/all/${userId}`)
+      .then((response) => { if (active) setOtherUser(response.data || {}); })
+      .catch((error) => console.error('Failed to load user', error));
+    api.get('/chats')
+      .then((response) => {
+        if (active) setChatId((response.data || []).find((chat) => chat._id === userId)?.chatId || '');
+      })
+      .catch((error) => console.error('Failed to load chat details:', error));
 
     return () => {
       active = false;
-      if (typingTimerRef.current) {
-        clearTimeout(typingTimerRef.current);
-      }
-      newSocket.off('receive-message', handleIncomingMessage);
-      newSocket.off('message-reactions-updated', handleMessageReactions);
-      newSocket.off('reaction-error', handleReactionError);
-      newSocket.off('message-status', handleMessageStatus);
-      newSocket.off('message-read', handleMessageRead);
-      newSocket.off('view-once-updated', handleViewOnceUpdated);
-      newSocket.off('connect', joinRoom);
+      window.clearTimeout(typingTimeout);
+      window.clearTimeout(typing.current.timer);
+      if (typing.current.sentAt) newSocket.emit('user:stoppedTyping', { otherUserId: userId });
+      typing.current.sentAt = 0;
+      Object.entries(handlers).forEach(([event, handler]) => newSocket.off(event, handler));
       newSocket.emit('leave-room', { otherUserId: userId });
-      newSocket.off('message-error', handleMessageError);
-      newSocket.off('chat-error', handleChatError);
-      newSocket.off('connect_error', handleSocketConnectionError);
-      newSocket.off('typing', handleTyping);
-      newSocket.off('stop-typing', handleStopTyping);
     };
   }, [userId, token, myId]);
 
-  const handleImageSelection = (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    setShowAttachmentMenu(false);
-    if (!file) return;
-    if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
-      setImageError('Choose an image no larger than 5 MB.');
+  const lastMessageId = messages[messages.length - 1]?._id || '';
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || !lastMessageId || lastScrolledId.current === lastMessageId) return;
+    const firstScroll = !lastScrolledId.current;
+    lastScrolledId.current = lastMessageId;
+    const last = messages[messages.length - 1];
+    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 250;
+    if (firstScroll || nearBottom || last.senderId === myId) {
+      list.scrollTo({ top: list.scrollHeight, behavior: firstScroll ? 'auto' : 'smooth' });
+    }
+  }, [lastMessageId]);
+
+  useEffect(() => {
+    const list = listRef.current;
+    const divider = list?.querySelector('.unread-divider');
+    if (!divider) return;
+    list.scrollTop += divider.getBoundingClientRect().top - list.getBoundingClientRect().top - 12;
+  }, [unreadFromId]);
+
+  const jumpToMessage = (messageId) => {
+    const list = listRef.current;
+    const node = list?.querySelector(`[data-message-id="${CSS.escape(String(messageId || ''))}"]`);
+    if (!node) {
+      setError('That message is no longer available.');
       return;
     }
-    setImageError('');
+    const listBox = list.getBoundingClientRect();
+    const nodeBox = node.getBoundingClientRect();
+    list.scrollTo({
+      top: list.scrollTop + nodeBox.top - listBox.top - (listBox.height - nodeBox.height) / 2,
+      behavior: 'smooth'
+    });
+    window.clearTimeout(highlightTimer.current);
+    setHighlightedId(messageId);
+    highlightTimer.current = window.setTimeout(() => setHighlightedId(''), 1500);
+  };
+
+  const needle = searchOpen ? searchQuery.trim() : '';
+  const searchMatches = useMemo(() => (
+    needle
+      ? messages.filter((message) => (
+          !message.deletedForEveryone && !message.viewOnce &&
+          `${message.text} ${message.document?.name || ''}`.toLowerCase().includes(needle.toLowerCase())
+        ))
+      : []
+  ), [messages, needle]);
+  // searchIndex counts back from the newest result.
+  const matchPosition = searchMatches.length - 1 - Math.min(searchIndex, searchMatches.length - 1);
+  const currentMatch = searchMatches[matchPosition]?._id || '';
+
+  useEffect(() => {
+    if (currentMatch) jumpToMessage(currentMatch);
+  }, [currentMatch, needle]);
+
+  const stepSearch = (step) => {
+    if (!searchMatches.length) return;
+    setSearchIndex((current) => (
+      (Math.min(current, searchMatches.length - 1) - step + searchMatches.length) % searchMatches.length
+    ));
+  };
+
+  const stopTyping = () => {
+    window.clearTimeout(typing.current.timer);
+    if (!typing.current.sentAt) return;
+    typing.current.sentAt = 0;
+    socket?.emit('user:stoppedTyping', { otherUserId: userId });
+  };
+
+  const startTyping = () => {
+    if (!socket?.connected) return;
+    window.clearTimeout(typing.current.timer);
+    typing.current.timer = window.setTimeout(stopTyping, TYPING_IDLE_MS);
+    if (Date.now() - typing.current.sentAt < TYPING_REPEAT_MS) return;
+    typing.current.sentAt = Date.now();
+    socket.emit('user:typing', { otherUserId: userId });
+  };
+
+  // Resolves true once the server has stored the message.
+  const emitMessage = async (content) => {
+    if (!socket?.connected) {
+      setError('Chat is still connecting. Please try again in a moment.');
+      return false;
+    }
+    const reply = replyTarget;
+    setReplyTarget(null);
+    try {
+      await new Promise((resolve, reject) => {
+        socket.timeout(15000).emit('send-message', {
+          receiver: userId,
+          text: '',
+          ...content,
+          ...(reply ? { replyTo: { messageId: reply._id } } : {})
+        }, (error, result) => {
+          if (error) reject(new Error('The message could not be confirmed.'));
+          else if (result?.error) reject(new Error(result.error));
+          else resolve();
+        });
+      });
+      markConversationRead(userId);
+      setUnreadFromId('');
+      return true;
+    } catch (error) {
+      setReplyTarget((current) => current || reply);
+      setError(error.message);
+      return false;
+    }
+  };
+
+  const messageEndpoint = async (messageId) => {
+    let id = chatId;
+    if (!id) {
+      const response = await api.get('/chats');
+      id = (response.data || []).find((chat) => chat._id === userId)?.chatId || '';
+      setChatId(id);
+    }
+    return `/chats/${id}/messages/${messageId}`;
+  };
+
+  const saveEdit = async (text) => {
+    const target = editing;
+    try {
+      const response = await api.patch(await messageEndpoint(target._id), { text });
+      setMessages((current) => applyEdit(current, response.data));
+      setEditing(null);
+    } catch (error) {
+      setError(errorText(error, 'Could not edit this message.'));
+    }
+  };
+
+  const deleteMessage = async (message, scope) => {
+    try {
+      await api.delete(await messageEndpoint(message._id), { params: { scope } });
+      forgetMessage(message._id);
+      setMessages((current) => applyDeletion(current, message._id, scope));
+    } catch (error) {
+      setError(errorText(error, 'Could not delete this message.'));
+    }
+  };
+
+  const reactToMessage = async (message, emoji) => {
+    try {
+      const response = await api.post(`${await messageEndpoint(message._id)}/react`, { emoji });
+      updateMessage(message._id, { reactions: response.data.reactions });
+    } catch (error) {
+      setError(errorText(error, 'Could not update this reaction.'));
+    }
+  };
+
+  const openForwardPicker = (message) => {
+    setViewerMessage(null);
+    setSheet({ type: 'forward', message });
+    setForwardChats(null);
+    api.get('/chats')
+      .then((response) => setForwardChats((response.data || []).filter((chat) => chat._id !== userId)))
+      .catch((error) => {
+        console.error('Failed to load matches:', error);
+        setForwardChats([]);
+      });
+  };
+
+  const forwardMessage = async (message, chat) => {
+    setSheet(null);
+    try {
+      await api.post(`${await messageEndpoint(message._id)}/forward`, { toUserId: chat._id });
+      navigate(`/chat/${chat._id}`);
+    } catch (error) {
+      setError(errorText(error, 'Could not forward this message.'));
+    }
+  };
+
+  const startReply = (message) => {
+    setEditing(null);
+    setReplyTarget(message);
+    composerRef.current?.focus();
+  };
+
+  const handleMenuAction = async (action) => {
+    const { message } = sheet;
+    setSheet(null);
+    if (action === 'reply') startReply(message);
+    if (action === 'react') setSheet({ type: 'react', message });
+    if (action === 'edit') {
+      setReplyTarget(null);
+      setEditing(message);
+    }
+    if (action === 'forward') openForwardPicker(message);
+    if (action === 'info') setSheet({ type: 'info', message });
+    if (action === 'delete-me') deleteMessage(message, 'me');
+    if (action === 'delete-everyone') deleteMessage(message, 'everyone');
+    if (action === 'copy') {
+      try {
+        await navigator.clipboard.writeText(message.text);
+        setNotice({ text: 'Copied' });
+      } catch {
+        setError('Could not copy this message.');
+      }
+    }
+  };
+
+  const reactFromSheet = (emoji) => {
+    const { message } = sheet;
+    setSheet(null);
+    reactToMessage(message, emoji);
+  };
+
+  const handleImageSelection = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+      setError('Choose an image no larger than 5 MB.');
+      return;
+    }
+    setNotice(null);
     setViewOnceEnabled(false);
     setPreviewImage({ file, url: URL.createObjectURL(file) });
   };
 
   const handleSendImage = async () => {
-    if (!previewImage || sendingImage) return;
-    if (!socket?.connected || !myId || !userId) {
-      setImageError('Chat is still connecting. Please try again in a moment.');
+    if (!previewImage || busy) return;
+    if (!socket?.connected) {
+      setError('Chat is still connecting. Please try again in a moment.');
       return;
     }
     if (viewOnceEnabled && !['image/jpeg', 'image/png', 'image/webp'].includes(previewImage.file.type)) {
-      setImageError('View Once supports JPEG, PNG, and WebP images.');
+      setError('View Once supports JPEG, PNG, and WebP images.');
       return;
     }
 
-    setImageError('');
-    setSendingImage(true);
+    setBusy(true);
     try {
       const uploadData = new FormData();
       uploadData.append('image', previewImage.file);
-      const uploadUrl = viewOnceEnabled
-        ? `${API_URL}/api/chats/upload-view-once`
-        : `${API_URL}/api/chats/upload-image`;
-      const response = await axios.post(uploadUrl, uploadData, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (!socket.connected) {
-        throw new Error('Chat disconnected before the image could be sent. Please try again.');
-      }
-
-      const viewOncePreview = viewOnceEnabled
-        ? await createViewOncePreview(previewImage.url)
-        : '';
+      const response = await api.post(viewOnceEnabled ? '/chats/upload-view-once' : '/chats/upload-image', uploadData);
+      const viewOncePreview = viewOnceEnabled ? await createViewOncePreview(previewImage.url) : '';
       if (viewOnceEnabled && !response.data?.assetId) {
         throw new Error('The private image upload did not return an asset identifier.');
       }
       if (!viewOnceEnabled && !response.data?.imageUrl) {
         throw new Error('The image upload did not return a URL.');
       }
-      const messageData = {
-        receiver: userId,
-        text: newMessage.trim(),
+      const caption = editing ? '' : (composerRef.current?.getText() || '').trim();
+      const sent = await emitMessage({
+        text: caption,
         ...(viewOnceEnabled ? {
           viewOnce: true,
           viewOnceAssetId: response.data.assetId,
           viewOnceMimeType: response.data.mimeType,
           viewOncePreview
         } : { imageUrl: response.data.imageUrl }),
-        imageSize: response.data.imageSize,
-        ...(replyTarget ? { replyTo: replyTarget } : {})
-      };
-
-      socket.emit('send-message', messageData);
-      setSendingImage(false);
-      setConversationPreview({
-        conversationId: userId,
-        lastMessageText: messageData.text || (viewOnceEnabled ? '📷 View once photo' : '📷 Photo'),
-        lastMessageTime: new Date().toISOString(),
-        unreadCount: 0
+        imageSize: response.data.imageSize
       });
-      markConversationRead(userId);
-      setNewMessage('');
-      setReplyTarget(null);
-      setPreviewImage(null);
-      setViewOnceEnabled(false);
-    } catch (err) {
-      setImageError(err.response?.data?.message || err.message || 'Image could not be sent.');
-      setSendingImage(false);
-    }
-  };
-
-  const handleOpenViewOnce = async (message) => {
-    if (!message._id || !token || openingViewOnceId) return;
-    setOpeningViewOnceId(String(message._id));
-    setImageError('');
-    try {
-      const response = await axios.get(
-        `${API_URL}/api/messages/${message._id}/view-once/image`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-          responseType: 'blob'
-        }
-      );
-      setOpenedViewOnceImage({
-        messageId: String(message._id),
-        url: URL.createObjectURL(response.data)
-      });
-      setMessages((current) => current.map((item) => (
-        String(item._id) === String(message._id)
-          ? { ...item, viewOnceStatus: 'viewed', viewOnceViewedAt: new Date().toISOString(), viewOncePreview: '' }
-          : item
-      )));
+      if (sent) {
+        if (!editing) composerRef.current?.clear();
+        setPreviewImage(null);
+        setViewOnceEnabled(false);
+      }
     } catch (error) {
-      let responseData = error.response?.data;
-      if (responseData instanceof Blob) {
-        const body = await responseData.text();
-        try {
-          responseData = JSON.parse(body);
-        } catch {
-          responseData = { message: body };
-        }
-      }
-      const status = responseData?.viewOnceStatus
-        || (error.response?.status === 410 ? 'expired' : '');
-      if (status) {
-        setMessages((current) => current.map((item) => (
-          String(item._id) === String(message._id)
-            ? { ...item, viewOnceStatus: status, viewOncePreview: '' }
-            : item
-        )));
-      } else {
-        setImageError(responseData?.message || error.message || 'Could not open this photo.');
-      }
+      setError(errorText(error, 'Image could not be sent.'));
     } finally {
-      setOpeningViewOnceId(null);
+      setBusy(false);
     }
   };
 
-  const handleDocumentSelection = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    setShowAttachmentMenu(false);
+  const handleDocumentSelection = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
-
-    const allowedExtensions = new Set([
-      'pdf', 'doc', 'docx', 'odt', 'rtf', 'txt', 'csv',
-      'xls', 'xlsx', 'ods', 'ppt', 'pptx', 'odp'
-    ]);
-    const extension = file.name.split('.').pop()?.toLowerCase();
-    if (!extension || !allowedExtensions.has(extension)) {
-      setImageError('Choose a supported PDF, Office, or text document.');
+    const allowed = new Set(['pdf', 'doc', 'docx', 'odt', 'rtf', 'txt', 'csv', 'xls', 'xlsx', 'ods', 'ppt', 'pptx', 'odp']);
+    if (!allowed.has(file.name.split('.').pop()?.toLowerCase())) {
+      setError('Choose a supported PDF, Office, or text document.');
       return;
     }
     if (file.size > 15 * 1024 * 1024) {
-      setImageError('Documents must be 15 MB or smaller.');
-      return;
-    }
-    if (!socket?.connected || !myId || !userId) {
-      setImageError('Chat is still connecting. Please try again in a moment.');
+      setError('Documents must be 15 MB or smaller.');
       return;
     }
 
-    setImageError('');
-    setSendingDocument(true);
+    setBusy(true);
     try {
       const uploadData = new FormData();
       uploadData.append('document', file);
-      const response = await axios.post(`${API_URL}/api/chats/upload-document`, uploadData, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (!socket.connected) {
-        throw new Error('Chat disconnected before the document could be sent. Please try again.');
-      }
+      const response = await api.post('/chats/upload-document', uploadData);
+      if (!response.data?.assetId) throw new Error('The document upload did not return an ID.');
+      await emitMessage({ document: response.data });
+    } catch (error) {
+      setError(errorText(error, 'Document could not be sent.'));
+    } finally {
+      setBusy(false);
+    }
+  };
 
-      const document = response.data;
-      if (!document?.assetId) throw new Error('The document upload did not return an ID.');
-      await new Promise((resolve, reject) => {
-        socket.timeout(10000).emit('send-message', {
-          receiver: userId,
-          text: '',
-          document,
-          ...(replyTarget ? { replyTo: replyTarget } : {})
-        }, (error, result) => {
-          if (error) reject(new Error('The document message could not be confirmed.'));
-          else if (result?.error) reject(new Error(result.error));
-          else resolve(result);
-        });
-      });
-      setSendingDocument(false);
-      setConversationPreview({
-        conversationId: userId,
-        lastMessageText: `📄 ${document.name}`,
-        lastMessageTime: new Date().toISOString(),
-        unreadCount: 0
-      });
-      markConversationRead(userId);
-      setReplyTarget(null);
-    } catch (err) {
-      setImageError(err.response?.data?.message || err.message || 'Document could not be sent.');
-      setSendingDocument(false);
+  const handleSendVoice = async ({ blob, extension, duration, waveform }) => {
+    setBusy(true);
+    try {
+      const uploadData = new FormData();
+      uploadData.append('voice', blob, `voice.${extension}`);
+      const response = await api.post('/chats/upload-voice', uploadData);
+      await emitMessage({ voice: { assetId: response.data.assetId, duration, waveform } });
+    } catch (error) {
+      setError(errorText(error, 'Voice note could not be sent.'));
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleShareLocation = () => {
-    setShowAttachmentMenu(false);
-    setImageError('');
     if (!navigator.geolocation) {
-      setImageError('Location sharing is not available in this browser.');
+      setError('Location sharing is not available in this browser.');
       return;
     }
-    if (!socket?.connected || !myId || !userId) {
-      setImageError('Chat is still connecting. Please try again in a moment.');
-      return;
-    }
-
     setSharingLocation(true);
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        if (!socket.connected) {
-          setImageError('Chat disconnected before your location could be shared.');
-          setSharingLocation(false);
-          return;
-        }
-
-        const messageData = {
-          receiver: userId,
-          text: '',
-          location: {
-            latitude: coords.latitude,
-            longitude: coords.longitude,
-            accuracy: coords.accuracy
-          },
-          ...(replyTarget ? { replyTo: replyTarget } : {})
-        };
-        socket.emit('send-message', messageData);
-        setConversationPreview({
-          conversationId: userId,
-          lastMessageText: '📍 Location shared',
-          lastMessageTime: new Date().toISOString(),
-          unreadCount: 0
+      async ({ coords }) => {
+        await emitMessage({
+          location: { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy }
         });
-        markConversationRead(userId);
-        setReplyTarget(null);
         setSharingLocation(false);
       },
       (error) => {
-        setImageError(error.code === error.PERMISSION_DENIED
+        setError(error.code === error.PERMISSION_DENIED
           ? 'Location permission was denied.'
           : 'Could not get your location. Please try again.');
         setSharingLocation(false);
@@ -743,158 +687,152 @@ function Chat({ showProfileOnLoad = false }) {
     );
   };
 
-  const handleDownloadFile = async (fileUrl, fileName) => {
+  const openViewOnce = async (message) => {
+    if (openingViewOnceId) return;
+    setOpeningViewOnceId(message._id);
     try {
-      const extension = fileUrl.match(/\.(jpe?g|png|webp)(?:$|\?)/i)?.[1] || 'jpg';
-      let downloadUrl = fileUrl;
-      if (fileUrl.includes('/image/upload/')) {
-        downloadUrl = fileUrl.replace('/image/upload/', '/image/upload/fl_attachment/');
-      } else if (fileUrl.includes('/raw/upload/')) {
-        downloadUrl = fileUrl.replace('/raw/upload/', '/raw/upload/fl_attachment/');
-      } else {
-        const response = await axios.get(fileUrl, { responseType: 'blob' });
-        downloadUrl = URL.createObjectURL(response.data);
+      const response = await api.get(`/messages/${message._id}/view-once/image`, { responseType: 'blob' });
+      setOpenedViewOnceImage({ messageId: message._id, url: URL.createObjectURL(response.data) });
+      updateMessage(message._id, { viewOnceStatus: 'viewed', viewOnceViewedAt: new Date().toISOString(), viewOncePreview: '' });
+    } catch (error) {
+      let data = error.response?.data;
+      if (data instanceof Blob) {
+        const body = await data.text();
+        try {
+          data = JSON.parse(body);
+        } catch {
+          data = { message: body };
+        }
       }
-
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      link.download = fileName || `cuzzo-photo-${Date.now()}.${extension}`;
-      link.rel = 'noopener';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      if (downloadUrl.startsWith('blob:')) {
-        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-      }
-    } catch (err) {
-      setImageError(err.message || 'Could not download this file.');
+      const status = data?.viewOnceStatus || (error.response?.status === 410 ? 'expired' : '');
+      if (status) updateMessage(message._id, { viewOnceStatus: status, viewOncePreview: '' });
+      else setError(data?.message || error.message || 'Could not open this photo.');
+    } finally {
+      setOpeningViewOnceId('');
     }
   };
 
-  const documentError = (error) => error.response?.status === 410
-    ? 'This older document is unavailable. Please ask the sender to resend it.'
-    : 'This document could not be accessed. Please try again.';
+  const saveFile = (url, fileName) => {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    if (url.startsWith('blob:')) window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
-  const fetchDocument = (messageId, responseType) => axios.get(
-    `${API_URL}/api/chats/messages/${encodeURIComponent(messageId)}/document`,
-    { headers: { Authorization: `Bearer ${token}` }, responseType }
-  );
+  const downloadImage = async (imageUrl) => {
+    try {
+      const extension = imageUrl.match(/\.(jpe?g|png|webp)(?:$|\?)/i)?.[1] || 'jpg';
+      let url = imageUrl;
+      if (imageUrl.includes('/image/upload/')) {
+        url = imageUrl.replace('/image/upload/', '/image/upload/fl_attachment/');
+      } else {
+        const response = await fetch(imageUrl);
+        if (!response.ok) throw new Error('Could not download this file.');
+        url = URL.createObjectURL(await response.blob());
+      }
+      saveFile(url, `cuzzo-photo-${Date.now()}.${extension}`);
+    } catch (error) {
+      setError(error.message || 'Could not download this file.');
+    }
+  };
 
-  const handleDownloadDocument = async (file, messageId) => {
+  const downloadDocument = async (file, messageId) => {
     try {
       const response = await fetchDocument(messageId, 'blob');
-      const url = URL.createObjectURL(response.data);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = file.name;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      saveFile(URL.createObjectURL(response.data), file.name);
     } catch (error) {
-      setImageError(documentError(error));
+      setError(documentError(error));
     }
   };
 
-  const handlePreviewDocument = async (document, messageId) => {
-    setPreviewDocument({ ...document, messageId });
+  const openDocument = async (file, messageId) => {
+    setPreviewDocument({ ...file, messageId });
     setDocumentPreviewText('');
     setDocumentPreviewError('');
-
-    const extension = document.name.split('.').pop()?.toLowerCase();
-    if (extension !== 'txt' && extension !== 'csv') {
+    if (!/\.(txt|csv)$/i.test(file.name)) {
       setDocumentPreviewLoading(false);
       return;
     }
-
     setDocumentPreviewLoading(true);
     try {
       const response = await fetchDocument(messageId, 'text');
       setDocumentPreviewText(String(response.data).slice(0, 100000));
-    } catch (err) {
-      setDocumentPreviewError(documentError(err));
+    } catch (error) {
+      setDocumentPreviewError(documentError(error));
     } finally {
       setDocumentPreviewLoading(false);
     }
   };
 
-  const handleSend = () => {
-    if (!newMessage.trim() || !socket || !myId || !userId) return;
-
-    const messageData = {
-      receiver: userId,
-      text: newMessage.trim(),
-      ...(replyTarget ? { replyTo: replyTarget } : {})
-    };
-
-    socket.emit('send-message', messageData);
-    socket.emit('stop-typing', { otherUserId: userId });
-    setConversationPreview({
-      conversationId: userId,
-      lastMessageText: messageData.text,
-      lastMessageTime: new Date().toISOString(),
-      unreadCount: 0
-    });
-    markConversationRead(userId);
-    setNewMessage('');
-    setReplyTarget(null);
-    setIsTyping(false);
-  };
-
-  const handleTyping = (e) => {
-    setNewMessage(e.target.value);
-
-    if (!socket || !myId || !userId) return;
-
-    socket.emit('typing', { otherUserId: userId });
-
-    if (typingTimerRef.current) {
-      clearTimeout(typingTimerRef.current);
-    }
-
-    typingTimerRef.current = setTimeout(() => {
-      socket.emit('stop-typing', { otherUserId: userId });
-    }, 1400);
-  };
-
   const handleDeleteChat = async () => {
     if (!chatId || deletingChat) return;
-
     setDeletingChat(true);
     try {
-      await axios.delete(`${API_URL}/api/chats/${chatId}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.delete(`/chats/${chatId}`);
       localStorage.removeItem(storageKey);
       clearConversation(userId);
       navigate('/chats');
-    } catch (err) {
-      setImageError(err.response?.data?.message || 'Could not delete this chat.');
+    } catch (error) {
+      setError(errorText(error, 'Could not delete this chat.'));
       setDeletingChat(false);
     }
   };
 
   const closeImagePreview = () => {
-    if (sendingImage) return;
+    if (busy) return;
     setPreviewImage(null);
     setViewOnceEnabled(false);
   };
 
+  actionsRef.current = {
+    reply: startReply,
+    react: reactToMessage,
+    menu: (message) => setSheet({ type: 'menu', message }),
+    jump: jumpToMessage,
+    openViewOnce,
+    openImage: setViewerMessage,
+    previewDocument: (message) => openDocument(message.document, message._id),
+    downloadDocument: (message) => downloadDocument(message.document, message._id),
+    showReactions: (message) => setSheet({ type: 'reactions', message }),
+    error: setError
+  };
+  // Stable functions keep header and notice updates from re-rendering every bubble.
+  const [bubbleActions] = useState(() => Object.fromEntries(
+    Object.keys(actionsRef.current).map((name) => [name, (...args) => actionsRef.current[name](...args)])
+  ));
+
+  let previousDay = '';
+
   return (
     <div className="chat-page">
       <div className="chat-header">
-        <button className="back-btn" onClick={() => navigate('/matches')}>
+        <button type="button" className="back-btn" onClick={() => navigate('/matches')} aria-label="Back">
           ←
         </button>
-        <img
-          src={getProfileImage(otherUser.profilePic, otherUser.name || 'Chat')}
-          alt={otherUser.name || 'Chat'}
-          className="chat-profile-pic"
-        />
-        <div className="chat-header-info">
-          <h2>{otherUser.name || 'Chat'}</h2>
-          <PresenceStatus status={presenceStatus} typing={isTyping} />
-        </div>
+        <button type="button" className="chat-header-user" onClick={openProfile} aria-label={`View ${otherName}'s profile`}>
+          <img
+            src={getProfileImage(otherUser.profilePic, otherUser.name || 'Chat')}
+            alt=""
+            className="chat-profile-pic"
+          />
+          <span className="chat-header-info">
+            <strong>{otherUser.name || 'Chat'}</strong>
+            {otherTyping ? <TypingIndicator name={otherUser.name} /> : <PresenceStatus status={presenceStatus} />}
+          </span>
+        </button>
+        <button
+          type="button"
+          className="chat-header-icon"
+          onClick={() => { setSearchOpen((open) => !open); setSearchQuery(''); setSearchIndex(0); }}
+          aria-label="Search in chat"
+          aria-expanded={searchOpen}
+        >
+          <Search size={19} aria-hidden="true" />
+        </button>
         <button type="button" className="chat-guidelines-trigger" onClick={() => setShowGuidelines(true)} aria-label="Open chat guidelines">
           <ShieldCheck size={19} aria-hidden="true" />
           <span>Safety</span>
@@ -912,17 +850,7 @@ function Chat({ showProfileOnLoad = false }) {
           </button>
           {showChatActions && (
             <div className="chat-actions-menu" role="menu" aria-label="Conversation actions">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setShowChatActions(false);
-                  setShowProfile(true);
-                  api.post(`/profile/${userId}/view`).catch((error) => {
-                    console.error('Could not record profile view:', error);
-                  });
-                }}
-              >
+              <button type="button" role="menuitem" onClick={openProfile}>
                 <Eye size={17} aria-hidden="true" />
                 View Profile
               </button>
@@ -951,6 +879,37 @@ function Chat({ showProfileOnLoad = false }) {
           )}
         </div>
       </div>
+
+      {searchOpen && (
+        <div className="chat-search">
+          <input
+            type="search"
+            autoFocus
+            value={searchQuery}
+            onChange={(event) => { setSearchQuery(event.target.value); setSearchIndex(0); }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') stepSearch(event.shiftKey ? 1 : -1);
+              if (event.key === 'Escape') setSearchOpen(false);
+            }}
+            placeholder="Search this chat"
+            aria-label="Search this chat"
+          />
+          {needle && (
+            <span aria-live="polite">
+              {searchMatches.length ? `${matchPosition + 1} of ${searchMatches.length}` : 'No results'}
+            </span>
+          )}
+          <button type="button" onClick={() => stepSearch(-1)} disabled={!searchMatches.length} aria-label="Older result">
+            <ChevronUp size={18} aria-hidden="true" />
+          </button>
+          <button type="button" onClick={() => stepSearch(1)} disabled={!searchMatches.length} aria-label="Newer result">
+            <ChevronDown size={18} aria-hidden="true" />
+          </button>
+          <button type="button" onClick={() => setSearchOpen(false)} aria-label="Close search">
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       {showGuidelines && <ChatGuidelines onClose={() => setShowGuidelines(false)} />}
 
@@ -1014,345 +973,117 @@ function Chat({ showProfileOnLoad = false }) {
         </div>
       )}
 
-      <div className="chat-messages">
-        <FunLoading active={loadingMessages} kind="chat" />
-        {messages.length === 0 ? (
+      <div className="chat-messages" ref={listRef}>
+        <FunLoading active={loadingMessages && messages.length === 0} kind="chat" />
+        {messages.length === 0 && !loadingMessages && (
           <div className="empty-state">
             <p>No messages yet.</p>
             <span>Start the conversation with a friendly hello ✨</span>
           </div>
-        ) : (
-          messages.map((msg, i) => {
-            const messageId = msg._id || `${msg.senderId}-${msg.createdAt}-${i}`;
-            const senderIsMe = msg.senderId === myId;
-            const senderName = senderIsMe
-              ? `You · ${storedUser.name || 'Me'}`
-              : otherUser.name || 'Match';
-            const reactionGroups = groupMessageReactions(msg.reactions, myId);
-            return (
-            <div
-              key={messageId}
-              ref={(node) => {
-                if (node) messageNodesRef.current.set(String(messageId), node);
-                else messageNodesRef.current.delete(String(messageId));
-              }}
-              data-message-id={messageId}
-              className={`message-bubble ${senderIsMe ? 'me' : 'them'} ${selectedMessageId === messageId || showReactionPickerId === messageId ? 'is-selected' : ''} ${highlightedMessageId === String(messageId) ? 'is-highlighted' : ''}`}
-              onClick={(event) => {
-                if (event.target.closest('button, a')) return;
-                setSelectedMessageId((selected) => selected === messageId ? null : messageId);
-                setShowReactionPickerId(null);
-              }}
-              onTouchStart={(event) => {
-                const touch = event.touches[0];
-                swipeStartRef.current = { messageId, x: touch.clientX, y: touch.clientY };
-                window.clearTimeout(longPressTimerRef.current);
-                longPressTimerRef.current = window.setTimeout(() => {
-                  setSelectedMessageId(messageId);
-                  setShowReactionPickerId(messageId);
-                }, 500);
-              }}
-              onTouchMove={(event) => {
-                const start = swipeStartRef.current;
-                const touch = event.touches[0];
-                if (start && (
-                  Math.abs(touch.clientX - start.x) > 12 ||
-                  Math.abs(touch.clientY - start.y) > 12
-                )) {
-                  window.clearTimeout(longPressTimerRef.current);
-                }
-              }}
-              onTouchEnd={(event) => {
-                const start = swipeStartRef.current;
-                const touch = event.changedTouches[0];
-                swipeStartRef.current = null;
-                window.clearTimeout(longPressTimerRef.current);
-                const deltaX = touch.clientX - (start?.x ?? touch.clientX);
-                if (
-                  start?.messageId === messageId &&
-                  deltaX > 50 &&
-                  deltaX > Math.abs(touch.clientY - start.y) * 1.2
-                ) {
-                  startReply(msg);
-                }
-              }}
-              onTouchCancel={() => {
-                swipeStartRef.current = null;
-                window.clearTimeout(longPressTimerRef.current);
-              }}
-            >
-              <span className="message-sender-label">{senderName}</span>
-              {msg.replyTo && (
-                <button
-                  type="button"
-                  className="message-reply-quote"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    scrollToOriginalMessage(msg.replyTo.messageId);
-                  }}
-                  aria-label={`Jump to message from ${msg.replyTo.senderName || 'user'}`}
-                >
-                  <strong>{msg.replyTo.senderName || 'Message'}</strong>
-                  <span>{msg.replyTo.text || 'Attachment'}</span>
-                </button>
-              )}
-              {msg.viewOnce && (
-                <div className="view-once-message">
-                  {msg.viewOnceStatus === 'available' ? (
-                    <div className="view-once-card">
-                      {msg.viewOncePreview && (
-                        <img className="view-once-blurred-image" src={msg.viewOncePreview} alt="" />
-                      )}
-                      <span className="view-once-badge" aria-label="View Once">1</span>
-                      {senderIsMe ? (
-                        <span className="view-once-overlay">View Once</span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="view-once-overlay"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            handleOpenViewOnce(msg);
-                          }}
-                          disabled={openingViewOnceId === String(msg._id)}
-                          aria-label="Tap to view photo once"
-                        >
-                          <Eye size={16} aria-hidden="true" />
-                          {openingViewOnceId === String(msg._id) ? 'Opening…' : 'Tap to view'}
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="view-once-expired">
-                      <span className="view-once-badge" aria-hidden="true">1</span>
-                      {msg.viewOnceStatus === 'viewed' ? 'Photo viewed' : 'Photo expired'}
-                    </div>
-                  )}
-                </div>
-              )}
-              {msg.imageUrl && !msg.viewOnce && (
-                <>
-                  <img className="chat-sent-image" src={msg.imageUrl} alt="Shared in chat" />
-                  <div className="chat-image-actions">
-                    <span>{formatImageSize(msg.imageSize)}</span>
-                    <button type="button" onClick={() => handleDownloadFile(msg.imageUrl)}>
-                      <Download size={14} aria-hidden="true" />
-                      Download
-                    </button>
-                  </div>
-                </>
-              )}
-              {msg.document && (
-                <div className="chat-document-card">
-                  <div className="chat-document-info">
-                    <FileText size={22} aria-hidden="true" />
-                    <div>
-                      <strong>{msg.document.name}</strong>
-                      <span>{formatImageSize(msg.document.size)}</span>
-                    </div>
-                  </div>
-                  <div className="chat-document-actions">
-                    <button type="button" onClick={() => handlePreviewDocument(msg.document, msg._id)}>
-                      <Eye size={14} aria-hidden="true" />
-                      Preview
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadDocument(msg.document, msg._id)}
-                    >
-                      <Download size={14} aria-hidden="true" />
-                      Download
-                    </button>
-                  </div>
-                </div>
-              )}
-              {Number.isFinite(msg.location?.latitude) && Number.isFinite(msg.location?.longitude) && (
-                <div className="chat-location-card">
-                  <p><MapPin size={16} aria-hidden="true" /> Location shared</p>
-                  <a
-                    href={`https://www.google.com/maps?q=${msg.location.latitude},${msg.location.longitude}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open map
-                  </a>
-                </div>
-              )}
-              {msg.text && (
-                <p>
-                  {parseChatText(msg.text).map((segment, segmentIndex) => (
-                    segment.type === 'link'
-                      ? (
-                        <a
-                          key={`${messageId}-link-${segmentIndex}`}
-                          className="chat-message-link"
-                          href={segment.value}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {segment.value}
-                        </a>
-                      )
-                      : segment.value
-                  ))}
-                </p>
-              )}
-              <span className="time">
-                {msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}
-                {senderIsMe && (
-                  <span
-                    className={`message-delivery-status ${msg.isRead ? 'read' : msg.isDelivered ? 'delivered' : 'sent'}`}
-                    role="img"
-                    aria-label={msg.isRead ? 'Read' : msg.isDelivered ? 'Delivered' : 'Sent'}
-                    title={msg.isRead ? 'Read' : msg.isDelivered ? 'Delivered' : 'Sent'}
-                  >
-                    {msg.isDelivered || msg.isRead ? '✓✓' : '✓'}
-                  </span>
-                )}
-              </span>
-              <div className="message-action-bar" onClick={(event) => event.stopPropagation()}>
-                <button
-                  type="button"
-                  className="message-reply-action"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    startReply(msg);
-                  }}
-                  aria-label="Reply to this message"
-                >
-                  <Reply size={14} aria-hidden="true" />
-                  Reply
-                </button>
-                <button
-                  type="button"
-                  className="message-reaction-action"
-                  onClick={() => setShowReactionPickerId((current) => current === messageId ? null : messageId)}
-                  aria-label="Add reaction"
-                  aria-expanded={showReactionPickerId === messageId}
-                >
-                  <Smile size={16} aria-hidden="true" />
-                </button>
-                {showReactionPickerId === messageId && (
-                  <div className="message-reaction-picker" aria-label="Choose a reaction">
-                    {MESSAGE_REACTIONS.map((emoji) => (
-                      <button
-                        type="button"
-                        key={emoji}
-                        onClick={() => handleReactToMessage(msg, emoji)}
-                        aria-label={`React ${emoji}`}
-                      >
-                        {emoji}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              {reactionGroups.length > 0 && (
-                <div className="message-reactions" onClick={(event) => event.stopPropagation()}>
-                  {reactionGroups.map((reaction) => (
-                    <button
-                      type="button"
-                      key={reaction.emoji}
-                      className={reaction.selected ? 'is-selected' : ''}
-                      onClick={() => handleReactToMessage(msg, reaction.emoji)}
-                      aria-label={`${reaction.emoji}, ${reaction.count} reactions`}
-                      aria-pressed={reaction.selected}
-                    >
-                      <span>{reaction.emoji}</span>
-                      <span>{reaction.count}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            );
-          })
         )}
-
-        {isTyping && (
-          <div className="message-bubble them typing-pill">
-            <p>
-              <span />
-              <span />
-              <span />
-            </p>
-          </div>
-        )}
-        <div ref={messagesEndRef} />
+        {messages.map((message, index) => {
+          const day = dayLabel(message.createdAt);
+          const showDay = day !== previousDay;
+          previousDay = day;
+          return (
+            <Fragment key={message._id || index}>
+              {showDay && day && <div className="chat-divider date-divider"><span>{day}</span></div>}
+              {message._id === unreadFromId && (
+                <div className="chat-divider unread-divider"><span>Unread messages</span></div>
+              )}
+              <MessageBubble
+                message={message}
+                mine={message.senderId === myId}
+                myId={myId}
+                otherName={otherName}
+                highlighted={highlightedId === message._id}
+                searchQuery={needle}
+                openingViewOnce={openingViewOnceId === message._id}
+                actions={bubbleActions}
+              />
+            </Fragment>
+          );
+        })}
       </div>
 
-      {imageError && <p className="chat-action-error" role="alert">{imageError}</p>}
-      <div className="chat-input-area">
-        {replyTarget && (
-          <div className="chat-reply-composer">
-            <div>
-              <strong>Replying to {replyTarget.senderName}</strong>
-              <span>{replyTarget.text || 'Attachment'}</span>
-            </div>
-            <button type="button" onClick={() => setReplyTarget(null)} aria-label="Cancel reply">
-              <X size={18} aria-hidden="true" />
-            </button>
-          </div>
-        )}
-        <div className="chat-attachment-control">
-          <button
-            type="button"
-            className="chat-add-image-btn"
-            onClick={() => setShowAttachmentMenu((show) => !show)}
-            disabled={sendingImage || sendingDocument || sharingLocation || !socket?.connected}
-            aria-label="Open attachment options"
-            aria-expanded={showAttachmentMenu}
-            title="Attachments"
-          >
-            <Plus size={22} />
-          </button>
-          {showAttachmentMenu && (
-            <div className="chat-attachment-menu">
-              <button type="button" onClick={() => imageInputRef.current?.click()}>
-                <Image size={17} aria-hidden="true" />
-                Send a picture
-              </button>
-              <button type="button" onClick={() => documentInputRef.current?.click()}>
-                <FileText size={17} aria-hidden="true" />
-                Send a document
-              </button>
-              <button type="button" onClick={handleShareLocation} disabled={sharingLocation}>
-                <MapPin size={17} aria-hidden="true" />
-                {sharingLocation ? 'Getting location…' : 'Share location'}
-              </button>
-            </div>
-          )}
-        </div>
-        <input
-          ref={imageInputRef}
-          type="file"
-          accept="image/*"
-          onChange={handleImageSelection}
-          hidden
+      {notice && (
+        <p className={notice.isError ? 'chat-action-error' : 'chat-action-notice'} role={notice.isError ? 'alert' : 'status'}>
+          {notice.text}
+        </p>
+      )}
+      {busy && !previewImage && <p className="chat-action-notice" role="status">Sending…</p>}
+
+      <input ref={imageInputRef} type="file" accept="image/*" onChange={handleImageSelection} hidden />
+      <input
+        ref={documentInputRef}
+        type="file"
+        accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.csv,.xls,.xlsx,.ods,.ppt,.pptx,.odp"
+        onChange={handleDocumentSelection}
+        hidden
+      />
+      <ChatComposer
+        ref={composerRef}
+        myId={myId}
+        disabled={!connected}
+        busy={busy}
+        replyTarget={replyTarget}
+        replyName={replyTarget?.senderId === myId ? 'yourself' : otherName}
+        editing={editing}
+        sharingLocation={sharingLocation}
+        onCancelReply={() => setReplyTarget(null)}
+        onCancelEdit={() => setEditing(null)}
+        onSend={(text) => emitMessage({ text })}
+        onSaveEdit={saveEdit}
+        onTyping={startTyping}
+        onStopTyping={stopTyping}
+        onPickImage={() => imageInputRef.current?.click()}
+        onPickDocument={() => documentInputRef.current?.click()}
+        onShareLocation={handleShareLocation}
+        onSendVoice={handleSendVoice}
+        onError={setError}
+      />
+
+      {sheet?.type === 'menu' && (
+        <MessageMenu
+          message={sheet.message}
+          mine={sheet.message.senderId === myId}
+          myId={myId}
+          onClose={() => setSheet(null)}
+          onAction={handleMenuAction}
+          onReact={reactFromSheet}
         />
-        <input
-          ref={documentInputRef}
-          type="file"
-          accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.csv,.xls,.xlsx,.ods,.ppt,.pptx,.odp"
-          onChange={handleDocumentSelection}
-          hidden
+      )}
+      {sheet?.type === 'react' && <ReactionPicker onClose={() => setSheet(null)} onReact={reactFromSheet} />}
+      {sheet?.type === 'reactions' && (
+        <ReactionList
+          message={sheet.message}
+          myId={myId}
+          otherName={otherName}
+          onClose={() => setSheet(null)}
+          onRemove={reactFromSheet}
         />
-        <input
-          value={newMessage}
-          onChange={handleTyping}
-          onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-          onBlur={() => socket?.emit('stop-typing', { otherUserId: userId })}
-          placeholder="Write a message..."
+      )}
+      {sheet?.type === 'info' && (
+        <MessageInfo message={sheet.message} mine={sheet.message.senderId === myId} onClose={() => setSheet(null)} />
+      )}
+      {sheet?.type === 'forward' && (
+        <ForwardPicker
+          chats={forwardChats}
+          onClose={() => setSheet(null)}
+          onForward={(chat) => forwardMessage(sheet.message, chat)}
         />
-        <button onClick={handleSend} disabled={sendingImage || sendingDocument}>
-          {sendingImage || sendingDocument ? 'Sending…' : 'Send'}
-        </button>
-      </div>
+      )}
+      {viewerMessage && (
+        <ImageViewer
+          src={viewerMessage.imageUrl}
+          onClose={() => setViewerMessage(null)}
+          onDownload={() => downloadImage(viewerMessage.imageUrl)}
+          onForward={() => openForwardPicker(viewerMessage)}
+        />
+      )}
+
       {previewImage && (
-        <div
-          className="image-preview-backdrop"
-          onClick={closeImagePreview}
-        >
+        <div className="image-preview-backdrop" onClick={closeImagePreview}>
           <section
             className="image-preview-dialog"
             role="dialog"
@@ -1363,9 +1094,9 @@ function Chat({ showProfileOnLoad = false }) {
             <header className="document-preview-header">
               <div>
                 <h2>Preview photo</h2>
-                <span>{formatImageSize(previewImage.file.size)}</span>
+                <span>{formatFileSize(previewImage.file.size)}</span>
               </div>
-              <button type="button" onClick={closeImagePreview} aria-label="Close preview" disabled={sendingImage}>
+              <button type="button" onClick={closeImagePreview} aria-label="Close preview" disabled={busy}>
                 <X size={20} aria-hidden="true" />
               </button>
             </header>
@@ -1378,7 +1109,7 @@ function Chat({ showProfileOnLoad = false }) {
                     type="checkbox"
                     checked={viewOnceEnabled}
                     onChange={(event) => setViewOnceEnabled(event.target.checked)}
-                    disabled={sendingImage}
+                    disabled={busy}
                   />
                   <span>View Once</span>
                   <span className="view-once-badge" aria-hidden="true">1</span>
@@ -1391,19 +1122,16 @@ function Chat({ showProfileOnLoad = false }) {
               </fieldset>
             </div>
             <footer className="document-preview-footer">
-              <button type="button" onClick={closeImagePreview} disabled={sendingImage}>Cancel</button>
-              <button type="button" onClick={handleSendImage} disabled={sendingImage}>
-                {sendingImage ? 'Sending…' : 'Send photo'}
+              <button type="button" onClick={closeImagePreview} disabled={busy}>Cancel</button>
+              <button type="button" onClick={handleSendImage} disabled={busy}>
+                {busy ? 'Sending…' : 'Send photo'}
               </button>
             </footer>
           </section>
         </div>
       )}
       {openedViewOnceImage && (
-        <div
-          className="view-once-preview-backdrop"
-          onClick={() => setOpenedViewOnceImage(null)}
-        >
+        <div className="view-once-preview-backdrop" onClick={() => setOpenedViewOnceImage(null)}>
           <section
             className="view-once-preview-dialog"
             role="dialog"
@@ -1436,13 +1164,13 @@ function Chat({ showProfileOnLoad = false }) {
             <header className="document-preview-header">
               <div>
                 <h2>{previewDocument.name}</h2>
-                <span>{formatImageSize(previewDocument.size)}</span>
+                <span>{formatFileSize(previewDocument.size)}</span>
               </div>
               <button type="button" onClick={() => setPreviewDocument(null)} aria-label="Close preview">
                 <X size={20} aria-hidden="true" />
               </button>
             </header>
-            {previewDocument.name.toLowerCase().endsWith('.txt') || previewDocument.name.toLowerCase().endsWith('.csv') ? (
+            {/\.(txt|csv)$/i.test(previewDocument.name) ? (
               <div className="document-preview-content">
                 {documentPreviewLoading
                   ? 'Loading preview…'
@@ -1455,7 +1183,7 @@ function Chat({ showProfileOnLoad = false }) {
             )}
             <footer className="document-preview-footer">
               <button type="button" onClick={() => setPreviewDocument(null)}>Close</button>
-              <button type="button" onClick={() => handleDownloadDocument(previewDocument, previewDocument.messageId)}>
+              <button type="button" onClick={() => downloadDocument(previewDocument, previewDocument.messageId)}>
                 <Download size={14} aria-hidden="true" />
                 Download
               </button>
@@ -1465,6 +1193,12 @@ function Chat({ showProfileOnLoad = false }) {
       )}
     </div>
   );
+}
+
+// Keyed by conversation so nothing from one chat can leak into the next.
+function Chat({ showProfileOnLoad = false }) {
+  const { userId } = useParams();
+  return <ChatRoom key={userId} userId={userId} showProfileOnLoad={showProfileOnLoad} />;
 }
 
 export default Chat;

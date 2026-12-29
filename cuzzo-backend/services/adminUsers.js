@@ -92,6 +92,7 @@ export async function deleteUserData(userId, io) {
     SupportComplaint.deleteMany({ $or: [{ userId }, ...(user.email ? [{ email: user.email }] : [])] }),
     User.updateMany({ _id: { $ne: userId } }, { $pull: { likes: userId, passes: userId, matches: userId, blockedUsers: userId } }),
     Message.updateMany({ 'reactions.user': userId }, { $pull: { reactions: { user: objectId } } }),
+    Message.updateMany({ 'reactions.userId': userId }, { $pull: { reactions: { userId: objectId } } }),
     Message.updateMany({ 'replyTo.senderId': String(userId) }, { $unset: { replyTo: 1 } })
   ]);
   const db = mongoose.connection.db;

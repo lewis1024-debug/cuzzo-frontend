@@ -7,12 +7,16 @@ import { getProfileImage } from '../utils/avatar';
 import { getConversationMeta, markConversationRead, syncUnreadStateFromChats } from '../utils/chatState';
 import FunLoading from '../components/FunLoading';
 import PresenceStatus from '../components/PresenceStatus';
+import TypingIndicator from '../components/chat/TypingIndicator';
+import '../components/chat/chat.css';
 import { usePresenceStatuses } from '../hooks/usePresence';
+import { connectSocket } from '../utils/socketClient';
 
 const Chats = () => {
   const [chats, setChats] = useState([]);
   const [loading, setLoading] = useState(true);
   const [, setRefreshTick] = useState(0);
+  const [typingUsers, setTypingUsers] = useState({});
 
   const token = localStorage.getItem('token');
   const userData = JSON.parse(localStorage.getItem('user') || '{}');
@@ -21,12 +25,8 @@ const Chats = () => {
   const statuses = usePresenceStatuses(chats.map((chat) => (chat.user || chat)._id).sort());
 
   const sortedChats = [...chats].sort((a, b) => {
-    const aUserId = a?.user?._id || a?._id;
-    const bUserId = b?.user?._id || b?._id;
-    const aMeta = getConversationMeta(aUserId);
-    const bMeta = getConversationMeta(bUserId);
-    const aTime = aMeta.lastMessageTime || a?.lastMessageTime || a?.updatedAt || a?.createdAt || 0;
-    const bTime = bMeta.lastMessageTime || b?.lastMessageTime || b?.updatedAt || b?.createdAt || 0;
+    const aTime = a?.lastMessageTime || a?.updatedAt || a?.createdAt || 0;
+    const bTime = b?.lastMessageTime || b?.updatedAt || b?.createdAt || 0;
     return new Date(bTime) - new Date(aTime);
   });
 
@@ -63,9 +63,28 @@ const Chats = () => {
     const intervalId = window.setInterval(fetchChats, 12000);
     window.addEventListener('chat-state-updated', handleRefresh);
 
+    const socket = connectSocket(token);
+    const timers = new Map();
+    const setTyping = (id, isTyping) => {
+      window.clearTimeout(timers.get(id));
+      if (isTyping) timers.set(id, window.setTimeout(() => setTyping(id, false), 5000));
+      setTypingUsers((current) => ({ ...current, [id]: isTyping }));
+    };
+    const handlers = {
+      'user:typing': ({ userId }) => setTyping(userId, true),
+      'user:stoppedTyping': ({ userId }) => setTyping(userId, false),
+      'receive-message': fetchChats,
+      'new-message-notification': fetchChats,
+      'message:edited': fetchChats,
+      'message:deleted': fetchChats
+    };
+    Object.entries(handlers).forEach(([event, handler]) => socket.on(event, handler));
+
     return () => {
       window.clearInterval(intervalId);
       window.removeEventListener('chat-state-updated', handleRefresh);
+      timers.forEach((timer) => window.clearTimeout(timer));
+      Object.entries(handlers).forEach(([event, handler]) => socket.off(event, handler));
     };
   }, [token]);
 
@@ -89,10 +108,9 @@ const Chats = () => {
               : chat.lastMessage || {};
             const lastText = lastMessage.text || 'Start a conversation';
             const isMine = lastMessage.sender === myId;
-            const conversationMeta = getConversationMeta(otherUser._id);
-            const previewText = conversationMeta.lastMessageText || lastText;
-            const previewTime = conversationMeta.lastMessageTime || chat.time || '';
-            const unreadCount = conversationMeta.unreadCount || 0;
+            const previewText = lastText;
+            const previewTime = chat.lastMessageTime || '';
+            const unreadCount = getConversationMeta(otherUser._id).unreadCount || 0;
 
             return (
               <Link
@@ -114,7 +132,9 @@ const Chats = () => {
                   <PresenceStatus status={statuses[otherUser._id]} />
                   <div className="chat-preview-row">
                     <p className="last-message">
-                      {isMine ? 'You: ' : ''}{previewText || 'Start a conversation'}
+                      {typingUsers[otherUser._id]
+                        ? <TypingIndicator name={otherUser.name} />
+                        : <>{isMine ? 'You: ' : ''}{previewText}</>}
                     </p>
                     {unreadCount > 0 && (
                       <span className="unread-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>

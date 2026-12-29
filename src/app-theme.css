@@ -53,8 +53,7 @@ html[data-theme='light'] .chat-page {
   color: #0f172a;
 }
 
-html[data-theme='light'] .chat-header,
-html[data-theme='light'] .chat-input-area {
+html[data-theme='light'] .chat-header {
   border-color: #e2e8f0;
   background: rgba(255, 255, 255, 0.94);
   color: #0f172a;
@@ -88,8 +87,8 @@ html[data-theme='light'] .chat-actions-menu .safety-action-button:hover {
   background: #f1f5f9;
 }
 
-html[data-theme='light'] .chat-input-area input {
-  background: #f8fafc;
+html[data-theme='light'] .chat-composer textarea {
+  background: #f1f5f9;
   color: #0f172a;
 }
 
@@ -97,37 +96,6 @@ html[data-theme='light'] .message-bubble.them {
   border-color: #e2e8f0;
   background: #fff;
   color: #0f172a;
-}
-
-html[data-theme='light'] .message-bubble.them .message-sender-label {
-  color: #e54858;
-}
-
-html[data-theme='light'] .message-action-bar,
-html[data-theme='light'] .message-reaction-picker {
-  border-color: #e2e8f0;
-  background: #fff;
-  color: #0f172a;
-}
-
-html[data-theme='light'] .message-action-bar button,
-html[data-theme='light'] .message-reaction-picker button {
-  color: #0f172a;
-}
-
-html[data-theme='light'] .message-reactions button {
-  border-color: #cbd5e1;
-  background: #fff;
-  color: #0f172a;
-}
-
-html[data-theme='light'] .chat-reply-composer {
-  background: #f1f5f9;
-  color: #0f172a;
-}
-
-html[data-theme='light'] .chat-reply-composer span {
-  color: #475569;
 }
 
 html[data-theme='light'] .chats-page {

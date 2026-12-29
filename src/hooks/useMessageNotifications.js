@@ -22,13 +22,19 @@ export function useMessageNotifications(token, userId) {
       markUnread: incrementUnreadConversation
     });
 
+    const markDelivered = (notification) => {
+      if (notification?.messageId) socket.emit('message-delivered', { messageId: notification.messageId });
+    };
+
     window.addEventListener('pointerdown', sound.unlock);
     window.addEventListener('keydown', sound.unlock);
     socket.on('new-message-notification', handleNotification);
+    socket.on('new-message-notification', markDelivered);
     return () => {
       window.removeEventListener('pointerdown', sound.unlock);
       window.removeEventListener('keydown', sound.unlock);
       socket.off('new-message-notification', handleNotification);
+      socket.off('new-message-notification', markDelivered);
       sound.close();
       disconnectSocket();
     };

@@ -1,6 +1,6 @@
 import dns from 'node:dns';
 dns.setServers(['8.8.8.8', '1.1.1.1']);
-import { open, rename, unlink } from 'node:fs/promises';
+import { open, unlink } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -43,7 +43,7 @@ import resetPassedSwipes from './routes/resetSwipes.js';
 import notificationRoutes from './routes/notifications.js';
 import presenceRoutes from './routes/presence.js';
 import { expireStalePresence, markOffline, markOnline, presenceOf } from './utils/presence.js';
-import { createMatchAlerts, createMessageAlert, readMessageAlert } from './services/alerts.js';
+import { createMatchAlerts, readMessageAlert } from './services/alerts.js';
 import authMiddleware from './middleware/auth.js';
 import { authenticateSession } from './utils/authSession.js';
 import { seedAdmin } from './scripts/seedAdmin.js';
@@ -51,18 +51,18 @@ import { seedSignupSetting } from './services/appSettings.js';
 import { processPendingEmails, queueNotification } from './services/notificationQueue.js';
 import { startEmailWorker } from './jobs/emailWorker.js';
 import { calculateVibeScore } from './utils/vibeScore.js';
-import { flagBlockedContent } from './services/contentSafety.js';
 import upload from './middleware/upload.js';
 import chatDocumentRoutes from './routes/chatDocuments.js';
-import ChatDocument from './models/ChatDocument.js';
+import chatMessageRoutes from './routes/chatMessages.js';
+import { ChatActionError, toggleReaction } from './services/chatActions.js';
+import { previewText, serializeMessage } from './services/chatMessages.js';
+import { createChatSender } from './services/chatSend.js';
 import viewOnceUpload from './middleware/viewOnceUpload.js';
 import {
   cleanupOldViewOnceUploads,
   deleteViewOnceAsset,
   ensureViewOnceDirectory,
-  getViewOnceAssetPath,
-  isValidViewOnceAssetId,
-  VIEW_ONCE_MAX_AGE_MS
+  getViewOnceAssetPath
 } from './utils/viewOnceMedia.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -101,8 +101,13 @@ const serializePublicProfile = (user) => {
 
 const markConversationMessagesRead = (myId, otherId, roomId) => Message.updateMany(
   { room: roomId, sender: otherId, receiver: myId, isRead: false },
-  { $set: { isRead: true, isDelivered: true } }
+  { $set: { isRead: true, isDelivered: true, status: 'read', readAt: new Date() } }
 );
+
+const emitMessagesRead = (myId, otherId, roomId) => {
+  io.to(roomId).emit('message-read', { readerId: myId });
+  io.to(`presence:${otherId}`).emit('message:read', { readerId: myId, readAt: new Date() });
+};
 
 const hasConversationAccess = async (userId, otherUserId) => {
   if (
@@ -134,7 +139,6 @@ const isChatDeletedForUser = async (userId, otherUserId) => Boolean(await Chat.e
 }));
 
 const getConversationRoomId = (userId, otherUserId) => [userId, otherUserId].sort().join('_');
-const ALLOWED_MESSAGE_REACTIONS = new Set(['❤️', '😂', '😮', '😢', '😡', '👍', '🔥']);
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const countryAliases = {
   'United States': ['United States of America', 'USA', 'US'],
@@ -246,7 +250,27 @@ app.use('/api/users', presenceRoutes);
 app.use('/api/matches', matchNotificationRoutes);
 app.use('/api/phone-verification', phoneVerificationRoutes);
 app.use('/api/usernames', usernameRoutes);
+const connectedUsers = new Map();
+const VIEW_ONCE_MIME_TYPES = {
+  '.jpg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp'
+};
+const chatSender = createChatSender({
+  getIo: () => io,
+  hasConversationAccess,
+  isChatDeletedForUser,
+  ensureConversation,
+  getRoomId: getConversationRoomId,
+  viewOnceMimeTypes: VIEW_ONCE_MIME_TYPES
+});
 app.use('/api/chats', chatDocumentRoutes({ hasConversationAccess, isChatDeletedForUser }));
+app.use('/api/chats', chatMessageRoutes({
+  hasConversationAccess,
+  isChatDeletedForUser,
+  getRoomId: getConversationRoomId,
+  sender: chatSender
+}));
 app.use('/api/profile-views', profileViewRoutes);
 app.use('/api/profile', profileViewRoutes);
 app.use('/api/email-preferences', emailPreferencesRoutes);
@@ -738,7 +762,9 @@ app.get('/api/chats', verifyToken, async (req, res) => {
         $match: {
           receiver: new mongoose.Types.ObjectId(myId),
           sender: { $in: matchedUserIds.map((id) => new mongoose.Types.ObjectId(id)) },
-          isRead: false
+          isRead: false,
+          deletedFor: { $ne: new mongoose.Types.ObjectId(myId) },
+          deletedForEveryone: { $ne: true }
         }
       },
       { $group: { _id: '$sender', unreadCount: { $sum: 1 } } }
@@ -747,19 +773,28 @@ app.get('/api/chats', verifyToken, async (req, res) => {
       unreadBySender.map(({ _id, unreadCount }) => [_id?.toString(), unreadCount])
     );
 
+    // The preview is per viewer, so messages they deleted never show in their chat list.
+    const latestByUserId = new Map(await Promise.all(matchedUserIds.map(async (userId) => {
+      const room = getConversationRoomId(myId, userId);
+      const latest = await Message.findOne({ room, deletedFor: { $ne: myId } }).sort({ createdAt: -1 }).lean();
+      return [userId, { latest, hasHistory: Boolean(latest) || Boolean(await Message.exists({ room })) }];
+    })));
+
     const formattedChats = chats.map((chat) => {
       const otherUser = chat.participants.find((participant) => participant && participant._id.toString() !== myId);
       const otherUserId = otherUser?._id.toString();
+      const { latest, hasHistory } = latestByUserId.get(otherUserId) || {};
+      const greeting = "It's a Match! Say hi 👋";
       return {
         _id: otherUser?._id,
         chatId: chat._id.toString(),
         name: otherUser?.name || 'Match',
         profilePic: otherUser?.profilePic,
         lastMessage: {
-          text: chat.lastMessage || "It's a Match! Say hi 👋",
-          sender: chat.lastMessageSender?.toString() || ''
+          text: latest ? previewText(latest) : (!hasHistory && chat.lastMessage) || greeting,
+          sender: latest ? latest.sender?.toString() || '' : chat.lastMessageSender?.toString() || ''
         },
-        lastMessageTime: chat.lastMessageTime,
+        lastMessageTime: latest?.createdAt || chat.lastMessageTime,
         unreadCount: unreadCounts.get(otherUserId) || 0
       };
     }).filter((chat) => chat._id && matchedUserIds.includes(chat._id.toString()));
@@ -794,20 +829,20 @@ app.get('/api/messages/:userId', verifyToken, async (req, res) => {
     for (const message of expiredMessages) {
       await expireViewOnceMessage(message);
     }
+    // Read before marking, so the client can place its "Unread messages" divider.
+    const messages = await Message.find({ room: roomId, deletedFor: { $ne: myId } }).sort({ createdAt: 1 }).lean();
     await markConversationMessagesRead(myId, otherId, roomId);
     readMessageAlert(myId, otherId).catch((error) => console.error('Failed to read message alert:', error));
     const reader = await User.findById(myId).select('preferences.readReceipts').lean();
     if (reader?.preferences?.readReceipts !== false) {
-      io.to(roomId).emit('message-read', { readerId: myId });
+      emitMessagesRead(myId, otherId, roomId);
     }
-    const messages = await Message.find({ room: roomId }).select('-document.url').sort({ createdAt: 1 });
     const otherUser = await User.findById(otherId).select('preferences.readReceipts').lean();
-    if (otherUser?.preferences?.readReceipts === false) {
-      messages.forEach((message) => {
-        if (message.sender.toString() === myId) message.isRead = false;
-      });
-    }
-    res.json(messages);
+    const hideRead = otherUser?.preferences?.readReceipts === false;
+    res.json(messages.map((message) => ({
+      ...serializeMessage(message, { viewerId: myId, hideRead }),
+      wasUnread: String(message.receiver) === myId && message.isRead === false
+    })));
   } catch (err) {
     console.error('Failed to load messages:', err);
     res.status(500).json({ message: 'Server error' });
@@ -827,7 +862,11 @@ app.get('/api/messages/:messageId/view-once/image', verifyToken, async (req, res
     message = await Message.findById(messageId)
       .select('+viewOnceAssetId +viewOnceMimeType')
       .lean();
-    if (!message?.viewOnce) {
+    if (
+      !message?.viewOnce ||
+      message.deletedForEveryone ||
+      (message.deletedFor || []).some((userId) => String(userId) === req.user.id)
+    ) {
       return res.status(404).json({ message: 'View Once photo not found' });
     }
     if (message.receiver?.toString() !== req.user.id) {
@@ -980,7 +1019,7 @@ app.post('/api/messages/:userId/read', verifyToken, async (req, res) => {
     readMessageAlert(myId, otherId).catch((error) => console.error('Failed to read message alert:', error));
     const reader = await User.findById(myId).select('preferences.readReceipts').lean();
     if (reader?.preferences?.readReceipts !== false) {
-      io.to(roomId).emit('message-read', { readerId: myId });
+      emitMessagesRead(myId, otherId, roomId);
     }
     res.json({ markedRead: result.modifiedCount });
   } catch (err) {
@@ -998,10 +1037,13 @@ app.get('/', (req, res) => {
 app.use((err, req, res, next) => {
   if (err?.name === 'MulterError') {
     const isDocumentUpload = req.path.includes('upload-document');
+    const isVoiceUpload = req.path.includes('upload-voice');
     const message = err.code === 'LIMIT_FILE_SIZE'
-      ? isDocumentUpload ? 'Documents must be 15 MB or smaller' : 'Each image must be 5 MB or smaller'
+      ? isVoiceUpload ? 'Voice notes must be 5 MB or smaller'
+        : isDocumentUpload ? 'Documents must be 15 MB or smaller' : 'Each image must be 5 MB or smaller'
       : err.code === 'LIMIT_UNEXPECTED_FILE'
-        ? isDocumentUpload ? 'Unsupported document format' : 'Only image files are accepted'
+        ? isVoiceUpload ? 'Unsupported audio format'
+          : isDocumentUpload ? 'Unsupported document format' : 'Only image files are accepted'
         : 'Invalid upload';
     return res.status(400).json({ message });
   }
@@ -1016,13 +1058,6 @@ const io = new Server(httpServer, {
   cors: { origin: "*" }
 });
 app.set('io', io);
-
-const connectedUsers = new Map();
-const VIEW_ONCE_MIME_TYPES = {
-  '.jpg': 'image/jpeg',
-  '.png': 'image/png',
-  '.webp': 'image/webp'
-};
 
 const emitViewOnceUpdate = (messageId, room, status, viewedAt = null) => {
   io.to(room).emit('view-once-updated', {
@@ -1059,6 +1094,26 @@ const expireAvailableViewOnceMessages = async () => {
   for (const message of expiredMessages) {
     await expireViewOnceMessage(message);
   }
+};
+
+const emitDelivered = (message, deliveredAt) => {
+  io.to(`presence:${message.sender}`).emit('message-status', {
+    messageId: message._id.toString(),
+    isDelivered: true,
+    deliveredAt
+  });
+};
+
+// Messages sent while someone was offline are delivered as soon as they connect.
+const markPendingDelivered = async (receiverId) => {
+  const pending = await Message.find({ receiver: receiverId, isDelivered: false }).select('sender').lean();
+  if (!pending.length) return;
+  const deliveredAt = new Date();
+  await Message.updateMany(
+    { _id: { $in: pending.map((message) => message._id) }, isDelivered: false },
+    { $set: { isDelivered: true, status: 'delivered', deliveredAt } }
+  );
+  pending.forEach((message) => emitDelivered(message, deliveredAt));
 };
 
 let viewOnceCleanupRunning = false;
@@ -1123,6 +1178,8 @@ io.on('connection', (socket) => {
   });
   markOnline(socket.data.userId)
     .catch((error) => console.error('Failed to update online status:', error));
+  markPendingDelivered(socket.data.userId)
+    .catch((error) => console.error('Failed to mark messages delivered:', error));
   socket.data.joinedRooms = new Set();
 
   socket.on('join-room', async (payload = {}) => {
@@ -1157,242 +1214,35 @@ io.on('connection', (socket) => {
 
   socket.on('send-message', async (data, acknowledge) => {
     const respond = typeof acknowledge === 'function' ? acknowledge : () => {};
-    const rejectMessage = (message) => {
+    try {
+      const message = await chatSender.send(socket.data.userId, data);
+      respond({ messageId: message._id });
+    } catch (error) {
+      if (!(error instanceof ChatActionError)) console.error('Socket message error:', error);
+      const message = error instanceof ChatActionError ? error.message : 'Failed to send message';
       socket.emit('message-error', { message });
       respond({ error: message });
-    };
-    try {
-      if (!data || typeof data !== 'object') {
-        rejectMessage('Missing message details');
-        return;
-      }
-
-      const senderId = socket.data.userId;
-      const receiverId = typeof data.receiver === 'string'
-        ? data.receiver
-        : typeof data.receiverId === 'string' ? data.receiverId : '';
-      const text = typeof data.text === 'string' ? data.text.trim() : '';
-      const imageUrl = typeof data.imageUrl === 'string' && /^https?:\/\//i.test(data.imageUrl)
-        ? data.imageUrl.slice(0, 2048)
-        : '';
-      const imageSize = Number.isFinite(data.imageSize) && data.imageSize > 0 ? data.imageSize : 0;
-      const viewOnce = data.viewOnce === true;
-      const viewOnceAssetId = typeof data.viewOnceAssetId === 'string' ? data.viewOnceAssetId : '';
-      const viewOnceMimeType = typeof data.viewOnceMimeType === 'string' ? data.viewOnceMimeType : '';
-      const viewOncePreview = typeof data.viewOncePreview === 'string' ? data.viewOncePreview : '';
-      if (data.viewOnce !== undefined && typeof data.viewOnce !== 'boolean') {
-        rejectMessage('Invalid View Once settings.');
-        return;
-      }
-      if (
-        (viewOnce && (
-          !isValidViewOnceAssetId(viewOnceAssetId) ||
-          !VIEW_ONCE_MIME_TYPES[path.extname(viewOnceAssetId)] ||
-          VIEW_ONCE_MIME_TYPES[path.extname(viewOnceAssetId)] !== viewOnceMimeType ||
-          viewOncePreview.length > 6000 ||
-          !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(viewOncePreview) ||
-          (typeof data.imageUrl === 'string' && data.imageUrl.length > 0)
-        )) ||
-        (!viewOnce && (
-          data.viewOnceAssetId !== undefined ||
-          data.viewOnceMimeType !== undefined ||
-          data.viewOncePreview !== undefined
-        ))
-      ) {
-        rejectMessage('Invalid View Once image.');
-        return;
-      }
-      const locationData = data.location;
-      const location = locationData &&
-        Number.isFinite(locationData.latitude) &&
-        locationData.latitude >= -90 && locationData.latitude <= 90 &&
-        Number.isFinite(locationData.longitude) &&
-        locationData.longitude >= -180 && locationData.longitude <= 180
-        ? {
-            latitude: locationData.latitude,
-            longitude: locationData.longitude,
-            ...(Number.isFinite(locationData.accuracy) && locationData.accuracy >= 0
-              ? { accuracy: locationData.accuracy }
-              : {})
-          }
-        : null;
-      const documentData = data.document;
-      let document = null;
-      if (documentData !== undefined && documentData !== null) {
-        if (typeof documentData.assetId !== 'string' || !mongoose.isValidObjectId(documentData.assetId)) {
-          rejectMessage('Invalid document upload.');
-          return;
-        }
-        const uploaded = await ChatDocument.findOne({ _id: documentData.assetId, owner: senderId }).lean();
-        if (!uploaded) {
-          rejectMessage('This document upload is unavailable.');
-          return;
-        }
-        document = { assetId: uploaded._id, name: uploaded.name, size: uploaded.size, mimeType: uploaded.mimeType };
-      }
-      const replyData = data.replyTo;
-      const replyTo = replyData && typeof replyData === 'object'
-        ? {
-            messageId: typeof replyData.messageId === 'string' ? replyData.messageId.slice(0, 100) : '',
-            senderId: typeof replyData.senderId === 'string' ? replyData.senderId.slice(0, 100) : '',
-            senderName: typeof replyData.senderName === 'string' ? replyData.senderName.slice(0, 100) : '',
-            text: typeof replyData.text === 'string' ? replyData.text.slice(0, 500) : ''
-          }
-        : null;
-      const room = getConversationRoomId(senderId, receiverId);
-
-      if (!(await hasConversationAccess(senderId, receiverId))) {
-        rejectMessage('You can only message a match.');
-        return;
-      }
-      const receiver = await User.findById(receiverId).select('preferences.whoCanMessage').lean();
-      if (receiver?.preferences?.whoCanMessage === 'nobody') {
-        rejectMessage('This person is not accepting messages right now.');
-        return;
-      }
-      if (await isChatDeletedForUser(senderId, receiverId)) {
-        rejectMessage('You do not have access to this conversation.');
-        return;
-      }
-
-      if (!text && !imageUrl && !viewOnceAssetId && !location && !document) {
-        rejectMessage('Missing message details');
-        return;
-      }
-
-      const messageId = new mongoose.Types.ObjectId();
-      let storedViewOnceAssetId = '';
-      if (viewOnce) {
-        const sourcePath = getViewOnceAssetPath(senderId, viewOnceAssetId);
-        const extension = path.extname(viewOnceAssetId);
-        storedViewOnceAssetId = `${messageId.toString()}${extension}`;
-        const targetPath = getViewOnceAssetPath(senderId, storedViewOnceAssetId);
-        if (!sourcePath || !targetPath) {
-          rejectMessage('Invalid View Once image.');
-          return;
-        }
-        try {
-          await rename(sourcePath, targetPath);
-        } catch (error) {
-          if (error.code === 'ENOENT') {
-            rejectMessage('This image upload has expired. Select it again.');
-            return;
-          }
-          throw error;
-        }
-      }
-
-      const payload = {
-        _id: messageId,
-        room,
-        sender: senderId,
-        receiver: receiverId,
-        isDelivered: false,
-        isRead: false,
-        text: text || '',
-        imageUrl,
-        imageSize,
-        ...(viewOnce ? {
-          viewOnce: true,
-          viewOnceStatus: 'available',
-          viewOnceAssetId: storedViewOnceAssetId,
-          viewOnceMimeType,
-          viewOncePreview,
-          viewOnceExpiresAt: new Date(Date.now() + VIEW_ONCE_MAX_AGE_MS)
-        } : {}),
-        ...(location ? { location } : {}),
-        ...(document ? { document } : {}),
-        ...(replyTo ? { replyTo } : {})
-      };
-
-      let message;
-      try {
-        message = await Message.create(payload);
-      } catch (error) {
-        if (storedViewOnceAssetId) {
-          try {
-            await deleteViewOnceAsset(senderId, storedViewOnceAssetId);
-          } catch (cleanupError) {
-            console.error('Failed to clean up unsaved view-once image:', cleanupError);
-          }
-        }
-        throw error;
-      }
-      if (text) {
-        try { await flagBlockedContent(senderId, text, 'message', message._id); }
-        catch (error) { console.error('Could not flag chat content:', error); }
-      }
-      const normalizedMessage = message.toObject();
-      delete normalizedMessage.viewOnceAssetId;
-      delete normalizedMessage.viewOnceMimeType;
-      Object.assign(normalizedMessage, {
-        senderId,
-        receiverId,
-        text: text || '',
-        imageUrl,
-        imageSize,
-        ...(location ? { location } : {}),
-        ...(document ? { document } : {}),
-        ...(replyTo ? { replyTo } : {})
-      });
-
-      const chat = await ensureConversation(senderId, receiverId);
-      await Chat.updateOne(
-        { _id: chat._id },
-        { $set: {
-          lastMessage: text || (viewOnce ? '📷 View once photo' : imageUrl ? '📷 Photo' : document ? `📄 ${document.name}` : '📍 Location shared'),
-          lastMessageSender: senderId,
-          lastMessageTime: new Date()
-        } }
-      );
-
-      io.to(room).emit('receive-message', normalizedMessage);
-
-      if (receiverId && connectedUsers.has(receiverId)) {
-        io.to(connectedUsers.get(receiverId)).emit('receive-message', normalizedMessage);
-        io.to(connectedUsers.get(receiverId)).emit('new-message-notification', {
-          conversationId: senderId,
-          senderId,
-          messageId: message._id.toString(),
-          createdAt: message.createdAt,
-          text: text || (viewOnce ? '📷 View once photo' : imageUrl ? '📷 Photo' : document ? `📄 ${document.name}` : '📍 Location shared')
-        });
-      }
-      try {
-        const viewingChat = (await io.in(room).fetchSockets()).some((item) => item.data.userId === receiverId);
-        if (!viewingChat) await createMessageAlert(senderId, receiverId);
-      } catch (error) {
-        console.error('Failed to create message alert:', error);
-      }
-      try {
-        const queued = await queueNotification('NEW_MESSAGE', receiverId, {
-          senderId, previewText: viewOnce ? '' : text.slice(0, 60), eventId: message._id
-        });
-        if (queued.status === 'pending') {
-          void processPendingEmails(['NEW_MESSAGE']).catch((error) => console.error('Failed to send message notification:', error));
-        }
-      } catch (error) {
-        console.error('Failed to queue message notification:', error);
-      }
-      respond({ messageId: message._id.toString() });
-    } catch (error) {
-      console.error('Socket message error:', error);
-      rejectMessage('Failed to send message');
     }
   });
 
-  socket.on('typing', async (payload = {}) => {
+  // The chat list also shows typing, so this goes to the other user's sockets, not only the open chat.
+  const relayTyping = (event, legacyEvent) => async (payload = {}) => {
     try {
       const userId = socket.data.userId;
       const otherUserId = payload?.otherUserId;
       if (!(await hasConversationAccess(userId, otherUserId))) return;
       const roomId = getConversationRoomId(userId, otherUserId);
       if (!socket.data.joinedRooms.has(roomId)) return;
-      socket.to(roomId).emit('typing', { userId });
+      io.to(`presence:${otherUserId}`).emit(event, { userId });
+      socket.to(roomId).emit(legacyEvent, { userId });
     } catch (error) {
-      console.error('Failed to authorize typing event:', error);
+      console.error(`Failed to authorize ${event} event:`, error);
     }
-  });
+  };
+  ['typing', 'user:typing'].forEach((name) => socket.on(name, relayTyping('user:typing', 'typing')));
+  ['stop-typing', 'user:stoppedTyping'].forEach((name) => (
+    socket.on(name, relayTyping('user:stoppedTyping', 'stop-typing'))
+  ));
 
   socket.on('message-delivered', async (payload = {}) => {
     try {
@@ -1400,20 +1250,15 @@ io.on('connection', (socket) => {
       const messageId = payload?.messageId;
       if (!receiverId || !mongoose.Types.ObjectId.isValid(messageId)) return;
 
+      const deliveredAt = new Date();
       const message = await Message.findOneAndUpdate(
         { _id: messageId, receiver: receiverId, isDelivered: false },
-        { $set: { isDelivered: true } },
+        { $set: { isDelivered: true, status: 'delivered', deliveredAt } },
         { returnDocument: 'after' }
       ).select('sender');
 
       if (!message) return;
-      const senderSocketId = connectedUsers.get(message.sender.toString());
-      if (senderSocketId) {
-        io.to(senderSocketId).emit('message-status', {
-          messageId: message._id.toString(),
-          isDelivered: true
-        });
-      }
+      emitDelivered(message, deliveredAt);
     } catch (error) {
       console.error('Failed to update message delivery status:', error);
     }
@@ -1423,13 +1268,13 @@ io.on('connection', (socket) => {
     try {
       const currentUserId = socket.data.userId;
       const { messageId, emoji } = payload;
-      if (!mongoose.Types.ObjectId.isValid(messageId) || !ALLOWED_MESSAGE_REACTIONS.has(emoji)) {
+      if (!mongoose.Types.ObjectId.isValid(messageId)) {
         socket.emit('reaction-error', { message: 'Invalid reaction.' });
         return;
       }
 
-      const message = await Message.findById(messageId).select('room sender receiver reactions');
-      if (!message) {
+      const message = await Message.findById(messageId).select('room sender receiver reactions deletedFor deletedForEveryone').lean();
+      if (!message || (message.deletedFor || []).some((userId) => String(userId) === currentUserId)) {
         socket.emit('reaction-error', { message: 'Message not found.' });
         return;
       }
@@ -1451,50 +1296,12 @@ io.on('connection', (socket) => {
         return;
       }
 
-      const existingReaction = message.reactions.find(
-        (reaction) => reaction.user.toString() === currentUserId
-      );
-      if (existingReaction?.emoji === emoji) {
-        await Message.updateOne(
-          { _id: messageId },
-          { $pull: { reactions: { user: currentUserId } } }
-        );
-      } else if (existingReaction) {
-        await Message.updateOne(
-          { _id: messageId, 'reactions.user': currentUserId },
-          { $set: { 'reactions.$.emoji': emoji } }
-        );
-      } else {
-        await Message.updateOne(
-          { _id: messageId },
-          { $push: { reactions: { user: currentUserId, emoji } } }
-        );
-      }
-
-      const updatedMessage = await Message.findById(messageId).select('reactions').lean();
-      io.to(roomId).emit('message-reactions-updated', {
-        messageId: messageId.toString(),
-        reactions: updatedMessage.reactions.map((reaction) => ({
-          userId: reaction.user.toString(),
-          emoji: reaction.emoji
-        }))
+      await toggleReaction({ io, message, userId: currentUserId, emoji });
+    } catch (error) {
+      if (!(error instanceof ChatActionError)) console.error('Failed to update message reaction:', error);
+      socket.emit('reaction-error', {
+        message: error instanceof ChatActionError ? error.message : 'Could not update this reaction.'
       });
-    } catch (error) {
-      console.error('Failed to update message reaction:', error);
-      socket.emit('reaction-error', { message: 'Could not update this reaction.' });
-    }
-  });
-
-  socket.on('stop-typing', async (payload = {}) => {
-    try {
-      const userId = socket.data.userId;
-      const otherUserId = payload?.otherUserId;
-      if (!(await hasConversationAccess(userId, otherUserId))) return;
-      const roomId = getConversationRoomId(userId, otherUserId);
-      if (!socket.data.joinedRooms.has(roomId)) return;
-      socket.to(roomId).emit('stop-typing', { userId });
-    } catch (error) {
-      console.error('Failed to authorize stop-typing event:', error);
     }
   });
 

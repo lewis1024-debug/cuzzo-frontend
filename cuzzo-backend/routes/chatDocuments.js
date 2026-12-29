@@ -37,23 +37,33 @@ export default function chatDocumentRoutes({ hasConversationAccess, isChatDelete
     }
   });
 
-  router.get('/messages/:messageId/document', authMiddleware, async (req, res) => {
+  const streamAttachment = (field) => async (req, res) => {
     try {
       if (!mongoose.isValidObjectId(req.params.messageId)) return res.status(400).json({ message: 'Invalid message' });
       const message = await Message.findOne({
         _id: req.params.messageId,
         $or: [{ sender: req.user.id }, { receiver: req.user.id }]
-      }).select('sender receiver document').lean();
-      if (!message?.document) return res.status(404).json({ message: 'Document not found' });
+      }).select(`sender receiver ${field} isForwarded deletedFor deletedForEveryone`).lean();
+      if (
+        !message?.[field] ||
+        message.deletedForEveryone ||
+        (message.deletedFor || []).some((userId) => String(userId) === req.user.id)
+      ) {
+        return res.status(404).json({ message: 'Document not found' });
+      }
       const sender = message.sender.toString();
       const other = sender === req.user.id ? message.receiver.toString() : sender;
       if (!(await hasConversationAccess(req.user.id, other)) || await isChatDeletedForUser(req.user.id, other)) {
         return res.status(404).json({ message: 'Document not found' });
       }
-      if (!message.document.assetId) {
+      if (!message[field].assetId) {
         return res.status(410).json({ message: 'This older document is unavailable. Please ask the sender to resend it.' });
       }
-      const document = await ChatDocument.findOne({ _id: message.document.assetId, owner: sender }).select('+storageKey').lean();
+      // Only the server marks a message as forwarded, after checking the forwarder could see the original.
+      const document = await ChatDocument.findOne({
+        _id: message[field].assetId,
+        ...(message.isForwarded ? {} : { owner: sender })
+      }).select('+storageKey').lean();
       if (!document) return res.status(404).json({ message: 'Document not found' });
 
       let source;
@@ -77,7 +87,10 @@ export default function chatDocumentRoutes({ hasConversationAccess, isChatDelete
       if (res.headersSent) res.destroy(error);
       else res.status(error.code === 'ENOENT' ? 404 : 503).json({ message: 'Could not retrieve document' });
     }
-  });
+  };
+
+  router.get('/messages/:messageId/document', authMiddleware, streamAttachment('document'));
+  router.get('/messages/:messageId/voice', authMiddleware, streamAttachment('voice'));
 
   return router;
 }
