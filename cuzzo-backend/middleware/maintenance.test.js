@@ -6,10 +6,11 @@ import mongoose from 'mongoose';
 import Admin from '../models/Admin.js';
 import AdminSession from '../models/AdminSession.js';
 import AppSettings from '../models/AppSettings.js';
+import User from '../models/User.js';
 import requireAdmin from './requireAdmin.js';
 import { maintenanceGuard, publicMaintenanceSettings, socketAllowedDuringMaintenance } from './maintenance.js';
 
-test('maintenance blocks non-admin API traffic while public settings and valid admin access remain available', async (t) => {
+test('maintenance lets only users with role admin through; public settings and the Admin Panel stay available', async (t) => {
   const previous = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'maintenance-test-secret';
   t.after(() => {
@@ -28,6 +29,14 @@ test('maintenance blocks non-admin API traffic while public settings and valid a
   t.mock.method(Admin, 'findById', () => ({ select: () => ({ lean: async () => ({ _id: adminId, role: 'admin' }) }) }));
   t.mock.method(AdminSession, 'exists', async () => sessionActive);
   t.mock.method(console, 'error', () => {});
+  const appAdminId = new mongoose.Types.ObjectId();
+  const memberId = new mongoose.Types.ObjectId();
+  const noRoleId = new mongoose.Types.ObjectId();
+  const users = { [appAdminId]: { role: 'admin' }, [memberId]: { role: 'user' }, [noRoleId]: {} };
+  t.mock.method(User, 'exists', async () => null);
+  t.mock.method(User, 'findOne', ({ _id }) => ({ select: () => ({ lean: async () => users[_id] ?? null }) }));
+  const userToken = (id) => jwt.sign({ user: { id: String(id) } }, process.env.JWT_SECRET, { expiresIn: '1h' });
+  const bearer = (value) => ({ headers: { Authorization: `Bearer ${value}` } });
 
   const token = jwt.sign({ role: 'admin', purpose: 'admin', sid: String(sessionId) }, process.env.JWT_SECRET, {
     subject: String(adminId), expiresIn: '1h', algorithm: 'HS256'
@@ -37,6 +46,9 @@ test('maintenance blocks non-admin API traffic while public settings and valid a
   app.use('/api', maintenanceGuard);
   app.post('/api/admin/login', (_req, res) => res.sendStatus(204));
   app.get('/api/admin/secure', requireAdmin, (_req, res) => res.sendStatus(204));
+  app.post('/api/auth/login', (_req, res) => res.sendStatus(204));
+  app.get('/api/auth/me', (_req, res) => res.sendStatus(204));
+  app.post('/api/auth/register', (_req, res) => res.sendStatus(204));
   app.get('/api/resource', (_req, res) => res.sendStatus(204));
   app.get('/api/health', (_req, res) => res.sendStatus(200));
   const server = await new Promise((resolve) => {
@@ -64,17 +76,28 @@ test('maintenance blocks non-admin API traffic while public settings and valid a
   assert.equal((await request('/administer')).status, 503);
   assert.equal((await request('/healthier')).status, 503);
   assert.equal((await request('/settings/publicity')).status, 503);
-  assert.equal((await request('/resource', { headers: { Authorization: `Bearer ${token}` } })).status, 204);
-  assert.equal((await request('/resource', { headers: { Authorization: 'Bearer user-token', 'X-Admin-Token': token } })).status, 204);
-  assert.equal((await request('/resource', { headers: { 'X-Admin-Token': 'forged' } })).status, 503);
-  assert.equal(await socketAllowedDuringMaintenance({ handshake: { auth: {} } }), false);
-  assert.equal(await socketAllowedDuringMaintenance({ handshake: { auth: { adminToken: token } } }), true);
-  sessionActive = false;
+  // An admin user gets through; a normal user gets the response that sends the app to /maintenance.
+  assert.equal((await request('/resource', bearer(userToken(appAdminId)))).status, 204);
+  const member = await request('/resource', bearer(userToken(memberId)));
+  assert.equal(member.status, 503);
+  assert.deepEqual(await member.json(), { message: 'Back soon', maintenanceMode: true });
+  assert.equal((await request('/resource', bearer(userToken(noRoleId)))).status, 503);
+  // The Admin Panel token is no longer a way into the user app.
+  assert.equal((await request('/resource', bearer(token))).status, 503);
   assert.equal((await request('/resource', { headers: { 'X-Admin-Token': token } })).status, 503);
-  assert.equal(await socketAllowedDuringMaintenance({ handshake: { auth: { adminToken: token } } }), false);
+  assert.equal((await request('/resource', { headers: { Authorization: `Bearer ${userToken(memberId)}`, 'X-Admin-Token': token } })).status, 503);
+  assert.equal((await request('/auth/login', { method: 'POST' })).status, 204);
+  assert.equal((await request('/auth/me', bearer(userToken(memberId)))).status, 204);
+  assert.equal((await request('/auth/register', { method: 'POST' })).status, 503);
+  const socket = (auth) => socketAllowedDuringMaintenance({ handshake: { auth } });
+  assert.equal(await socket({}), false);
+  assert.equal(await socket({ adminToken: token }), false);
+  assert.equal(await socket({ token: userToken(memberId) }), false);
+  assert.equal(await socket({ token: userToken(appAdminId) }), true);
   settings = { maintenanceMode: false, maintenanceMessage: 'Back soon' };
-  assert.equal((await request('/resource')).status, 204);
-  assert.equal(await socketAllowedDuringMaintenance({ handshake: { auth: {} } }), true);
+  assert.equal((await request('/resource', bearer(userToken(memberId)))).status, 204);
+  assert.equal(await socket({}), true);
+  sessionActive = false;
   databaseError = true;
   assert.equal((await request('/health')).status, 200);
   assert.equal((await request('/admin/secure')).status, 401);
