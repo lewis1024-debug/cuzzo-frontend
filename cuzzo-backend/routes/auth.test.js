@@ -4,6 +4,7 @@ import test from 'node:test';
 import bcrypt from 'bcryptjs';
 import express from 'express';
 import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
 import User from '../models/User.js';
 import AuthSession from '../models/AuthSession.js';
 import authRoutes from './auth.js';
@@ -44,7 +45,9 @@ test('verification and password reset emails support complete, single-use flows'
     filter.tokenVersion ? (user?.tokenVersion || 0) > filter.tokenVersion.$gt : true
   ));
   // The session record is deliberately kept so rejection must come from the token version.
-  t.mock.method(AuthSession, 'findOne', () => ({ lean: async () => ({ _id: '507f1f77bcf86cd799439011' }) }));
+  // Its id is fresh, because an id carries the login time that the maximum age is measured from.
+  const sessionId = String(new mongoose.Types.ObjectId());
+  t.mock.method(AuthSession, 'findOne', () => ({ lean: async () => ({ _id: sessionId }) }));
   t.mock.method(AuthSession, 'findOneAndUpdate', () => ({ lean: async () => ({}) }));
   const revoked = [];
   t.mock.method(AuthSession, 'deleteMany', async (filter) => revoked.push(filter));
@@ -94,7 +97,7 @@ test('verification and password reset emails support complete, single-use flows'
     }
     return user;
   });
-  t.mock.method(AuthSession, 'create', async () => ({ id: '507f1f77bcf86cd799439011' }));
+  t.mock.method(AuthSession, 'create', async () => ({ id: sessionId }));
   t.mock.method(LoginActivity, 'updateOne', async () => ({}));
 
   const app = express();

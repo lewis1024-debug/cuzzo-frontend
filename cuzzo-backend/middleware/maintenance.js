@@ -2,9 +2,9 @@ import { getMaintenanceSettings } from '../services/appSettings.js';
 import { authenticateSession } from '../utils/authSession.js';
 import User from '../models/User.js';
 
-async function findUserByToken(token) {
+async function findUserByToken(token, options) {
   if (typeof token !== 'string' || !token) return null;
-  const auth = await authenticateSession(token);
+  const auth = await authenticateSession(token, options);
   if (!auth) return null;
   return User.findOne({ _id: auth.user.id, isBanned: { $ne: true } }).select('role').lean();
 }
@@ -36,7 +36,9 @@ export async function maintenanceGuard(req, res, next) {
     const settings = await getMaintenanceSettings();
     if (!settings.maintenanceMode) return next();
     const authorization = req.header('Authorization') || '';
-    req.user = await findUserByToken(authorization.startsWith('Bearer ') ? authorization.slice(7) : '');
+    // An admin refreshes because the token has expired, so only that route may identify them by an expired one.
+    const isRefresh = req.method === 'POST' && /^\/auth\/session\/refresh\/?$/i.test(req.path);
+    req.user = await findUserByToken(authorization.startsWith('Bearer ') ? authorization.slice(7) : '', { allowExpired: isRefresh });
     if (req.user && req.user.role === 'admin') return next();
     return res.set('Cache-Control', 'no-store').status(503).json({
       message: settings.maintenanceMessage || 'Cuzzo is taking a quick break',

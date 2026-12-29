@@ -22,7 +22,7 @@ This project contains both the frontend and backend for Cuzzo:
 - Verify your email before logging in; request a replacement link from the login page
 - Request a password reset link from Settings or the login page; links expire after 15 minutes and can be used once
 - Protected routes for authenticated users only
-- Sign-ins stay active while the app is in use; 30 minutes without input, or an invalid session, returns to the landing page
+- Sign-ins stay active while the app is in use, for up to 30 days; 30 minutes without input, or an invalid session, returns to the landing page
 
 ### 2. Profile setup and editing
 - Complete profile details after registration

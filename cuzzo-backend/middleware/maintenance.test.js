@@ -6,6 +6,7 @@ import mongoose from 'mongoose';
 import Admin from '../models/Admin.js';
 import AdminSession from '../models/AdminSession.js';
 import AppSettings from '../models/AppSettings.js';
+import AuthSession from '../models/AuthSession.js';
 import User from '../models/User.js';
 import requireAdmin from './requireAdmin.js';
 import { maintenanceGuard, publicMaintenanceSettings, socketAllowedDuringMaintenance } from './maintenance.js';
@@ -49,6 +50,7 @@ test('maintenance lets only users with role admin through; public settings and t
   app.post('/api/auth/login', (_req, res) => res.sendStatus(204));
   app.get('/api/auth/me', (_req, res) => res.sendStatus(204));
   app.post('/api/auth/register', (_req, res) => res.sendStatus(204));
+  app.post('/api/auth/session/refresh', (_req, res) => res.sendStatus(204));
   app.get('/api/resource', (_req, res) => res.sendStatus(204));
   app.get('/api/health', (_req, res) => res.sendStatus(200));
   const server = await new Promise((resolve) => {
@@ -94,6 +96,15 @@ test('maintenance lets only users with role admin through; public settings and t
   assert.equal(await socket({ adminToken: token }), false);
   assert.equal(await socket({ token: userToken(memberId) }), false);
   assert.equal(await socket({ token: userToken(appAdminId) }), true);
+  // Only the refresh route accepts an expired token, and only from an admin with a live session.
+  t.mock.method(AuthSession, 'findOne', () => ({ lean: async () => ({}) }));
+  const expired = (id) => ({ method: 'POST', ...bearer(jwt.sign(
+    { user: { id: String(id) }, sid: String(new mongoose.Types.ObjectId()), exp: Math.floor(Date.now() / 1000) - 60 },
+    process.env.JWT_SECRET
+  )) });
+  assert.equal((await request('/auth/session/refresh', expired(appAdminId))).status, 204);
+  assert.equal((await request('/auth/session/refresh', expired(memberId))).status, 503);
+  assert.equal((await request('/resource', expired(appAdminId))).status, 503);
   settings = { maintenanceMode: false, maintenanceMessage: 'Back soon' };
   assert.equal((await request('/resource', bearer(userToken(memberId)))).status, 204);
   assert.equal(await socket({}), true);

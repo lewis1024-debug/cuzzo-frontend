@@ -5,11 +5,16 @@ import User from '../models/User.js';
 
 export const SESSION_IDLE_MS = 30 * 60 * 1000;
 export const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
-export async function authenticateSession(token) {
+// A session's id is created at login, so it records when the user originally signed in.
+const sessionDeadline = (sessionId) =>
+  new mongoose.Types.ObjectId(sessionId).getTimestamp().getTime() + SESSION_MAX_AGE_MS;
+
+export async function authenticateSession(token, { allowExpired = false } = {}) {
   let decoded;
   try {
-    decoded = jwt.verify(token, process.env.JWT_SECRET);
+    decoded = jwt.verify(token, process.env.JWT_SECRET, { ignoreExpiration: allowExpired });
   } catch {
     return null;
   }
@@ -31,6 +36,7 @@ export async function authenticateSession(token) {
   if (!mongoose.isValidObjectId(userId) ||
       typeof decoded.sid !== 'string' || !mongoose.isValidObjectId(decoded.sid)) return null;
   const now = new Date();
+  if (now.getTime() >= sessionDeadline(decoded.sid)) return null;
   const session = await AuthSession.findOne({
     _id: decoded.sid,
     user: userId,
@@ -40,34 +46,33 @@ export async function authenticateSession(token) {
   return session ? { user: decoded.user, session, tokenExpiresAt: decoded.exp * 1000 } : null;
 }
 
-// Activity also slides the expiry, so a session in use never runs out.
+// Activity also slides the expiry, up to the maximum age.
 export async function recordSessionActivity(sessionId, userId) {
   const now = new Date();
+  // Tokens from before session records have no id; the query below simply matches nothing for them.
+  const deadline = sessionId ? sessionDeadline(sessionId) : now.getTime() + SESSION_LIFETIME_MS;
+  if (now.getTime() >= deadline) return null;
   return AuthSession.findOneAndUpdate({
     _id: sessionId,
     user: userId,
     lastActivity: { $gt: new Date(now.getTime() - SESSION_IDLE_MS) },
     expiresAt: { $gt: now }
-  }, { $set: { lastActivity: now, expiresAt: new Date(now.getTime() + SESSION_LIFETIME_MS) } }, { returnDocument: 'after' }).lean();
+  }, {
+    $set: { lastActivity: now, expiresAt: new Date(Math.min(now.getTime() + SESSION_LIFETIME_MS, deadline)) }
+  }, { returnDocument: 'after' }).lean();
 }
 
 // Re-issues an expired token, but only while its session record is still live.
 export async function refreshSession(token) {
-  let decoded;
-  try {
-    decoded = jwt.verify(token, process.env.JWT_SECRET, { ignoreExpiration: true });
-  } catch {
-    return null;
-  }
-  const userId = decoded?.user?.id;
-  const sid = decoded?.sid;
-  if (typeof userId !== 'string' || !mongoose.isValidObjectId(userId) ||
-      typeof sid !== 'string' || !mongoose.isValidObjectId(sid)) return null;
-  const tv = decoded.tv ?? 0;
-  if (await User.hasNewerTokenVersion(userId, tv)) return null;
-  if (!await recordSessionActivity(sid, userId)) return null;
+  const auth = await authenticateSession(token, { allowExpired: true });
+  const sid = auth?.session._id && String(auth.session._id);
+  if (!sid || !await recordSessionActivity(sid, auth.user.id)) return null;
+  const { tv = 0 } = jwt.decode(token);
+  const secondsLeft = Math.floor((sessionDeadline(sid) - Date.now()) / 1000);
   return {
-    userId,
-    token: jwt.sign({ user: { id: userId }, sid, tv }, process.env.JWT_SECRET, { expiresIn: SESSION_LIFETIME_MS / 1000 })
+    userId: auth.user.id,
+    token: jwt.sign({ user: { id: auth.user.id }, sid, tv }, process.env.JWT_SECRET, {
+      expiresIn: Math.max(1, Math.min(SESSION_LIFETIME_MS / 1000, secondsLeft))
+    })
   };
 }

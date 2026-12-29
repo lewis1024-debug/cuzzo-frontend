@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
 import { fakeSessions } from '../testUtils/fakeSessions.js';
-import { SESSION_IDLE_MS, SESSION_LIFETIME_MS, authenticateSession, recordSessionActivity, refreshSession } from './authSession.js';
+import { SESSION_IDLE_MS, SESSION_LIFETIME_MS, SESSION_MAX_AGE_MS, authenticateSession, recordSessionActivity, refreshSession } from './authSession.js';
 
 const userId = '507f1f77bcf86cd799439011';
-const sid = '507f1f77bcf86cd799439012';
+const sid = String(new mongoose.Types.ObjectId());
 
 test('accepts only live, correctly signed, current-version sessions', async (t) => {
   const previous = process.env.JWT_SECRET;
@@ -49,6 +50,21 @@ test('accepts only live, correctly signed, current-version sessions', async (t) 
   sessions.delete(sid);
   assert.equal(await refreshSession(expired), null);
   reset();
+
+  // However active, a session ends 30 days after the login recorded in its id.
+  const loginAt = (msAgo) => {
+    const id = String(mongoose.Types.ObjectId.createFromTime((Date.now() - msAgo) / 1000));
+    sessions.set(id, { _id: id, user: userId, lastActivity: new Date(), expiresAt: new Date(Date.now() + 60_000) });
+    return { id, token: sign({ user: { id: userId }, sid: id }, { expiresIn: '7d' }) };
+  };
+  const nearEnd = loginAt(SESSION_MAX_AGE_MS - 60 * 60 * 1000);
+  const last = await refreshSession(nearEnd.token);
+  assert.ok(jwt.decode(last.token).exp - jwt.decode(last.token).iat <= 60 * 60);
+  assert.ok(sessions.get(nearEnd.id).expiresAt.getTime() <= Date.now() + 60 * 60 * 1000);
+  const tooOld = loginAt(SESSION_MAX_AGE_MS + 1000);
+  assert.equal(await authenticateSession(tooOld.token), null);
+  assert.equal(await recordSessionActivity(tooOld.id, userId), null);
+  assert.equal(await refreshSession(tooOld.token), null);
 
   versions.set(userId, 1);
   assert.equal(await refreshSession(expired), null);
