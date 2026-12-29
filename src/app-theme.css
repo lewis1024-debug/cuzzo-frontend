@@ -149,38 +149,88 @@ html[data-theme='dark'] .profile-page > div {
   color: #f8fafc !important;
 }
 
-html[data-chat-wallpaper='ocean'] .chat-page {
+.chat-page.appearance-pending {
+  visibility: hidden;
+}
+
+/* Midnight is the theme's own background, so it needs no rule. */
+html[data-theme] .chat-page.wallpaper-ocean {
   background: linear-gradient(180deg, #082f49, #0f172a);
 }
 
-html[data-chat-wallpaper='forest'] .chat-page {
+html[data-theme] .chat-page.wallpaper-forest {
   background: linear-gradient(180deg, #102c25, #101628);
 }
 
-html[data-chat-wallpaper='sunset'] .chat-page {
+html[data-theme] .chat-page.wallpaper-sunset {
   background: linear-gradient(180deg, #422145, #171327);
 }
 
-html[data-bubble-color='blue'] .message-bubble.me {
+html[data-theme] .chat-page.wallpaper-lavender {
+  background: linear-gradient(180deg, #5b4b8a, #2a2346);
+}
+
+html[data-theme] .chat-page.wallpaper-peach {
+  background: linear-gradient(180deg, #99513f, #3a1f24);
+}
+
+html[data-theme] .chat-page.wallpaper-galaxy {
+  background:
+    radial-gradient(circle at 20% 18%, rgba(168, 85, 247, 0.38), transparent 40%),
+    radial-gradient(circle at 82% 68%, rgba(56, 189, 248, 0.24), transparent 42%),
+    linear-gradient(180deg, #0d0726, #05030f);
+}
+
+html[data-theme] .chat-page.wallpaper-mono {
+  background: #d9dde3;
+}
+
+.chat-page:is(.wallpaper-ocean, .wallpaper-forest, .wallpaper-sunset, .wallpaper-lavender, .wallpaper-peach, .wallpaper-galaxy) .chat-messages {
+  color: #f8fafc;
+}
+
+.chat-page.wallpaper-mono .chat-messages {
+  color: #0f172a;
+}
+
+.chat-page.bubble-blue .message-bubble.me {
   background: linear-gradient(135deg, #2563eb, #38bdf8);
 }
 
-html[data-bubble-color='violet'] .message-bubble.me {
+.chat-page.bubble-violet .message-bubble.me {
   background: linear-gradient(135deg, #7c3aed, #c084fc);
 }
 
-html[data-bubble-color='green'] .message-bubble.me {
+.chat-page.bubble-green .message-bubble.me {
   background: linear-gradient(135deg, #059669, #34d399);
 }
 
-html[data-chat-font-size='small'] .message-bubble p {
+.chat-page.bubble-pink .message-bubble.me {
+  background: linear-gradient(135deg, #c026d3, #f472b6);
+}
+
+.chat-page.bubble-gold .message-bubble.me {
+  background: linear-gradient(135deg, #f59e0b, #fcd34d);
+  color: #3b2300;
+}
+
+.chat-page.bubble-gold .message-bubble.me .quote-box {
+  border-left-color: #78350f;
+  background: rgba(120, 53, 15, 0.14);
+}
+
+.chat-page.bubble-gold .message-bubble.me .quote-content strong {
+  color: #78350f;
+}
+
+.chat-page.font-small .message-bubble p {
   font-size: 13px;
 }
 
-html[data-chat-font-size='medium'] .message-bubble p {
+.chat-page.font-medium .message-bubble p {
   font-size: 15px;
 }
 
-html[data-chat-font-size='large'] .message-bubble p {
+.chat-page.font-large .message-bubble p {
   font-size: 18px;
 }

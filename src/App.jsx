@@ -6,7 +6,7 @@ import PrivacyChoices from './components/PrivacyChoices'
 import AnnouncementBanner from './components/AnnouncementBanner'
 import ProtectedRoute from './components/ProtectedRoute'
 import Navbar from './components/Navbar' // <- your navbar
-import { applyAppSettings, loadAppSettings, saveAppSettings } from './utils/appSettings'
+import { applyAppSettings, loadAppSettings, markAccountSettingsLoaded, mergeAccountChatSettings, saveAppSettings } from './utils/appSettings'
 import userApi from './api/userApi'
 import { apiOrigin } from './apiConfig'
 import { useMessageNotifications } from './hooks/useMessageNotifications'
@@ -47,15 +47,19 @@ function AppPreferences() {
     applyAppSettings(initial);
     if (!token || !userId) return undefined;
     let active = true;
-    userApi.get('/profile/settings').then(({ data }) => {
+    userApi.get('/profile/settings', { timeout: 8000 }).then(({ data }) => {
       if (!active) return;
       const current = loadAppSettings(userId);
-      const next = { ...current };
+      const next = mergeAccountChatSettings(current, initial, data);
       for (const key of ['sound', 'messageNotifications']) {
         if (typeof data?.[key] === 'boolean' && current[key] === initial[key]) next[key] = data[key];
       }
       saveAppSettings(next, userId);
-    }).catch((error) => console.error('Could not load notification preferences:', error));
+      markAccountSettingsLoaded(userId, true);
+    }).catch((error) => {
+      console.error('Could not load notification preferences:', error);
+      if (active) markAccountSettingsLoaded(userId, false);
+    });
     return () => { active = false; };
   }, [token, userId]);
 

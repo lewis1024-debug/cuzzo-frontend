@@ -162,6 +162,9 @@ const userSchema = new mongoose.Schema({
     ref: 'User'
   }],
   preferences: { type: preferencesSchema, default: () => ({}) },
+  chatWallpaper: { type: String, default: 'Midnight' },
+  chatBubbleColor: { type: String, default: 'Coral' },
+  chatFontSize: { type: String, enum: ['Small', 'Medium', 'Large'], default: 'Medium' },
   discoverFilters: {
     type: discoverFiltersSchema,
     default: () => ({}),

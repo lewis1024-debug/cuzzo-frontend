@@ -55,11 +55,26 @@ router.patch('/location', authMiddleware, async (req, res) => {
   }
 });
 
+const CHAT_CHOICES = {
+  chatWallpaper: ['Midnight', 'Ocean', 'Forest', 'Sunset', 'Lavender', 'Peach', 'Galaxy', 'Mono'],
+  chatBubbleColor: ['Coral', 'Blue', 'Violet', 'Green', 'Pink', 'Gold'],
+  chatFontSize: ['Small', 'Medium', 'Large']
+};
+const SETTINGS_FIELDS = `preferences ${Object.keys(CHAT_CHOICES).join(' ')}`;
+
+// Schema defaults are left out, so a device keeps its own look until the user saves one.
+const settingsResponse = (user) => ({
+  ...(user.preferences?.toObject?.() ?? user.preferences),
+  ...Object.fromEntries(Object.keys(CHAT_CHOICES)
+    .filter((field) => user[field] && !user.$isDefault?.(field))
+    .map((field) => [field, user[field]]))
+});
+
 router.get('/settings', authMiddleware, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select('preferences');
+    const user = await User.findById(req.user.id).select(SETTINGS_FIELDS);
     if (!user) return res.status(404).json({ message: 'User not found' });
-    res.json(user.preferences);
+    res.json(settingsResponse(user));
   } catch (error) {
     console.error('Failed to load account settings:', error);
     res.status(500).json({ message: 'Could not load account settings' });
@@ -85,7 +100,15 @@ router.patch('/settings', authMiddleware, async (req, res) => {
       return res.status(400).json({ message: 'Settings must use true or false values' });
     }
 
+    const chatSettings = Object.fromEntries(Object.keys(CHAT_CHOICES)
+      .filter((field) => req.body?.[field] !== undefined)
+      .map((field) => [field, req.body[field]]));
+    if (Object.entries(chatSettings).some(([field, value]) => !CHAT_CHOICES[field].includes(value))) {
+      return res.status(400).json({ message: 'Choose a valid chat style' });
+    }
+
     const updates = {
+      ...chatSettings,
       ...(whoCanMessage !== undefined ? { 'preferences.whoCanMessage': whoCanMessage } : {}),
       ...Object.fromEntries(
         Object.entries(booleanPreferences)
@@ -101,9 +124,9 @@ router.patch('/settings', authMiddleware, async (req, res) => {
       req.user.id,
       { $set: updates },
       { returnDocument: 'after', runValidators: true }
-    ).select('preferences');
+    ).select(SETTINGS_FIELDS);
     if (!user) return res.status(404).json({ message: 'User not found' });
-    res.json(user.preferences);
+    res.json(settingsResponse(user));
   } catch (error) {
     console.error('Failed to save account settings:', error);
     res.status(500).json({ message: 'Could not save account settings' });

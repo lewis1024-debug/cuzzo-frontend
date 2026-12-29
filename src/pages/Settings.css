@@ -404,6 +404,14 @@
   background: #34d399;
 }
 
+.settings-color-choice[data-color='pink'] > span {
+  background: #d946ef;
+}
+
+.settings-color-choice[data-color='gold'] > span {
+  background: #fbbf24;
+}
+
 .settings-color-choice.is-selected {
   border-color: #ff8293;
   background: rgba(255, 90, 95, 0.12);

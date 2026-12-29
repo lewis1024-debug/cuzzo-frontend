@@ -23,6 +23,13 @@ const getActiveUserId = () => {
 
 const settingsKey = (userId) => `cuzzo-app-settings-v1:${userId || getActiveUserId()}`;
 
+const listeners = new Set();
+
+export const subscribeAppSettings = (listener) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
 export const loadAppSettings = (userId) => {
   try {
     const saved = JSON.parse(localStorage.getItem(settingsKey(userId)) || 'null');
@@ -45,9 +52,40 @@ export const applyAppSettings = (settings) => {
   root.dataset.chatWallpaper = settings.wallpaper;
   root.dataset.bubbleColor = settings.bubbleColor;
   root.dataset.chatFontSize = settings.fontSize;
+  listeners.forEach((listener) => listener());
 };
 
 export const saveAppSettings = (settings, userId) => {
   localStorage.setItem(settingsKey(userId), JSON.stringify(settings));
   applyAppSettings(settings);
 };
+
+// The account stores labels such as "Midnight"; the app uses the lowercase values.
+const CHAT_FIELDS = { wallpaper: 'chatWallpaper', bubbleColor: 'chatBubbleColor', fontSize: 'chatFontSize' };
+
+export const isChatSetting = (key) => Object.hasOwn(CHAT_FIELDS, key);
+
+export const toAccountChatSetting = (key, value) => ({ [CHAT_FIELDS[key]]: value[0].toUpperCase() + value.slice(1) });
+
+// Takes the account's saved look, except anything the user changed while it was loading.
+export const mergeAccountChatSettings = (current, initial, account) => {
+  const next = { ...current };
+  for (const [key, field] of Object.entries(CHAT_FIELDS)) {
+    if (typeof account?.[field] === 'string' && current[key] === initial[key]) next[key] = account[field].toLowerCase();
+  }
+  return next;
+};
+
+export const chatClassName = ({ wallpaper, bubbleColor, fontSize }) => `wallpaper-${wallpaper} bubble-${bubbleColor} font-${fontSize}`;
+
+const loadedUsers = new Set();
+const syncedKey = (userId) => `${settingsKey(userId)}:synced`;
+
+export const markAccountSettingsLoaded = (userId, succeeded) => {
+  loadedUsers.add(userId);
+  if (succeeded) localStorage.setItem(syncedKey(userId), '1');
+  listeners.forEach((listener) => listener());
+};
+
+// False only while a device that has never synced this account is still loading it.
+export const hasAccountSettings = (userId) => loadedUsers.has(userId) || localStorage.getItem(syncedKey(userId)) === '1';

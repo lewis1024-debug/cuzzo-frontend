@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../api/userApi';
 import { ChevronDown, ChevronUp, Download, Eye, Search, ShieldCheck, Trash2, X } from 'lucide-react';
@@ -7,6 +7,7 @@ import '../components/chat/chat.css';
 import { getProfileImage } from '../utils/avatar';
 import { clearConversation, setConversationPreview, markConversationRead } from '../utils/chatState';
 import { connectSocket } from '../utils/socketClient';
+import { chatClassName, hasAccountSettings, loadAppSettings, subscribeAppSettings } from '../utils/appSettings';
 import {
   applyDeletion, applyEdit, dayLabel, messageSummary, normalizeMessage
 } from '../utils/chatMessages';
@@ -143,6 +144,10 @@ function ChatRoom({ userId, showProfileOnLoad }) {
   const actionsRef = useRef({});
 
   const [{ token, myId }] = useState(readSession);
+  // Stays hidden rather than flashing the default look while the saved one first loads.
+  const appearance = useSyncExternalStore(subscribeAppSettings, () => (
+    `${chatClassName(loadAppSettings(myId))}${hasAccountSettings(myId) ? '' : ' appearance-pending'}`
+  ));
   const otherName = otherUser.name || 'Match';
 
   const setError = (text) => setNotice({ text, isError: true });
@@ -808,7 +813,7 @@ function ChatRoom({ userId, showProfileOnLoad }) {
   let previousDay = '';
 
   return (
-    <div className="chat-page">
+    <div className={`chat-page ${appearance}`}>
       <div className="chat-header">
         <button type="button" className="back-btn" onClick={() => navigate('/matches')} aria-label="Back">
           ←

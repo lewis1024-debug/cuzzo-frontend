@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import userApi from '../api/userApi';
 import { apiBaseUrl as API_URL } from '../apiConfig';
 import { Link, useNavigate } from 'react-router-dom';
@@ -9,7 +9,7 @@ import { getProfileImage } from '../utils/avatar';
 import HelpChatbot from '../components/HelpChatbot';
 import UsernameSettings from '../components/UsernameSettings';
 import EmailPreferences from '../components/EmailPreferences';
-import { loadAppSettings, saveAppSettings } from '../utils/appSettings';
+import { isChatSetting, loadAppSettings, mergeAccountChatSettings, saveAppSettings, toAccountChatSetting } from '../utils/appSettings';
 import './Settings.css';
 
 const REMOTE_SETTINGS = new Set([
@@ -23,13 +23,19 @@ const WALLPAPERS = [
   { value: 'midnight', label: 'Midnight' },
   { value: 'ocean', label: 'Ocean' },
   { value: 'forest', label: 'Forest' },
-  { value: 'sunset', label: 'Sunset' }
+  { value: 'sunset', label: 'Sunset' },
+  { value: 'lavender', label: 'Lavender' },
+  { value: 'peach', label: 'Peach' },
+  { value: 'galaxy', label: 'Galaxy' },
+  { value: 'mono', label: 'Mono' }
 ];
 const BUBBLE_COLORS = [
   { value: 'coral', label: 'Coral' },
   { value: 'blue', label: 'Blue' },
   { value: 'violet', label: 'Violet' },
-  { value: 'green', label: 'Green' }
+  { value: 'green', label: 'Green' },
+  { value: 'pink', label: 'Pink' },
+  { value: 'gold', label: 'Gold' }
 ];
 const FONT_SIZES = [
   { value: 'small', label: 'Small' },
@@ -95,6 +101,10 @@ export default function Settings() {
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const pendingChat = useRef({});
+  const chatSaveTimer = useRef(null);
+  // Captured at first render, so a tap made before the request starts still counts as a change.
+  const settingsAtMount = useRef(settings);
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const userId = user?._id || user?.id;
@@ -134,7 +144,8 @@ export default function Settings() {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (!active) return;
-        const nextSettings = { ...loadAppSettings(userId), ...response.data };
+        const current = loadAppSettings(userId);
+        const nextSettings = { ...mergeAccountChatSettings(current, settingsAtMount.current, response.data), ...response.data };
         setSettings(nextSettings);
         saveAppSettings(nextSettings, userId);
         setSettingsError('');
@@ -176,12 +187,33 @@ export default function Settings() {
     }
   };
 
+  // Debounced so quick taps send one request. The timer is left running if the page is closed.
+  const queueChatSave = (change) => {
+    pendingChat.current = { ...pendingChat.current, ...change };
+    window.clearTimeout(chatSaveTimer.current);
+    chatSaveTimer.current = window.setTimeout(async () => {
+      const changes = pendingChat.current;
+      pendingChat.current = {};
+      try {
+        await userApi.patch(`${API_URL}/profile/settings`, changes, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+      } catch (err) {
+        setSettingsError(err.response?.data?.message || 'Could not save your chat style.');
+      }
+    }, 300);
+  };
+
   const updateSetting = async (key, value) => {
     const nextSettings = { ...settings, [key]: value };
     setSettings(nextSettings);
     saveAppSettings(nextSettings, userId);
     setSettingsError('');
 
+    if (isChatSetting(key)) {
+      queueChatSave(toAccountChatSetting(key, value));
+      return;
+    }
     if (!REMOTE_SETTINGS.has(key)) return;
     try {
       await userApi.patch(
