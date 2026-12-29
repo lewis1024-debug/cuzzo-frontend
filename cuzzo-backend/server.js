@@ -46,6 +46,7 @@ import { expireStalePresence, markOffline, markOnline, presenceOf } from './util
 import { createMatchAlerts, readMessageAlert } from './services/alerts.js';
 import authMiddleware from './middleware/auth.js';
 import { authenticateSession } from './utils/authSession.js';
+import { watchSocketSession } from './services/socketSession.js';
 import { seedAdmin } from './scripts/seedAdmin.js';
 import { getPublicAnnouncement, seedSignupSetting } from './services/appSettings.js';
 import { maintenanceGuard, publicMaintenanceSettings, socketAllowedDuringMaintenance } from './middleware/maintenance.js';
@@ -1173,6 +1174,7 @@ io.on('connection', (socket) => {
   connectedUsers.set(socket.data.userId, socket.id);
   socket.join(`presence:${socket.data.userId}`);
   if (socket.data.sessionId) socket.join(`session:${socket.data.sessionId}`);
+  watchSocketSession(socket);
   socket.use(async (_packet, next) => {
     try {
       if (!await socketAllowedDuringMaintenance(socket)) {
