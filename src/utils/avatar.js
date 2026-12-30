@@ -19,3 +19,8 @@ export const getAvatarUrl = (name = 'User', background = '#FF5A5F', color = '#ff
 };
 
 export const getProfileImage = (profilePic, name) => profilePic || getAvatarUrl(name);
+
+export const getOptionalProfileImage = (profilePic, name, placeholderId, allowExternalMedia) =>
+  profilePic || (allowExternalMedia
+    ? `https://i.pravatar.cc/400?u=${encodeURIComponent(placeholderId)}`
+    : getAvatarUrl(name));

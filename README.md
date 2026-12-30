@@ -22,7 +22,7 @@ This project contains both the frontend and backend for Cuzzo:
 - Verify your email before logging in; request a replacement link from the login page
 - Request a password reset link from Settings or the login page; links expire after 15 minutes and can be used once
 - Protected routes for authenticated users only
-- Sign-ins stay active while the app is in use, for up to 30 days; 30 minutes without input, or an invalid session, returns to the landing page
+- Sign-in tokens slide forward up to 7 days while in use, with a 30-day maximum session age and a 30-minute idle logout
 
 ### 2. Profile setup and editing
 - Complete profile details after registration
@@ -208,6 +208,14 @@ The Vercel domain configuration serves `www.cuzzo.com.ng` as the primary domain 
 Sign-in, registration, and password reset use Cloudflare Turnstile by default. Set `VITE_TURNSTILE_SITE_KEY` for the frontend build and `TURNSTILE_SECRET_KEY` in the backend environment. Vite exposes `VITE_` variables to the browser, so keep the secret only on the backend. Configure the widget's allowed hostnames in Cloudflare; if the backend runs on Render, set the secret on Render rather than only on Vercel. For local development, set the site key in the frontend `.env` and the secret in `cuzzo-backend/.env`. Admins can temporarily disable verification from Admin → Settings; the MongoDB setting defaults to enabled, is checked dynamically by the frontend and backend, and each change appears in Admin Activity.
 
 When enabled, `POST /api/auth/login`, `POST /api/auth/register`, and `POST /api/auth/forgot-password` require a fresh `turnstileToken` in the request body (the `cf-turnstile-response` field is also accepted). A missing token returns `400` with `Turnstile token required`; failed verification returns `403` with `Turnstile verification failed`. Tokens are single-use and must be obtained from the widget. When the Admin kill switch is off, those endpoints skip verification and do not require a token.
+
+### Sessions and privacy pages
+
+User sessions use a 7-day sliding token lifetime, end after 30 minutes without activity, and cannot exceed 30 days from sign-in. Activity is based on mouse movement, clicks, key presses, wheel actions, and touch input; scrolling is not counted. An active-session heartbeat updates the server-side session without counting as user activity.
+
+Chat wallpaper, bubble color, and font size are saved to the member account; the app theme is stored in browser storage. Admins can use Maintenance Mode to temporarily limit app access and the Turnstile kill switch to temporarily disable verification. Both controls are available without a deployment; Turnstile is enabled by default and its setting is stored in MongoDB.
+
+The public `/privacy` and `/terms` pages explain data handling, retention and deletion, 18+ eligibility, session rules, and applicable privacy rights under the Nigeria Data Protection Act and other laws. `/cookies` explains essential browser storage, account preferences, and optional-content choices. Cookie choices are available on the landing page and in Settings. Optional Pravatar profile placeholders load only when accepted; otherwise local placeholders are used. Cuzzo is for adults 18 and older; minors must not use the service.
 
 ### 3. Start the backend
 

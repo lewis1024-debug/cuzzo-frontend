@@ -799,6 +799,29 @@
   width: 100%;
 }
 
+.landing-age-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 18px 20px;
+  background: #fff3f5;
+  color: #5b2335;
+  font-size: 13px;
+  text-align: center;
+}
+
+.landing-age-notice strong {
+  padding: 4px 9px;
+  border: 1px solid rgba(164, 44, 80, 0.3);
+  border-radius: 999px;
+  color: #9c254b;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
 .landing-footer {
   padding: 34px clamp(20px, 6vw, 72px) 22px;
   background: #1e3a8a;

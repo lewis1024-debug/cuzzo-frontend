@@ -104,6 +104,7 @@ function AppRoutes({ location }) {
         <Route path="/register" element={<Register />} />
         <Route path="/privacy" element={<LegalPage type="privacy" />} />
         <Route path="/terms" element={<LegalPage type="terms" />} />
+        <Route path="/cookies" element={<LegalPage type="cookies" />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/reset-password/:token" element={<ResetPassword />} />
@@ -153,7 +154,7 @@ function MaintenanceGate() {
   const requestId = useRef(0);
   const { pathname } = location;
   // The Admin Panel has its own sign-in, and app admins need the login page during maintenance.
-  const isExempt = /^\/(?:admin(?:\/.*)?|login\/?)$/i.test(pathname);
+  const isExempt = /^\/(?:admin(?:\/.*)?|login\/?|privacy\/?|terms\/?|cookies\/?)$/i.test(pathname);
 
   const refresh = useCallback(async () => {
     const id = ++requestId.current;

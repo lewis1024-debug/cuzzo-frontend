@@ -94,18 +94,6 @@
   font-size: 12px;
 }
 
-.legal-draft-notice {
-  max-width: 900px;
-  margin: 0 auto 24px;
-  padding: 13px 16px;
-  border: 1px solid rgba(255, 191, 102, 0.25);
-  border-radius: 12px;
-  background: rgba(255, 191, 102, 0.07);
-  color: #f0d7b3;
-  font-size: 12px;
-  line-height: 1.6;
-}
-
 .legal-tabs {
   display: flex;
   justify-content: center;
@@ -221,16 +209,6 @@
   color: #ff7185;
 }
 
-.legal-review-note {
-  padding: 13px 15px;
-  margin: 24px 0 0;
-  border-left: 2px solid #ff7185;
-  background: rgba(255, 255, 255, 0.035);
-  color: #9696a0;
-  font-size: 11px;
-  line-height: 1.7;
-}
-
 .legal-footer {
   display: flex;
   align-items: center;
@@ -306,10 +284,6 @@
 
   .legal-back {
     font-size: 12px;
-  }
-
-  .legal-draft-notice {
-    font-size: 11px;
   }
 
   .legal-tabs a {

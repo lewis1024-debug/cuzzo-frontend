@@ -172,6 +172,8 @@ function Login() {
           <Link to="/privacy">Privacy Policy</Link>
           <span aria-hidden="true">·</span>
           <Link to="/terms">Terms of Service</Link>
+          <span aria-hidden="true">·</span>
+          <Link to="/cookies">Cookie Policy</Link>
         </p>
       </div>
     </div>

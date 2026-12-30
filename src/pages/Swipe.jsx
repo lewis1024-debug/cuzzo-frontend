@@ -11,6 +11,8 @@ import { DISCOVER_INTERESTS } from '../utils/discoverOptions';
 import { COUNTRIES } from '../utils/countries';
 import FunLoading from '../components/FunLoading';
 import { funCopy } from '../utils/funMessages';
+import { usePrivacy } from '../context/PrivacyContext';
+import { getOptionalProfileImage } from '../utils/avatar';
 
 const FILTER_STORAGE_KEY = 'cuzzo-discover-filters-v1';
 const DISTANCE_OPTIONS = [5, 10, 25, 50, 100];
@@ -69,6 +71,8 @@ function Swipe() {
   const [isUpdatingLocation, setIsUpdatingLocation] = useState(false);
   const [locationMessage, setLocationMessage] = useState('');
   const navigate = useNavigate();
+  const { preferences } = usePrivacy();
+  const allowExternalMedia = preferences?.externalMedia === true;
 
   const fetchUsers = useCallback(async (token, selectedFilters) => {
     setLoading(true);
@@ -566,14 +570,14 @@ function Swipe() {
             {users[1] && (
               <div className="card card-next" aria-hidden="true">
                 <img
-                  src={users[1].profilePic || users[1].photo || `https://i.pravatar.cc/400?u=${users[1]._id}`}
+                  src={getOptionalProfileImage(users[1].profilePic || users[1].photo, users[1].name, users[1]._id, allowExternalMedia)}
                   alt=""
                 />
               </div>
             )}
             <article key={currentProfile._id} className={`card card-current ${exitDir}`}>
               <img
-                src={currentProfile.profilePic || currentProfile.photo || `https://i.pravatar.cc/400?u=${currentProfile._id}`}
+                src={getOptionalProfileImage(currentProfile.profilePic || currentProfile.photo, currentProfile.name, currentProfile._id, allowExternalMedia)}
                 alt={currentProfile.name}
                 className="card-img"
               />
@@ -658,8 +662,8 @@ function Swipe() {
           <div className="match-content">
             <div className="match-sparkle"><Sparkles size={24} /></div>
             <div className="match-images">
-              <img src={JSON.parse(localStorage.getItem('user') || '{}').profilePic || `https://i.pravatar.cc/150?u=you`} alt="You" />
-              <img src={match.profilePic || match.photo || `https://i.pravatar.cc/150?u=${match._id}`} alt={match.name} />
+              <img src={getOptionalProfileImage(JSON.parse(localStorage.getItem('user') || '{}').profilePic, 'You', 'you', allowExternalMedia)} alt="You" />
+              <img src={getOptionalProfileImage(match.profilePic || match.photo, match.name, match._id, allowExternalMedia)} alt={match.name} />
             </div>
             <span className="swipe-eyebrow">IT'S MUTUAL</span>
             <h1>It's a match!</h1>

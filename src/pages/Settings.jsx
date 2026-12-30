@@ -417,7 +417,7 @@ export default function Settings() {
             onChange={(value) => updateSetting('readReceipts', value)}
           />
           <button type="button" className="settings-link-row" onClick={openPreferences}>
-            <span><strong>Cookie &amp; privacy choices</strong><small>Review browser storage and optional photos</small></span>
+            <span><strong>Cookie &amp; privacy choices</strong><small>Accept or reject optional content and review your choice</small></span>
             <ChevronRight size={18} aria-hidden="true" />
           </button>
           <div className="settings-subsection">
@@ -530,6 +530,7 @@ export default function Settings() {
           <div className="settings-legal-links">
             <Link to="/terms">Terms of Service</Link>
             <Link to="/privacy">Privacy Policy</Link>
+            <Link to="/cookies">Cookie Policy</Link>
           </div>
         </section>
 

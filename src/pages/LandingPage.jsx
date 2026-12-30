@@ -1,9 +1,10 @@
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Download, Heart, HeartHandshake, MapPin, MessageCircle, Sparkles, UserRound, X } from 'lucide-react';
 import HelpChatbot from '../components/HelpChatbot';
 import BrandMark from '../components/BrandMark';
+import { usePrivacy } from '../context/PrivacyContext';
 import { getInstallInstructions } from '../utils/installInstructions';
 import './LandingPage.css';
 
@@ -86,6 +87,7 @@ function LandingPhoto({ src, alt = '', loading }) {
 export default function LandingPage({ appInstall }) {
   const navigate = useNavigate();
   const { hash } = useLocation();
+  const { openPreferences } = usePrivacy();
   const [slide, setSlide] = useState(0);
   const [installHelpPlacement, setInstallHelpPlacement] = useState(null);
   const [installMessage, setInstallMessage] = useState('');
@@ -354,6 +356,12 @@ export default function LandingPage({ appInstall }) {
         </section>
       )}
 
+      <section className="landing-age-notice" aria-label="Age requirement">
+        <strong>18+ Only</strong>
+        <span aria-hidden="true">|</span>
+        <span>Adults Only - You must be 18 or older to use Cuzzo</span>
+      </section>
+
       <footer className="landing-footer">
         <div className="landing-footer-main">
           <div>
@@ -365,8 +373,10 @@ export default function LandingPage({ appInstall }) {
             <button type="button" onClick={() => navigate('/register')}>Register</button>
             <a href="#who-we-are">Who we are</a>
             <a href="#careers">Careers</a>
-            <button type="button" onClick={() => navigate('/privacy')}>Privacy</button>
-            <button type="button" onClick={() => navigate('/terms')}>Terms</button>
+            <Link to="/privacy">Privacy</Link>
+            <Link to="/terms">Terms</Link>
+            <Link to="/cookies">Cookies</Link>
+            <button type="button" onClick={openPreferences}>Cookie choices</button>
           </div>
         </div>
         <div className="landing-footer-bottom">

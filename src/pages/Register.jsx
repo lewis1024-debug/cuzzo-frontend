@@ -255,7 +255,7 @@ function Register() {
             </p>
 
             <p className="auth-legal-links">
-              By creating an account, you agree to the <Link to="/terms">Terms of Service</Link> and acknowledge the <Link to="/privacy">Privacy Policy</Link>.
+              By creating an account, you agree to the <Link to="/terms">Terms of Service</Link>, acknowledge the <Link to="/privacy">Privacy Policy</Link>, and can read the <Link to="/cookies">Cookie Policy</Link>.
             </p>
           </>
         )}
