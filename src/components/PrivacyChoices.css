@@ -5,7 +5,7 @@
   display: grid;
   place-items: center;
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-  background: rgba(12, 16, 29, 0.62);
+  background: transparent;
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
@@ -18,8 +18,8 @@
   padding: clamp(20px, 5vw, 30px);
   border: 1px solid rgba(255, 255, 255, 0.75);
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.97);
-  box-shadow: 0 24px 80px rgba(3, 8, 24, 0.35);
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 20px 60px rgba(3, 8, 24, 0.25);
   color: #25304a;
   font-family: 'Poppins', 'Segoe UI', sans-serif;
 }
